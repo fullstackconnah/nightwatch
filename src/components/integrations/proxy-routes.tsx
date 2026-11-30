@@ -99,10 +99,10 @@ function RouteRow({ route }: { route: ProxyRoute }) {
       <td className="px-3 py-2.5 w-px">
         <HealthDot health={route.health} />
       </td>
-      <td className="px-3 py-2.5 min-w-0">
+      <td className="px-3 py-2.5 max-w-0">
         <DomainCell route={route} />
       </td>
-      <td className="px-3 py-2.5 min-w-0">
+      <td className="px-3 py-2.5 max-w-0">
         <span className="font-mono text-xs text-ink-dim truncate block" title={route.target}>
           {route.target}
         </span>
