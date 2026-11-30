@@ -68,7 +68,6 @@ export function HermesVoiceMic({
         onClick={toggle}
         disabled={(disabled && !recording) || transcribing}
         aria-label={label}
-        aria-pressed={recording}
         title={recorder.error ?? label}
         className={cn(
           "h-11 w-11 md:h-8 md:w-8 shrink-0 rounded-md border flex items-center justify-center outline-none focus-visible:ring-1 focus-visible:ring-accent active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none",

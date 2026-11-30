@@ -34,7 +34,7 @@ const say = (body: unknown, headers: Record<string, string> = {}) => {
     new NextRequest("http://localhost/api/voice/speak", {
       method: "POST",
       body: raw,
-      headers: { "content-length": String(raw.length), ...headers },
+      headers: { "content-length": String(new TextEncoder().encode(raw).length), ...headers },
     }),
   );
 };

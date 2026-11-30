@@ -112,7 +112,7 @@ function VoiceTextFallback({ onSubmit, disabled }: { onSubmit: (text: string) =>
 export function KioskVoicePanel() {
   const configured = useVoiceConfigured();
   const support = useVoiceSupport();
-  const pipeline = useVoicePipeline();
+  const pipeline = useVoicePipeline("kiosk");
   const { data: status } = useHermesStatus();
   const tier = status?.status === "ok" ? status.tier.tier : null;
 

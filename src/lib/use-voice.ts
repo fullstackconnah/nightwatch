@@ -51,9 +51,17 @@ function isVoiceUsable(): boolean {
 // 45 s: the server route's own upstream cap is shorter, so this only frees a hung socket.
 const FETCH_TIMEOUT_MS = 45_000;
 
-/** Only the auth refusal gets its own copy; null leaves the caller's wording alone. */
-export function voiceAuthError(status: number): string | null {
-  return status === 401 || status === 403 ? "Sign in again to use voice." : null;
+export type VoiceSurface = "dashboard" | "kiosk";
+
+/** Only the auth refusal gets its own copy (the kiosk unlocks with a PIN, not a sign-in); null leaves the caller's wording alone. */
+function voiceAuthError(status: number, surface: VoiceSurface): string | null {
+  if (status !== 401 && status !== 403) return null;
+  return surface === "kiosk" ? "The kiosk is locked: enter the PIN again." : "Sign in again to use voice.";
+}
+
+/** A timed-out or aborted body read must reach the caller's outer catch, not look like an empty body. */
+function rethrowAbort(e: unknown): never | void {
+  if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw e;
 }
 
 /**
@@ -123,7 +131,7 @@ export interface UseVoiceRecorderResult {
  * (permission denied, empty clip, transcription failure) resolves back to
  * "idle" with `error` set instead.
  */
-export function useVoiceRecorder(onTranscript: (text: string) => void): UseVoiceRecorderResult {
+export function useVoiceRecorder(onTranscript: (text: string) => void, surface: VoiceSurface = "dashboard"): UseVoiceRecorderResult {
   const [state, setState] = useState<RecorderState>("idle");
   const [levels, setLevels] = useState<number[]>(() => Array(LEVEL_BAR_COUNT).fill(0));
   const [error, setError] = useState<string | null>(null);
@@ -204,9 +212,9 @@ export function useVoiceRecorder(onTranscript: (text: string) => void): UseVoice
         body: blob,
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
-      const data: { status?: string; text?: string; detail?: string } = await res.json().catch(() => ({}));
+      const data: { status?: string; text?: string; detail?: string } = await res.json().catch((e) => (rethrowAbort(e), {}));
       if (!res.ok || data.status !== "ok") {
-        setError(voiceAuthError(res.status) ?? data.detail ?? `Transcription failed (HTTP ${res.status}).`);
+        setError(voiceAuthError(res.status, surface) ?? data.detail ?? `Transcription failed (HTTP ${res.status}).`);
         setState("idle");
         return;
       }
@@ -223,7 +231,7 @@ export function useVoiceRecorder(onTranscript: (text: string) => void): UseVoice
       setError("Could not reach the transcription service.");
       setState("idle");
     }
-  }, [teardownStream]);
+  }, [teardownStream, surface]);
 
   const stop = useCallback(() => {
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
@@ -329,7 +337,7 @@ export interface UseVoicePipelineResult {
  * via /api/voice/speak. Exchanges are capped at MAX_EXCHANGES, newest first,
  * so a wall tablet never accumulates an unbounded scrollback.
  */
-export function useVoicePipeline(): UseVoicePipelineResult {
+export function useVoicePipeline(surface: VoiceSurface = "dashboard"): UseVoicePipelineResult {
   const [exchanges, setExchanges] = useState<VoiceExchange[]>([]);
   const [pipelineError, setPipelineError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -390,10 +398,10 @@ export function useVoicePipeline(): UseVoicePipelineResult {
       });
       if (seq !== speakSeqRef.current) return; // superseded while fetching
       if (!res.ok) {
-        const data: { detail?: string } = await res.json().catch(() => ({}));
+        const data: { detail?: string } = await res.json().catch((e) => (rethrowAbort(e), {}));
         if (seq !== speakSeqRef.current) return;
         stopPlayback(); // the newer answer failed: the older one must not keep playing under the error line
-        setPipelineError(voiceAuthError(res.status) ?? data.detail ?? "Could not speak the answer.");
+        setPipelineError(voiceAuthError(res.status, surface) ?? data.detail ?? "Could not speak the answer.");
         return;
       }
       const blob = await res.blob();
@@ -427,7 +435,7 @@ export function useVoicePipeline(): UseVoicePipelineResult {
         setPipelineError(afterBlob ? "Could not play the answer aloud." : "Could not reach the speech service.");
       }
     }
-  }, [stopPlayback]);
+  }, [stopPlayback, surface]);
 
   const handleTranscript = useCallback(
     async (text: string) => {
@@ -448,7 +456,7 @@ export function useVoicePipeline(): UseVoicePipelineResult {
     [run],
   );
 
-  const recorder = useVoiceRecorder(handleTranscript);
+  const recorder = useVoiceRecorder(handleTranscript, surface);
 
   // Settles the active exchange once the job leaves "running" — fires once
   // per job because activeExchangeId is cleared immediately, so a later
