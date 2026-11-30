@@ -19,6 +19,7 @@
  *   ONLY=stepup BASE_URL=http://host:3006 OUT_DIR=shots node scripts/settings-shots.mjs   runs only the step-up section
  *   ONLY=stepup-discord ... runs only the Discord step-up section on the Hermes daemon card (idle, asking, wrong, no-password)
  *   ONLY=pw72 ... runs only the Change password card with a 73-letter new password (pw-too-long, both widths; Save disabled, hint names 72 bytes)
+ *   ONLY=so186 ... runs only the Sign out everywhere card (Access): the confirm frame, then Cancel (never confirmed: it would end the stack's session)
  *   ONLY=hunt69 ... runs only the Orchestra Clear section (saved token: Clear shown; environment-only token: no Clear)
  *   ONLY=config-notice ... runs only the config.json-unreadable head (blank, unreadable, unreadable-no-copy, healthy), from fixtures
  * Step-up states (Access: Current password field, SU checks; exit 1 when one fails), a padded crop of the card each:
@@ -1255,6 +1256,24 @@ await guarded("pw72", () =>
     await cropEl(page, s, c, "pw-too-long", false);
     record("PW72 Save disabled", s.name, await c.getByRole("button", { name: "Save", exact: true }).isDisabled());
     record("PW72 hint names the limit", s.name, (await c.innerText()).includes("72 bytes"));
+    await page.close();
+  }),
+);
+
+// ---- sign out everywhere (hunt 186 B): the Access card's confirm frame (ONLY=so186 runs just this) ----
+// State: sign-out-everywhere-confirm (both widths). The frame is opened and cancelled; Yes is never pressed.
+await guarded("so186", () =>
+  each(async (s) => {
+    const { page } = await visit(s, "calm", { hash: "#access" });
+    const c = visibleBody(page).first().locator('section:has(> div > h3:text-is("Sign out everywhere"))');
+    await c.waitFor({ timeout: SLOW });
+    await c.getByRole("button", { name: "Sign out everywhere", exact: true }).click();
+    const cancel = c.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.waitFor({ timeout: SLOW });
+    await cropEl(page, s, c, "sign-out-everywhere-confirm", false);
+    const shown = (await c.innerText()).includes("Sign out every browser and the kiosk, including this one?") && (await c.getByRole("button", { name: "Yes, sign out", exact: true }).count()) === 1;
+    record("P186B sign-out-everywhere confirm shown", s.name, shown && (await cancel.evaluate((e) => e === document.activeElement)));
+    await cancel.click();
     await page.close();
   }),
 );
