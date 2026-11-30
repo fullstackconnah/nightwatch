@@ -3,6 +3,7 @@ import { readChangeLog } from "@/lib/change-log-store";
 import { isTestContainer } from "@/lib/test-container";
 import { tally } from "@/lib/change-log";
 import { getSmartSnapshot } from "@/lib/smart";
+import { advanceBaseline, smartHits } from "@/lib/smart-verdict";
 import { getHostVitals, HOST_ROOTFS, HOST_SYS, readHostMounts } from "@/lib/host-metrics";
 import { queryMountHistory } from "@/lib/metrics-history";
 import { formatUptime, relativeTime } from "@/lib/format";
@@ -36,10 +37,7 @@ import {
   containerDown,
   containerUnhealthy,
   diskFull,
-  driveAlert,
   doorbellQuietCopy,
-  driveUnreadable,
-  integrityAlert,
   keepsRestarting,
   certificateExpiring,
   minecraftBackupStale,
@@ -216,41 +214,22 @@ function probeRestartLoop(containers: RuntimeContainer[]): RawHit[] {
 // --- (c) SMART / array integrity --------------------------------------------
 
 /**
- * Two conditions, exactly as specified: a drive whose own verdict is "bad"
- * (SMART failed, media errors, a pre-fail attribute at threshold, ...) is
- * always worth a card. A drive that reads "unknown" is NOT automatically
- * alarming — plenty of drives (USB bridges, sleeping disks) are unknown by
- * design and always have been — so "unknown" only speaks when this module
- * previously recorded that SAME drive as "ok" or "warn", i.e. SMART data
- * that used to be readable just stopped being readable. That transition is
- * tracked the same way restart deltas are: a globalThis map this module owns.
- * Ordinary "warn" drive verdicts (elevated wear, a temperature approaching
- * its threshold) are deliberately NOT surfaced here — they're gentle,
- * already visible on the real dashboard, and would erode the silence this
- * card depends on to mean something. RAID/pool/filesystem integrity failures
- * ride the same probe since they come off the same getSmartSnapshot() call.
+ * The rules live in smart-verdict.ts (smartHits) so tests can reach them: a
+ * "bad" drive or array always speaks; "unknown" only after the same awake
+ * drive was ok or warn; an ordinary "warn" (wear, heat) stays silent, except
+ * sector trouble and a stale or unreadable collector. The baseline map is a
+ * globalThis map this module owns, like the restart counts.
  */
 async function probeSmart(isLate: () => boolean): Promise<RawHit[]> {
   const snapshot = await getSmartSnapshot();
 
-  const hits: RawHit[] = [];
-  if (snapshot.integrity.verdict === "bad") {
-    hits.push(hit("array", "bad", integrityAlert(snapshot.integrity.reasons)));
-  }
-
   const verdicts = globalForAttention.__attentionDriveVerdicts ?? new Map<string, HealthVerdict>();
   globalForAttention.__attentionDriveVerdicts = verdicts;
 
-  for (const drive of snapshot.drives) {
-    if (drive.verdict === "bad") {
-      hits.push(hit(`drive:${drive.device}`, "bad", driveAlert(drive.name, drive.reasons)));
-    } else if (drive.verdict === "unknown") {
-      const prev = verdicts.get(drive.device);
-      if (prev === "ok" || prev === "warn") hits.push(hit(`drive:${drive.device}`, "warn", driveUnreadable(drive.name)));
-    }
-  }
+  const ago = snapshot.collectorTs != null ? relativeTime(snapshot.collectorTs) : null;
+  const hits = smartHits(snapshot, verdicts, ago).map((h) => hit(h.subject, h.severity, h.copy));
   // A late probe is dropped by the report, so its baseline must not advance or the hit is lost for good.
-  if (!isLate()) for (const drive of snapshot.drives) verdicts.set(drive.device, drive.verdict);
+  if (!isLate()) advanceBaseline(snapshot, verdicts);
   return hits;
 }
 

@@ -19,6 +19,7 @@ import type {
   SmartSnapshot,
   SmartTempSensor,
 } from "@/lib/types/smart";
+import { SMART_COLLECTOR_STALE_MS } from "@/lib/types/smart";
 
 /** Wear past this reads as "plan a replacement", and the track shows the line. */
 const WEAR_WARN_PCT = 80;
@@ -670,7 +671,7 @@ export function DriveHealthPanel() {
   // The collector republishes every 5 minutes; well past that means the timer is
   // dead and every figure below is a fossil. Say so rather than showing stale
   // numbers as if they were current.
-  const stale = data.collectorAgeMs != null && data.collectorAgeMs > 20 * 60 * 1000;
+  const stale = data.collectorAgeMs != null && data.collectorAgeMs > SMART_COLLECTOR_STALE_MS;
   const verdictLine = headline(drives, data.overall);
 
   return (
