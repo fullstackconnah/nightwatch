@@ -293,6 +293,43 @@ try {
         check("confirm 390: Yes and Cancel are visible in the viewport after scrollIntoView", vis);
       }
       await shot(page, "confirm");
+      // H191: the orphan-volume confirm says removed containers' volumes go too, and the result sits in the chore note.
+      await page.getByRole("button", { name: /^Cancel/ }).click();
+      await page.route("**/api/docker/prune", async (route) => {
+        // Like the real daemon: once pruned, the refetch no longer lists the orphans.
+        const d = diskFor("full");
+        await page.route("**/api/docker/disk-usage", (r) => json(r, 200, { ...d, volumes: { orphans: [], orphanBytes: 0 }, totals: { reclaimableBytes: d.images.danglingBytes } }));
+        await page.route("**/api/docker/volumes", (r) => json(r, 200, { volumes: volumesFor("full").volumes.filter((v) => v.usedBy.length) }));
+        await json(route, 200, { reclaimedBytes: 0, deleted: ["a", "b"] });
+      });
+      await page.locator("[data-feature=prune-volumes]").click();
+      const orow = page.locator("[data-chore=orphans]");
+      const otext = (await orow.locator(".nw-confirm").innerText()).trim();
+      check(`${name} h191: orphan prune confirm names removed containers' volumes`, /belong to no container, including removed ones\. Their data is deleted\./.test(otext), otext.slice(0, 120));
+      const fitsRow = async () => orow.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1);
+      check(`${name} h191: orphan confirm does not overflow`, await fitsRow());
+      const ttl = await orow.locator("h3").evaluate((el) => ({ h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.5 }));
+      if (name === "1440") check(`${name} h191: orphan confirm title stays on one line`, ttl.h <= ttl.lh * 1.6, JSON.stringify(ttl)); // 390 wraps by design: the chore title column is narrow there
+      await cropEl(page, orow, join(OUT_DIR, `docker-h191-orphan-confirm-${name}.png`), `${name} h191 confirm`);
+      await page.getByRole("button", { name: /^Yes, prune/ }).click();
+      const onote = orow.locator(".dk-note").filter({ hasText: /^Removed 2 volumes\./ });
+      await onote.waitFor();
+      // The orphans chore drops to 0 and the row FLIPs to the bottom: wait until it has stopped moving before the crop.
+      await orow.evaluate(async (el) => {
+        const top = () => el.getBoundingClientRect().top;
+        for (let still = 0, last = NaN; still < 3; ) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const t = top();
+          still = t === last && el.getAnimations({ subtree: true }).length === 0 ? still + 1 : 0;
+          last = t;
+        }
+      });
+      await orow.scrollIntoViewIfNeeded();
+      const rowText = await orow.locator("h3").innerText();
+      const noteText = await orow.locator(".dk-note").first().innerText();
+      check(`${name} h191: prune result line says "Removed 2 volumes." in the Orphan volumes row`, /^Removed 2 volumes\./.test(noteText.trim()) && /Orphan volumes/.test(rowText), `${rowText.trim().slice(0, 40)} | ${noteText.slice(0, 80)}`);
+      check(`${name} h191: result line does not overflow`, await fitsRow());
+      await cropEl(page, orow, join(OUT_DIR, `docker-h191-orphan-result-${name}.png`), `${name} h191 result`);
       check(`C16 ${name} full: 0 page errors`, errors.length === 0, errors.join("; "));
       check(`C16 ${name} full: 0 requests off origin`, off.length === 0, off.slice(0, 3).join(" "));
       await context.close();

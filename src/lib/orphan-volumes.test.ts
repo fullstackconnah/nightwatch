@@ -70,3 +70,21 @@ test("usedVolumeNames: volume mounts by Name, stopped counted, binds ignored", (
   ]);
   assert.deepEqual([...names].sort(), ["v1", "v2"]);
 });
+
+test("H191: a deadline stops the loop; one removed then the deadline reports both", async () => {
+  const seen: string[] = [];
+  const res = await removeVolumes(["a", "b", "c"], async (n) => {
+    seen.push(n);
+    if (n === "b") throw Object.assign(new Error("aborted"), { code: "ABORT_ERR" });
+  });
+  assert.deepEqual(seen, ["a", "b"]);
+  const err = pruneFailure(res, 3) as VolumePruneError;
+  assert.ok(err instanceof VolumePruneError);
+  assert.equal(err.deadline, true);
+  assert.equal(err.message, "Removed 1 of 3 volumes, then Docker stopped answering. The rest may still have gone through.");
+});
+
+test("H191: a deadline on the first remove with none removed throws the deadline error itself", async () => {
+  const dl = Object.assign(new Error("aborted"), { code: "ABORT_ERR" });
+  assert.equal(pruneFailure(await removeVolumes(["a", "b"], async () => { throw dl; }), 2), dl);
+});

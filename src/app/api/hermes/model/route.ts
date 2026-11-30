@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { contentLengthError } from "@/lib/upload-limit";
+import { modelNameError } from "@/lib/settings-checks";
 import { loadConfigForSave, saveConfig, saveErrorText, writeHermesModelFile, type AppConfig } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +35,11 @@ function str(v: unknown): string | undefined {
  * keeps whatever is already stored, and `clearOpenrouterKey`/
  * `clearAnthropicKey` are the explicit way to remove one.
  */
+const MAX_BODY_BYTES = 64 * 1024;
+
 export async function POST(req: NextRequest) {
+  const tooBig = contentLengthError(req.headers.get("content-length"), MAX_BODY_BYTES, "The request");
+  if (tooBig) return NextResponse.json({ error: tooBig.detail }, { status: tooBig.status });
   let body: Body;
   try {
     const parsed = await req.json();
@@ -50,6 +56,8 @@ export async function POST(req: NextRequest) {
   if (!model) {
     return NextResponse.json({ error: "model is required" }, { status: 400 });
   }
+  const badModel = modelNameError("Model", model);
+  if (badModel) return NextResponse.json({ error: badModel }, { status: 400 });
 
   let current: AppConfig;
   try {

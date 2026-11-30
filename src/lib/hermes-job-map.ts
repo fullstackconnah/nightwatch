@@ -21,6 +21,12 @@ function mapJobResult(raw: unknown): HermesJob["result"] {
   return { title: title ?? "", body: body ?? "" };
 }
 
+/** Daemon error text for people: secrets redacted, at most 500 characters. */
+export function errorText(v: unknown): string | null {
+  const s = str(v);
+  return s === null ? null : redactLogText(s).slice(0, 500);
+}
+
 export function mapJobBody(raw: unknown): HermesJob {
   const r = obj(raw);
   const kind = typeof r.kind === "string" && JOB_KINDS.has(r.kind) ? (r.kind as HermesJob["kind"]) : "digest";
@@ -28,14 +34,14 @@ export function mapJobBody(raw: unknown): HermesJob {
   // A missing or non-string state is a daemon fault.
   const known = r.state === "done" || r.state === "error" ? r.state : null;
   const state: HermesJob["state"] = known ?? (str(r.state) ? "running" : "error");
-  const err = str(r.error);
+  const err = errorText(r.error);
   return {
     state,
     kind,
     startedAt: str(r.startedAt),
     finishedAt: str(r.finishedAt),
     result: mapJobResult(r.result),
-    error: (err === null ? null : redactLogText(err).slice(0, 500)) ?? (str(r.state) ? null : "Hermes sent no job state."),
+    error: err ?? (str(r.state) ? null : "Hermes sent no job state."),
   };
 }
 

@@ -59,3 +59,19 @@ describe("GET /api/hermes/local-models", () => {
     assert.equal(body.detail.includes("example-host"), false, body.detail);
   });
 });
+
+describe("GET /api/hermes/local-models: failure copy (H194-8)", () => {
+  it("says timeout only for a timeout", async () => {
+    const e = new Error("t");
+    e.name = "TimeoutError";
+    stubFetch(e, []);
+    assert.match((await (await GET()).json()).detail, /3s timeout/);
+  });
+
+  it("does not say timeout when the connection is refused", async () => {
+    stubFetch(new Error("connect ECONNREFUSED"), []);
+    const detail = (await (await GET()).json()).detail;
+    assert.match(detail, /ollama not reachable/);
+    assert.equal(detail.includes("timeout"), false, detail);
+  });
+});

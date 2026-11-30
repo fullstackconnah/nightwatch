@@ -29,7 +29,8 @@ function disabledResponse() {
 export async function POST(req: NextRequest) {
   if (!mcpEnabled()) return disabledResponse();
   if (!isAuthorized(req.headers.get("authorization"))) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    // No attempt limiter on purpose: a limiter would let anyone on the LAN lock the owner out, and a token of MCP_TOKEN_MIN random characters cannot be guessed.
+    return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
   }
 
   const tooBig = contentLengthError(req.headers.get("content-length"), MAX_BODY_BYTES, "The request");
