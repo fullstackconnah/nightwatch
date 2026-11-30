@@ -6,7 +6,7 @@ import { Copy, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBytes, relativeTime } from "@/lib/format";
 import { fetcher, postJson, ApiError } from "@/lib/client";
-import { SCAN_STATUS_LOST, scanPollInterval, scanView } from "@/lib/resource-ui-view";
+import { SCAN_STATUS_LOST, scanPollInterval, scanView, skippedDirsLabel } from "@/lib/resource-ui-view";
 
 /**
  * Largest-files and duplicates job UIs (G5) — opt-in, per-path recursive
@@ -29,6 +29,8 @@ interface LargestFilesResult {
   root: string;
   files: LargestFileEntry[];
   entriesScanned: number;
+  /** Absent on a job from before folder skipping was counted. */
+  skippedDirs?: number;
   capHit: CapReason;
   durationMs: number;
 }
@@ -44,6 +46,7 @@ interface DuplicatesResult {
   totalWastedBytes: number;
   entriesScanned: number;
   filesHashed: number;
+  skippedDirs?: number;
   capHit: CapReason;
   hashCapHit: boolean;
   durationMs: number;
@@ -140,6 +143,9 @@ export function LargestFilesSection({ scanRoot }: { scanRoot: string }) {
           {capLabel(job.result.capHit) && (
             <div className="microlabel !text-warn/80">{capLabel(job.result.capHit)}</div>
           )}
+          {skippedDirsLabel(job.result.skippedDirs) && (
+            <div className="microlabel !text-warn/80">{skippedDirsLabel(job.result.skippedDirs)}</div>
+          )}
           {job.result.files.length === 0 ? (
             <div className="px-1 py-3 text-center text-ink-faint text-xs">no files found under this path</div>
           ) : (
@@ -230,6 +236,9 @@ export function DuplicatesSection({ scanRoot }: { scanRoot: string }) {
           </span>
           {capLabel(job.result.capHit) && (
             <div className="microlabel !text-warn/80">{capLabel(job.result.capHit)}</div>
+          )}
+          {skippedDirsLabel(job.result.skippedDirs) && (
+            <div className="microlabel !text-warn/80">{skippedDirsLabel(job.result.skippedDirs)}</div>
           )}
           {job.result.hashCapHit && (
             <div className="microlabel !text-warn/80">

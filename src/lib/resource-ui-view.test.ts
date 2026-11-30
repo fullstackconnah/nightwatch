@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   failedRunText,
+  skippedDirsLabel,
   scanPollInterval,
   scanView,
   cappedMounts,
@@ -68,4 +69,20 @@ test("components are wired to the helpers", () => {
 test("H12: Hermes Ask renders the failed-run error through failedRunText", () => {
   const src = readFileSync(new URL("../components/integrations/hermes-ask.tsx", import.meta.url), "utf8");
   assert.match(src, /failedRunText\(job\.error\)/);
+});
+
+test("skippedDirsLabel: singular, plural, and nothing for 0 or a missing field", () => {
+  assert.equal(skippedDirsLabel(1), "1 folder unreadable, not counted");
+  assert.equal(skippedDirsLabel(3), "3 folders unreadable, not counted");
+  assert.equal(skippedDirsLabel(0), null);
+  assert.equal(skippedDirsLabel(undefined), null);
+});
+
+test("disk growth keeps the chart and notes a failed refresh; scans show the unreadable note", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const growth = read("../components/resources/disk-growth.tsx");
+  assert.match(growth, /\{error && data && \(/);
+  assert.match(growth, /Growth history is out of date: the last refresh failed\./);
+  const scan = read("../components/resources/disk-scan-jobs.tsx");
+  assert.equal((scan.match(/skippedDirsLabel\(job\.result\.skippedDirs\)/g) ?? []).length, 4);
 });

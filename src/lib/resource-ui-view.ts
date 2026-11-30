@@ -4,6 +4,12 @@ import { SERIES_SLOTS } from "./chart-series.ts";
 
 export const SCAN_STATUS_LOST = "Scan status lost. Run the scan again.";
 
+/** Folders a scan could not read are left out of its totals; undefined = an old job. */
+export function skippedDirsLabel(n: number | undefined): string | null {
+  if (!n || n < 1) return null;
+  return `${n} ${n === 1 ? "folder" : "folders"} unreadable, not counted`;
+}
+
 /** Hermes error text is shown raw otherwise: it can carry a credential from a failing command. */
 export function failedRunText(error: string | null | undefined): string {
   return (error ? redactLogText(error) : "") || "Hermes reported an error with no further detail.";
