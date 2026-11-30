@@ -11,7 +11,9 @@ const span = (start: string, end: string) => {
 };
 
 describe("hunt 179 H179-4: a failed refresh after a saved Orchestra URL is not a failed save", () => {
-  const save = span("async function handleSave()", "/** Throws on failure so the WriteAction frame shows the reason. */");
+  // The first handleSave in the file belongs to another card; anchor on the one that posts orchestraUrl.
+  const from = access.lastIndexOf("async function handleSave()", access.indexOf("orchestraUrl: url"));
+  const save = access.slice(from, access.indexOf("/** Throws on failure so the WriteAction frame shows the reason. */", from));
   it("the refresh sits outside the try whose catch says Couldn't save", () => {
     const tryBlock = save.slice(save.indexOf("try {"), save.indexOf("} catch (e)"));
     assert.ok(tryBlock.includes("postJson("));
