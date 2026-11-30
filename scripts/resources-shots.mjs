@@ -76,24 +76,10 @@ async function open(browser, vp, query, setup) {
   await page.evaluate(COLOUR);
   return { context, page };
 }
-// Padded crop (16 px, clamped to the page) of one element; fails when fixed or sticky chrome overlaps the crop rect.
+// Padded crop (16 px) of one element via scripts/lib/crop.mjs; fails when fixed or sticky chrome still covers the element.
 const cropElement = async (page, loc, state, vpName) => {
-  await loc.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  const r = await loc.evaluate((el) => {
-    const b = el.getBoundingClientRect();
-    const pad = 16;
-    const x = Math.max(0, b.left - pad), y = b.top - pad, w = Math.min(b.width + 2 * pad, innerWidth - x), h = b.height + 2 * pad;
-    const over = [...document.querySelectorAll("body *")].filter((e) => {
-      if (e.contains(el) || el.contains(e)) return false;
-      const cs = getComputedStyle(e);
-      if (cs.position !== "fixed" && cs.position !== "sticky") return false;
-      const q = e.getBoundingClientRect();
-      return q.width > 0 && q.height > 0 && q.left < x + w && q.right > x && q.top < y + h && q.bottom > y;
-    }).map((e) => e.tagName.toLowerCase() + "." + String(e.className).slice(0, 30));
-    return { clip: { x, y: Math.max(0, y + scrollY), width: w, height: h }, over };
-  });
-  check("crop not covered by fixed or sticky chrome", `${state}@${vpName}`, r.over.length === 0, r.over);
-  await page.screenshot({ path: join(OUT_DIR, `resources-${state}-${vpName}.png`), fullPage: true, clip: r.clip });
+  const r = await cropHelper(page, loc, join(OUT_DIR, `resources-${state}-${vpName}.png`));
+  check("crop not covered by fixed or sticky chrome", `${state}@${vpName}`, r.ok, r.coveredBy);
 };
 const finish = async (page, state, vpName, crop) => {
   await page.screenshot({ path: join(OUT_DIR, `resources-${state}-${vpName}${crop ? "-full" : ""}.png`), fullPage: true });
