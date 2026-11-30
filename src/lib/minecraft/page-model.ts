@@ -65,9 +65,13 @@ const ORDER = {
   noPack: ["pack", "server", "backups", "players", "console", "log"],
 } as const satisfies Record<string, readonly StripId[]>;
 const ALL_WRITES: WriteId[] = ["stop", "start", "restart", "pause", "resume", "switch", "delete", "install", "upload", "console-send", "backup-run", "restore", "log-pause"];
-/** The most recently modified backup, null for an empty list. */
-export const newestBackup = (backups: McBackup[]): McBackup | null =>
-  backups.reduce<McBackup | null>((a, b) => (a && Date.parse(a.modifiedAt) >= Date.parse(b.modifiedAt) ? a : b), null);
+/** A backup dated further ahead than this is a bad timestamp, not a fresh backup. */
+export const BACKUP_SKEW_MS = 5 * 60_000;
+/** The most recently modified backup, null for an empty list. Unparsable and future (past clock skew) dates are ignored. */
+export const newestBackup = (backups: McBackup[], now: number): McBackup | null =>
+  backups
+    .filter((b) => Date.parse(b.modifiedAt) <= now + BACKUP_SKEW_MS)
+    .reduce<McBackup | null>((a, b) => (a && Date.parse(a.modifiedAt) >= Date.parse(b.modifiedAt) ? a : b), null);
 
 /** The full answer leads the strip the answer names, and only that one (R3). */
 /** The Server detail says "no pack" only when mc-manager answered and listed none; down or rejected, it would be false advice. */
@@ -180,7 +184,7 @@ export function minecraftModel(i: ModelInput): Model {
 
   // ---- strips ----
   const packBackups = i.backups ?? [];
-  const newest = newestBackup(packBackups);
+  const newest = newestBackup(packBackups, now);
   const serverState = !c
     ? "No container"
     : running

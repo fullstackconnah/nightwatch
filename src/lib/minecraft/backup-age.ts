@@ -23,15 +23,15 @@ export interface BackupRead {
 const OK: BackupVerdict = { kind: "ok" };
 
 /**
- * Judges the instance whose newest backup is oldest. A backup whose modifiedAt does not parse is ignored (its age
- * would be NaN and read as fresh). An instance with no usable backup is "never", unless it was created within
+ * Judges the instance whose newest backup is oldest. A backup whose modifiedAt does not parse, or is more than
+ * BACKUP_SKEW_MS in the future, is ignored (it would read as fresh). An instance with no usable backup is "never", unless it was created within
  * BACKUP_GRACE_MS, when it is skipped; a missing, unparsable or future createdAt gets no grace. No instances is fine. Run
  * state is not known here, so a stopped instance is judged like a running one.
  */
 export function backupVerdict(instances: BackupRead["instances"], backups: McBackup[], now: number): BackupVerdict {
   let oldest = Infinity; // age in ms of the worst instance's newest backup
   for (const { slug, createdAt } of instances) {
-    const newest = newestBackup(backups.filter((b) => b.instance === slug && !Number.isNaN(Date.parse(b.modifiedAt))));
+    const newest = newestBackup(backups.filter((b) => b.instance === slug), now);
     if (!newest) {
       const age = now - Date.parse(createdAt);
       if (age >= 0 && age < BACKUP_GRACE_MS) continue; // NaN and a future createdAt (negative age) get no grace
