@@ -80,7 +80,7 @@ describe("runHermesJob", () => {
   it("maps 409 to a conflict with the daemon's message, 401 to unauthorized and a throw to unreachable", async () => {
     stubFetch(json(409, { error: "a run is already going" }));
     const busy = await runHermesJob("digest");
-    assert.deepEqual(busy, { ok: false, status: "conflict", detail: "a run is already going" });
+    assert.deepEqual(busy, { ok: false, status: "conflict", detail: "a run is already going", mayHaveStarted: false });
     stubFetch(json(401, {}));
     assert.equal((await runHermesJob("digest") as { status: string }).status, "unauthorized");
     stubFetch(new Error("connect ECONNREFUSED"));

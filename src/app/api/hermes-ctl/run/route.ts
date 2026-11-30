@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
 
   const result = await runHermesJob(body.kind, body.kind === "ask" ? body.question!.trim() : undefined);
   if (result.ok) return NextResponse.json({ jobId: result.jobId }, { status: 202 });
-  release?.(); // no job started, so the ask does not count
+  if (!result.mayHaveStarted) release?.(); // a timeout or an unreadable 202 may still be running a job, so it keeps the slot
 
   return NextResponse.json({ error: result.detail }, { status: statusCodeFor(result.status) });
 }

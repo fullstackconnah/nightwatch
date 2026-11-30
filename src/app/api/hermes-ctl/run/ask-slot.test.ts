@@ -70,6 +70,30 @@ describe("POST /api/hermes-ctl/run: kiosk ask slot (H194-6)", () => {
     assert.equal(allowAsk().ok, true);
   });
 
+  it("gives the slot back on a non-202 status such as 500", async () => {
+    globalThis.fetch = (async () => new Response("boom", { status: 500 })) as typeof fetch;
+    assert.notEqual((await ask()).status, 202);
+    assert.equal(allowAsk().ok, true);
+  });
+
+  it("keeps the slot when Hermes answered 202 with a non-JSON body", async () => {
+    globalThis.fetch = (async () => new Response("not json", { status: 202 })) as typeof fetch;
+    assert.notEqual((await ask()).status, 202);
+    assert.deepEqual(allowAsk(), { ok: false, reason: "rate" });
+  });
+
+  it("keeps the slot when Hermes answered 202 without a jobId", async () => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({}), { status: 202 })) as typeof fetch;
+    assert.notEqual((await ask()).status, 202);
+    assert.deepEqual(allowAsk(), { ok: false, reason: "rate" });
+  });
+
+  it("keeps the slot on a timeout, because the POST may have reached the daemon", async () => {
+    globalThis.fetch = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as typeof fetch;
+    assert.notEqual((await ask()).status, 202);
+    assert.deepEqual(allowAsk(), { ok: false, reason: "rate" });
+  });
+
   it("keeps the slot when the job started", async () => {
     globalThis.fetch = (async () => new Response(JSON.stringify({ jobId: "job-1" }), { status: 202 })) as typeof fetch;
     assert.equal((await ask()).status, 202);
