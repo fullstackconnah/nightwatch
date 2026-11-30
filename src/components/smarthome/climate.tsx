@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { SegmentButton } from "@/components/ui/segment-button";
 import { RowError, useBusy } from "@/components/smarthome/shared";
-import { nudgedTemp, tempStep } from "@/lib/ha-facts";
+import { nudgedRange, nudgedTemp, tempStep } from "@/lib/ha-facts";
 import { acWrites } from "@/lib/smarthome/page-model";
 import type { HaClimate, HaEntities } from "@/lib/types/ha";
 import type { UseHaResult } from "@/lib/use-ha";
@@ -42,7 +42,7 @@ function ClimateRow({ climate, ha, entities, stale }: { climate: HaClimate; ha: 
         { entityId: climate.entityId, action: "nudge_temp", delta },
         patch((c) =>
           dual
-            ? { ...c, targetTempLow: nudgedTemp(c.targetTempLow!, delta, c), targetTempHigh: nudgedTemp(c.targetTempHigh!, delta, c) }
+            ? (({ low, high }) => ({ ...c, targetTempLow: low, targetTempHigh: high }))(nudgedRange(c.targetTempLow!, c.targetTempHigh!, delta, c))
             : { ...c, targetTemp: c.targetTemp != null ? nudgedTemp(c.targetTemp, delta, c) : c.targetTemp },
         ),
       ),

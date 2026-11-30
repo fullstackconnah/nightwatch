@@ -37,7 +37,7 @@ export function backupVerdict(instances: BackupRead["instances"], backups: McBac
       if (age >= 0 && age < BACKUP_GRACE_MS) continue; // NaN and a future createdAt (negative age) get no grace
       return { kind: "never" };
     }
-    oldest = Math.max(oldest === Infinity ? 0 : oldest, now - Date.parse(newest.modifiedAt));
+    oldest = Math.max(oldest === Infinity ? 0 : oldest, now - Date.parse(newest.modifiedAt), 0);
   }
   const days = Math.floor(oldest / DAY_MS);
   return oldest !== Infinity && days >= BACKUP_WARN_DAYS ? { kind: "stale", days } : OK;

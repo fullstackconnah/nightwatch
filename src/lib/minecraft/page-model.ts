@@ -200,7 +200,7 @@ export function minecraftModel(i: ModelInput): Model {
     backups: {
       state: !managerOk ? "Paused: mc-manager isn’t answering"
         : i.backupsError && !i.backups ? "Couldn’t load backups"
-        : newest ? `Last ${ageText(now - Date.parse(newest.modifiedAt))} ago · ${packBackups.length} kept` : "No backups yet",
+        : newest ? `Last ${ageText(Math.max(0, now - Date.parse(newest.modifiedAt)))} ago · ${packBackups.length} kept` : "No backups yet",
       tone: managerOk && i.backupsError && !i.backups ? "warn" : null,
     },
     console: { state: status.rcon === "ok" ? "Ready" : status.rcon === "unconfigured" ? "Not set up" : status.rcon === "rejected" ? "Password rejected" : "Not answering", tone: null },

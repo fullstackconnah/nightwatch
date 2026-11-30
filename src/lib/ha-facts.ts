@@ -23,6 +23,20 @@ export function nudgedTemp(target: number, delta: number, lim: TempLimits = {}):
   return clampTemp(Math.round(Math.round((target + move) / step) * step * 1000) / 1000, lim);
 }
 
+/**
+ * A range nudge: both ends move by the same amount, capped so neither passes min/max (the band keeps its width).
+ * A capped move of 0 returns the range unchanged.
+ */
+export function nudgedRange(low: number, high: number, delta: number, lim: TempLimits = {}): { low: number; high: number } {
+  const step = tempStep(lim.targetTempStep, lim.unit);
+  let move = Math.sign(delta) * Math.max(Math.abs(delta), step);
+  if (move > 0) move = Math.min(move, Math.max(0, (lim.maxTemp ?? Infinity) - high));
+  else move = Math.max(move, Math.min(0, (lim.minTemp ?? -Infinity) - low));
+  if (move === 0) return { low, high };
+  const snap = (n: number) => clampTemp(Math.round(Math.round((n + move) / step) * step * 1000) / 1000, lim);
+  return { low: snap(low), high: snap(high) };
+}
+
 const clampTemp = (n: number, { minTemp, maxTemp }: TempLimits): number => Math.min(maxTemp ?? Infinity, Math.max(minTemp ?? -Infinity, n));
 
 export const isUnavailable = (state: string): boolean => state === "unavailable" || state === "unknown";

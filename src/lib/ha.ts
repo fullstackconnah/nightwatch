@@ -1,6 +1,6 @@
 import { loadConfig, unconfiguredDetail } from "@/lib/config";
 import { brightnessPercent } from "@/lib/ha-brightness";
-import { isUnavailable, lockState, nudgedTemp } from "@/lib/ha-facts";
+import { isUnavailable, lockState, nudgedRange, nudgedTemp } from "@/lib/ha-facts";
 import { createHiddenIdsCache, fetchRegistryHiddenIds } from "@/lib/ha-settings-entities";
 import { IntegrationClient, type Probe } from "@/lib/integration-client";
 import type {
@@ -483,9 +483,9 @@ async function nudgeClimateTemp(entityId: string, delta: number): Promise<HaActi
     return next === single ? atLimit : callService("climate", "set_temperature", entityId, { temperature: next });
   }
   if (low != null && high != null) {
-    const [nextLow, nextHigh] = [nudgedTemp(low, delta, lim), nudgedTemp(high, delta, lim)];
-    if (nextLow === low && nextHigh === high) return atLimit;
-    return callService("climate", "set_temperature", entityId, { target_temp_low: nextLow, target_temp_high: nextHigh });
+    const next = nudgedRange(low, high, delta, lim);
+    if (next.low === low && next.high === high) return atLimit;
+    return callService("climate", "set_temperature", entityId, { target_temp_low: next.low, target_temp_high: next.high });
   }
   return {
     ok: false,

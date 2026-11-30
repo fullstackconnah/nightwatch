@@ -79,9 +79,21 @@ describe("181-2 thermostat step and limits", () => {
     assert.equal((await nudge(0.5)).ok, true);
     assert.deepEqual([posts[0]?.body.target_temp_low, posts[0]?.body.target_temp_high], [21, 25]);
     posts = [];
-    fakeHa({ attributes: { target_temp_low: 20, target_temp_high: 30, max_temp: 30, target_temp_step: 1 } });
-    assert.equal((await nudge(1)).ok, true); // low still moves, high is held at max
-    assert.deepEqual([posts[0]?.body.target_temp_low, posts[0]?.body.target_temp_high], [21, 30]);
+    // the band keeps its width: a raise that only fits half a step moves both ends by that half step
+    fakeHa({ attributes: { target_temp_low: 20, target_temp_high: 29.5, max_temp: 30, min_temp: 16, target_temp_step: 0.5 } });
+    assert.equal((await nudge(1)).ok, true);
+    assert.deepEqual([posts[0]?.body.target_temp_low, posts[0]?.body.target_temp_high], [20.5, 30]);
+    posts = [];
+    fakeHa({ attributes: { target_temp_low: 20.5, target_temp_high: 30, max_temp: 30, target_temp_step: 0.5 } });
+    assert.equal((await nudge(0.5)).ok, false); // high at max: nothing moves
+    assert.equal(posts.length, 0);
+    fakeHa({ attributes: { target_temp_low: 16.5, target_temp_high: 25, min_temp: 16, target_temp_step: 0.5 } });
+    assert.equal((await nudge(-1)).ok, true);
+    assert.deepEqual([posts[0]?.body.target_temp_low, posts[0]?.body.target_temp_high], [16, 24.5]);
+    posts = [];
+    fakeHa({ attributes: { target_temp_low: 16, target_temp_high: 24.5, min_temp: 16, target_temp_step: 0.5 } });
+    assert.equal((await nudge(-1)).ok, false);
+    assert.equal(posts.length, 0);
     posts = [];
     fakeHa({ attributes: { target_temp_low: 30, target_temp_high: 30, max_temp: 30, target_temp_step: 1 } });
     assert.equal((await nudge(1)).ok, false);
