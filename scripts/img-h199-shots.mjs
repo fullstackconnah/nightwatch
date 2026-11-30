@@ -26,6 +26,8 @@ const fail500 = (route) => route.fulfill({ status: 500, contentType: "applicatio
 const STATES = [
   { key: "images-failed", setup: (p) => p.route("**/api/docker/images", fail500), target: "header", expect: /images unavailable/ },
   { key: "volumes-failed", setup: (p) => p.route("**/api/docker/volumes", fail500), target: "header", expect: /volumes unavailable/ },
+  // r2: images answer ~6 s late (margin over the ~1.5 s the crops take), so the shot lands before it answers
+  { key: "images-loading", noSettle: true, setup: (p) => p.route("**/api/docker/images", async (route) => { await new Promise((ok) => setTimeout(ok, 6000)); await route.continue(); }), target: "header", expect: /^d+ containers · reading images… · / },
   { key: "all-ok", setup: async () => {}, target: "header", expect: /^\d+ containers · \d+ images · \d+ volumes$/ },
   {
     key: "delete-confirm",
@@ -92,8 +94,8 @@ async function runState(browser, st, w) {
     await page.waitForFunction(() => /containers/.test(document.querySelector(".dk-counts")?.textContent ?? ""), null, { timeout: SLOW });
     // SWR settles: the failed call reports its error, the good ones load. Until then the header reads "0 images" (count() with no data and no error).
     const initial = await counts.textContent();
-    await page
-      .waitForFunction(() => { const t = document.querySelector(".dk-counts")?.textContent ?? ""; return !/ 0 (images|volumes)/.test(t); }, null, { timeout: 20_000 })
+    if (!st.noSettle) await page
+      .waitForFunction(() => { const t = document.querySelector(".dk-counts")?.textContent ?? ""; return !/ 0 (images|volumes)|reading/.test(t); }, null, { timeout: 20_000 })
       .catch(() => {});
     await page.waitForTimeout(500);
 
@@ -115,6 +117,7 @@ async function runState(browser, st, w) {
         .map((n) => n.tagName + "." + String(n.className).slice(0, 30));
       const counts = document.querySelector(".dk-counts");
       return {
+        right: Math.round(el.getBoundingClientRect().right),
         text: el.innerText.replace(/\s+/g, " ").trim(),
         counts: counts ? counts.textContent.trim() : null,
         countsVisible: counts ? getComputedStyle(counts).display !== "none" : null,
@@ -128,12 +131,13 @@ async function runState(browser, st, w) {
       };
     });
     const check = (ok, what) => { if (!ok) failures.push(`${tag}: ${what}`); };
+    if (st.target === "confirm") check(info.right <= w.viewport.width, `confirm right edge ${info.right} > ${w.viewport.width}`);
     check(info.pageOverflow <= 0, `page overflows sideways by ${info.pageOverflow}px`);
     check(info.clipped.length === 0, `clipped text in ${info.clipped.join(", ")}`);
     check(st.expect.test(st.target === "header" ? info.counts ?? "" : info.text), `text "${st.target === "header" ? info.counts : info.text}" does not match ${st.expect}`);
 
-    const crop = `${st.key}-${w.name}.png`;
-    const full = `${st.key}-${w.name}-full.png`;
+    const crop = `${st.key}-${w.name}-r2.png`;
+    const full = `${st.key}-${w.name}-r2-full.png`;
     // a tall viewport keeps the fixed header and bottom bar off a target near the viewport edge
     const tall = { width: w.viewport.width, height: 1800 };
     await page.setViewportSize(tall);
@@ -158,6 +162,6 @@ try {
 } finally {
   await browser.close();
 }
-writeFileSync(join(OUT_DIR, "img-h199-results.json"), JSON.stringify({ rows, failures, errors }, null, 2));
+writeFileSync(join(OUT_DIR, "img-h199-results-r2.json"), JSON.stringify({ rows, failures, errors }, null, 2));
 console.log(JSON.stringify({ failures, errors }));
 process.exit(failures.length + errors.length ? 1 : 0);
