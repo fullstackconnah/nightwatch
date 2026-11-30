@@ -3,6 +3,7 @@ import { readChangeLog } from "@/lib/change-log-store";
 import { isTestContainer } from "@/lib/test-container";
 import { tally } from "@/lib/change-log";
 import { getSmartSnapshot } from "@/lib/smart";
+import { loadBaseline, saveBaseline, serializeBaseline } from "@/lib/drive-baseline-store";
 import { advanceBaseline, smartHits, type SectorState } from "@/lib/smart-verdict";
 import { getHostVitals, HOST_ROOTFS, HOST_SYS, readHostMounts } from "@/lib/host-metrics";
 import { queryMountHistory } from "@/lib/metrics-history";
@@ -121,6 +122,7 @@ const globalForAttention = globalThis as unknown as {
   __attentionRestartCounts?: Map<string, number>;
   __attentionDriveVerdicts?: Map<string, HealthVerdict>;
   __attentionDriveSectors?: Map<string, SectorState>;
+  __attentionDriveSaved?: string;
 };
 
 function clip(s: string, max: number): string {
@@ -224,16 +226,26 @@ function probeRestartLoop(containers: RuntimeContainer[]): RawHit[] {
 async function probeSmart(isLate: () => boolean): Promise<RawHit[]> {
   const snapshot = await getSmartSnapshot();
 
-  const verdicts = globalForAttention.__attentionDriveVerdicts ?? new Map<string, HealthVerdict>();
-  globalForAttention.__attentionDriveVerdicts = verdicts;
-
-  const sectors = globalForAttention.__attentionDriveSectors ?? new Map<string, SectorState>();
-  globalForAttention.__attentionDriveSectors = sectors;
+  if (!globalForAttention.__attentionDriveVerdicts || !globalForAttention.__attentionDriveSectors) {
+    const saved = loadBaseline();
+    globalForAttention.__attentionDriveVerdicts = saved.verdicts;
+    globalForAttention.__attentionDriveSectors = saved.sectors;
+    globalForAttention.__attentionDriveSaved = serializeBaseline(saved);
+  }
+  const verdicts = globalForAttention.__attentionDriveVerdicts;
+  const sectors = globalForAttention.__attentionDriveSectors;
 
   const ago = snapshot.collectorTs != null ? relativeTime(snapshot.collectorTs) : null;
   const hits = smartHits(snapshot, verdicts, ago, sectors).map((h) => hit(h.subject, h.severity, h.copy));
   // A late probe is dropped by the report, so its baseline must not advance or the hit is lost for good.
-  if (!isLate()) advanceBaseline(snapshot, verdicts, sectors);
+  if (!isLate()) {
+    advanceBaseline(snapshot, verdicts, sectors);
+    const next = serializeBaseline({ verdicts, sectors });
+    if (next !== globalForAttention.__attentionDriveSaved) {
+      // Marked saved only on success, so a failed write is retried on the next probe.
+      if (saveBaseline({ verdicts, sectors })) globalForAttention.__attentionDriveSaved = next;
+    }
+  }
   return hits;
 }
 

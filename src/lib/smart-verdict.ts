@@ -92,7 +92,6 @@ export type SectorState = { count: number; grewAt: number };
 
 function sectorWarns(d: DriveHealth, prev: SectorState | undefined, now: number): boolean {
   const count = sectorCount(d);
-  // shortcut: the map is in memory, so a restart re-warns any nonzero count for 7 days; persist it if that gets noisy.
   return count > 0 && (count > (prev?.count ?? 0) || now - (prev?.grewAt ?? 0) < SECTOR_WARN_MS);
 }
 
@@ -111,7 +110,6 @@ export type SmartHit = { subject: string; severity: "warn" | "bad"; copy: AlertC
 export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, ago: string | null, sectors: Map<string, SectorState> = new Map(), now: number = Date.now()): SmartHit[] {
   const hits: SmartHit[] = [];
   // smart.json missing = never installed (no card) unless drives were seen before: then the collector was lost.
-  // shortcut: the baseline is memory only, so a collector lost before a restart stays silent after it; persist the baseline if that matters.
   if (snapshot.error === SMART_JSON_MISSING) {
     if (verdicts.size > 0) hits.push({ subject: "smart-collector", severity: "warn", copy: smartLost() });
   } else if (snapshot.error) hits.push({ subject: "smart-collector", severity: "warn", copy: smartUnreadable() });
