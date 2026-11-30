@@ -305,11 +305,10 @@ scope** — everything comes from bind mounts that already existed.
 - With the flag off, or desk access off, the response is the same `503` body as the glance. A bad bearer gives an empty `401`, no configured door camera an empty `404`, and any Home Assistant failure, oversize frame or other content type an empty `502`. One frame is cached for 5 s (failures too), so several clients cause at most one Home Assistant call per 5 s.
 - A change to the `DESK_TOKEN` env var needs a container recreate (`docker compose up -d --force-recreate`), because the process reads env once at start. A `system.deskToken` change in `config.json` needs none.
 
-## Orchestra and Hermes API tokens
+## Orchestra, Hermes API and SSO secrets
 
-An environment token (`ORCHESTRA_TOKEN`, `HERMES_API_TOKEN`) is only sent to the host of its environment URL (`ORCHESTRA_URL`, `HERMES_API_URL`).
-If Settings saves a URL on another host, save the token there too, or the service shows as not connected.
-The rule covers these two API tokens only. The SSO client secret (`OIDC_CLIENT_SECRET`) is not covered, because changing the issuer in Settings already asks for the current password.
+An environment secret (`ORCHESTRA_TOKEN`, `HERMES_API_TOKEN`, `OIDC_CLIENT_SECRET`) is only sent to the host of its environment URL (`ORCHESTRA_URL`, `HERMES_API_URL`, `OIDC_ISSUER`).
+If Settings saves a URL or issuer on another host, save the secret there too, or the service shows as not connected (for SSO, the sign-in button disappears).
 
 ## Outside check (Home, Settings > Access)
 
