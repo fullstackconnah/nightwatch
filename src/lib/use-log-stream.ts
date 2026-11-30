@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type { LogLine, LogSeedEvent, LogTrackState } from "@/lib/types/log";
 import { LOG_BUFFER_CAP, LOG_TAIL_DEFAULT } from "@/lib/types/log";
-import { afterClosedProbe, attemptsSoFar, reconnectDelay, shouldRetry } from "@/lib/log-reconnect";
+import { afterClosedProbe, attemptsSoFar, reconnectDelay, shouldRetry, UNKNOWN_CONTAINER, UNKNOWN_CONTAINER_NOTICE } from "@/lib/log-reconnect";
+import { mergeSeed } from "@/lib/log-arrival";
 
 export type LogConnection = "idle" | "connecting" | "live" | "lost" | "unauthorized";
 
@@ -343,9 +344,11 @@ export function useLogStream(selection: string[]): LogStreamResult {
     es.addEventListener("seed", (event: MessageEvent<string>) => {
       try {
         const parsed = JSON.parse(event.data) as LogSeedEvent;
-        storeRef.current.lines[parsed.container] = parsed.lines;
+        // A browser auto-reconnect re-seeds with the last 200 lines: keep a buffer that already has more.
+        const had = storeRef.current.lines[parsed.container]?.length ?? 0;
+        storeRef.current.lines[parsed.container] = mergeSeed(storeRef.current.lines[parsed.container] ?? [], parsed.lines, LOG_BUFFER_CAP);
         storeRef.current.short[parsed.container] = parsed.short;
-        storeRef.current.seedCount[parsed.container] = parsed.lines.length;
+        if (had === 0) storeRef.current.seedCount[parsed.container] = parsed.lines.length;
         seededAtRef.current[parsed.container] = Date.now();
         // Deliberately NOT touching arrivals here — seeded scrollback is not a
         // live arrival, however recent it looks. See the LogStreamResult doc
@@ -396,6 +399,8 @@ export function useLogStream(selection: string[]): LogStreamResult {
             }, reconnectDelay(attempts));
           }
         }
+        // Retries spent: never show the raw "unknown container" token.
+        if (parsed.status === "error" && parsed.detail === UNKNOWN_CONTAINER) parsed = { ...parsed, detail: UNKNOWN_CONTAINER_NOTICE };
         storeRef.current.tracks[parsed.container] = parsed;
         scheduleRender();
       } catch {

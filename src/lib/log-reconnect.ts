@@ -6,6 +6,14 @@ export const MAX_RECONNECT_ATTEMPTS = 8;
 /** Thrown by the server when a name matches no container; the client retries on it during a recreate. */
 export const UNKNOWN_CONTAINER = "unknown container";
 
+/** What the track shows once the retries for an unknown container have run out. */
+export const UNKNOWN_CONTAINER_NOTICE = "This container is gone. It may have been removed or renamed.";
+
+/** The detail a failed attach sends: the retryable one for an unknown name, a fixed line for anything else. */
+export function streamFailDetail(err: unknown): string {
+  return err instanceof Error && err.message === UNKNOWN_CONTAINER ? UNKNOWN_CONTAINER : "Log stream failed.";
+}
+
 /**
  * docker reports a follow stream live for a moment even for a container that is
  * already stopped, then ends it. A track live for less than this before ending
