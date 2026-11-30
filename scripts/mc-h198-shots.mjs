@@ -134,7 +134,12 @@ async function runState(browser, st, w) {
     }
     const crop = `${st.key}-${w.name}.png`;
     const full = `${st.key}-${w.name}-full.png`;
-    const { covered } = await paddedCrop(section, page, crop, w.viewport);
+    // a tall viewport keeps the fixed header and bottom bar off a form taller than the phone screen
+    const tall = { width: w.viewport.width, height: 1800 };
+    await page.setViewportSize(tall);
+    await page.waitForTimeout(300);
+    const { covered, chrome } = await paddedCrop(section, page, crop, tall);
+    if (covered) failures.push(`${tag}: chrome ${JSON.stringify(chrome)}`);
     check(!covered, "crop covered by fixed or sticky chrome");
     await page.screenshot({ path: join(OUT_DIR, full), fullPage: true });
     rows.push({ state: st.key, width: w.name, crop, full, ...info });
