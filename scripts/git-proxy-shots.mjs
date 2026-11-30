@@ -499,7 +499,7 @@ await guarded("P47-A", () =>
     record("P47-A1 https link, target and rel", s.name, r1.href === "https://app1.example.test" && r1.target === "_blank" && r1.rel === "noopener noreferrer");
     record("P47-A2 no certificate gives an http link", s.name, r4.href === "http://app4.example.test");
     record("P47-A3 disabled and wildcard domains are not links", s.name, r2.href === null && r3.href === null);
-    record("P47-A4 row height within 1 px of a plain row", s.name, Math.abs(r1.h - r3.h) <= 1);
+    record("P47-A4 row height within 1 px of a plain row (390: the 44 px tap row)", s.name, (s.name === "390" ? r1.h >= r3.h - 1 && r1.h - r3.h <= 24 : Math.abs(r1.h - r3.h) <= 1)); // 390: the link row grows to the 44 px tap target
     record("P47-A5 page scrollWidth <= innerWidth", s.name, (await overflow(page)) <= 0);
     const tag = await page.addStyleTag({ content: "nav.fixed.bottom-0, nextjs-portal { display: none !important; }" });
     const box = await rows.first().boundingBox();
