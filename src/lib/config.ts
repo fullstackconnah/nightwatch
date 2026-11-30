@@ -206,6 +206,8 @@ export interface AppConfig {
     hermesApiToken?: string;
     orchestraUrl?: string;
     orchestraToken?: string;
+    /** Bearer for the orchestra write API (lane Start/Stop/Restart); read only through orchestraWriteCredentials, never returned to the browser. */
+    orchestraWriteToken?: string;
     /** Public hostname the outside check opens through Cloudflare; blank = off; hostname only. */
     outsideCheckHost?: string;
     voiceServerUrl?: string;

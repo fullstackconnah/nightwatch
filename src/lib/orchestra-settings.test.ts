@@ -11,13 +11,13 @@ describe("mergeOrchestraSettings", () => {
   const existing = { orchestraUrl: "http://192.0.2.10:7420", orchestraToken: "old-token" };
 
   it("keeps url and token when the body omits them", () => {
-    assert.deepEqual(mergeOrchestraSettings({}, existing), existing);
+    assert.deepEqual(mergeOrchestraSettings({}, existing), { ...existing, orchestraWriteToken: undefined });
   });
 
   it("sets them when given, and an empty token keeps the stored one", () => {
     assert.deepEqual(
       mergeOrchestraSettings({ orchestraUrl: " http://192.0.2.11:7420 ", orchestraToken: "new" }, existing),
-      { orchestraUrl: "http://192.0.2.11:7420", orchestraToken: "new" },
+      { orchestraUrl: "http://192.0.2.11:7420", orchestraToken: "new", orchestraWriteToken: undefined },
     );
     assert.equal((mergeOrchestraSettings({ orchestraToken: "" }, existing) as { orchestraToken: string }).orchestraToken, "old-token");
   });
@@ -27,7 +27,7 @@ describe("mergeOrchestraSettings", () => {
   });
 
   it("clearOrchestraToken drops the stored token and leaves the url alone", () => {
-    assert.deepEqual(mergeOrchestraSettings({ clearOrchestraToken: true }, existing), { orchestraUrl: existing.orchestraUrl, orchestraToken: undefined });
+    assert.deepEqual(mergeOrchestraSettings({ clearOrchestraToken: true }, existing), { orchestraUrl: existing.orchestraUrl, orchestraToken: undefined, orchestraWriteToken: undefined });
     // a clear wins over a typed token, like clearMcpToken
     assert.equal((mergeOrchestraSettings({ clearOrchestraToken: true, orchestraToken: "x" }, existing) as { orchestraToken?: string }).orchestraToken, undefined);
     assert.equal((mergeOrchestraSettings({ clearOrchestraToken: false }, existing) as { orchestraToken?: string }).orchestraToken, "old-token");
@@ -108,5 +108,51 @@ describe("last-known snapshot", () => {
     assert.equal(trackLastOk({ status: "unreachable" } as unknown as OrchestraSnapshot)?.orchestrators[0]?.name, "old");
     resetLastOk();
     assert.equal(trackLastOk({ status: "unreachable" } as unknown as OrchestraSnapshot), null);
+  });
+});
+
+describe("mergeOrchestraSettings: the write token (B1)", () => {
+  const existing = { orchestraUrl: "http://192.0.2.10:7420", orchestraToken: "old-token", orchestraWriteToken: "old-write" };
+  const write = (b: object) => (mergeOrchestraSettings(b, existing) as { orchestraWriteToken?: string }).orchestraWriteToken;
+
+  it("a typed value is saved (trimmed), blank keeps the stored one, omitted keeps it", () => {
+    assert.equal(write({ orchestraWriteToken: " new-write " }), "new-write");
+    assert.equal(write({ orchestraWriteToken: "" }), "old-write");
+    assert.equal(write({ orchestraWriteToken: "   " }), "old-write");
+    assert.equal(write({}), "old-write");
+  });
+
+  it("clearOrchestraWriteToken: true clears it and wins over a typed one; the read token is untouched", () => {
+    assert.equal(write({ clearOrchestraWriteToken: true }), undefined);
+    assert.equal(write({ clearOrchestraWriteToken: true, orchestraWriteToken: "x" }), undefined);
+    assert.equal((mergeOrchestraSettings({ clearOrchestraWriteToken: true }, existing) as { orchestraToken?: string }).orchestraToken, "old-token");
+    for (const sloppy of ["true", 1]) assert.equal(write({ clearOrchestraWriteToken: sloppy }), "old-write");
+  });
+
+  it("clearing the read token leaves the write token alone, and the reverse", () => {
+    assert.equal(write({ clearOrchestraToken: true }), "old-write");
+    assert.equal((mergeOrchestraSettings({ orchestraWriteToken: "n" }, existing) as { orchestraToken?: string }).orchestraToken, "old-token");
+  });
+
+  it("a changed origin or a removed url drops the stored write token; a typed one survives", () => {
+    assert.equal(write({ orchestraUrl: "http://192.0.2.10:7420/api" }), "old-write");
+    assert.equal(write({ orchestraUrl: "https://orchestra.example" }), undefined);
+    assert.equal(write({ orchestraUrl: "" }), undefined);
+    assert.equal(write({ orchestraUrl: "https://orchestra.example", orchestraWriteToken: "fresh" }), "fresh");
+  });
+
+  it("publicSystem never returns it", () => {
+    assert.equal(JSON.stringify(publicSystem({ orchestraUrl: "http://192.0.2.10:7420", orchestraWriteToken: SENTINEL })).includes(SENTINEL), false);
+  });
+
+  it("the system route saves it and the settings replies carry only the Set/Saved flags", () => {
+    const sys = readFileSync(new URL("../app/api/settings/system/route.ts", import.meta.url), "utf8");
+    assert.match(sys, /orchestraWriteToken: orchestra\.orchestraWriteToken,/);
+    assert.match(sys, /clearOrchestraWriteToken\?: unknown;/);
+    assert.ok(sys.includes("orchestraWriteTokenSet: orchestraWriteTokenSet(),"));
+    const get = readFileSync(new URL("../app/api/settings/route.ts", import.meta.url), "utf8");
+    assert.equal(get.match(/orchestraWriteTokenSet: orchestraWriteTokenSet\(\),/g)?.length, 2);
+    assert.equal(get.match(/orchestraWriteTokenSaved: systemSettingSaved\("orchestraWriteToken"\),/g)?.length, 2);
+    assert.equal(/orchestraWriteToken\b(?!Set|Saved)/.test(get.replace(/systemSettingSaved\("orchestraWriteToken"\)/g, "")), false);
   });
 });

@@ -23,7 +23,7 @@ test("the control is the house ClearAction, shown only for a saved PIN, held unt
   assert.match(use, /describedBy="system-step-up-hint"/);
   assert.match(use, /ariaLabel="Clear kiosk PIN"/);
   assert.match(use, /failure="Couldn’t clear the PIN"/);
-  assert.equal((src.match(/<ClearAction/g) ?? []).length, 2, "one for the Orchestra token, one here; no second component");
+  assert.equal((src.match(/<ClearAction/g) ?? []).length, 3, "two for the Orchestra tokens (read, control), one here; no second component");
 });
 
 test("a step-up refusal goes to the footer like Generate; success refreshes and empties the password, typed PIN text stays", () => {

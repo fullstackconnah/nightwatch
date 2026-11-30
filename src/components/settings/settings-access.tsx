@@ -360,6 +360,7 @@ function OrchestraSettingsCard({ data, mutate }: { data: Data; mutate: Mutate })
   const stored = data?.config.system?.orchestraUrl ?? "";
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
+  const [writeToken, setWriteToken] = useState("");
   const [seeded, setSeeded] = useState(false);
   const [saveVersion, setSaveVersion] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -374,7 +375,7 @@ function OrchestraSettingsCard({ data, mutate }: { data: Data; mutate: Mutate })
     }
   }, [data, seeded, stored]);
 
-  const changed = url.trim() !== stored || token.trim() !== "";
+  const changed = url.trim() !== stored || token.trim() !== "" || writeToken.trim() !== "";
   useFormReport("orchestra", { dirty: seeded && changed, error });
 
   async function handleSave() {
@@ -388,11 +389,13 @@ function OrchestraSettingsCard({ data, mutate }: { data: Data; mutate: Mutate })
     try {
       const body: Record<string, unknown> = { orchestraUrl: url };
       if (token.trim()) body.orchestraToken = token.trim();
+      if (writeToken.trim()) body.orchestraWriteToken = writeToken.trim();
       await postJson("/api/settings/system", body);
       resetOrchestraStatus(); // a new service must not show the old one's last-known cards
       await mutate();
       setSeeded(false);
       setToken("");
+      setWriteToken("");
       setSaveVersion((v) => v + 1);
       flashSaved();
     } catch (e) {
@@ -414,7 +417,20 @@ function OrchestraSettingsCard({ data, mutate }: { data: Data; mutate: Mutate })
     }
   }
 
+  /** Same as handleClear, for the control token: the lane controls go away, the status view keeps working. */
+  async function handleClearWrite() {
+    try {
+      await postJson("/api/settings/system", { clearOrchestraWriteToken: true });
+      resetOrchestraStatus();
+      await mutate();
+      setSaveVersion((v) => v + 1);
+    } catch (e) {
+      throw new Error(e instanceof Error && e.message ? plainReason(e.message) : "no reason given");
+    }
+  }
+
   const tokenFromEnv = Boolean(data?.meta.orchestraTokenSet) && !data?.meta.orchestraTokenSaved;
+  const writeFromEnv = Boolean(data?.meta.orchestraWriteTokenSet) && !data?.meta.orchestraWriteTokenSaved;
 
   return (
     <div className="space-y-3">
@@ -442,16 +458,39 @@ function OrchestraSettingsCard({ data, mutate }: { data: Data; mutate: Mutate })
           Using the token from the server environment. Entering one here replaces it.
         </p>
       )}
+      <SecretField
+        key={`write-${saveVersion}`}
+        label="Control token"
+        configured={Boolean(data?.meta.orchestraWriteTokenSet)}
+        draft={writeToken}
+        onDraftChange={setWriteToken}
+        describedBy="orchestra-write-hint"
+      />
+      <p id="orchestra-write-hint" className="text-[0.7rem] text-ink-faint -mt-2">
+        {writeFromEnv
+          ? "Using the control token from the server environment. Entering one here replaces it. "
+          : ""}
+        Lets a signed-in admin start, stop and restart lanes. Leave it empty to keep the lanes view read-only.
+      </p>
       <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-        {data?.meta.orchestraTokenSaved ? (
-          <ClearAction
-            say="Removes the saved Orchestra token. The AI lanes page can't reach it until you enter one again."
-            failure="Couldn’t clear the token"
-            run={handleClear}
-          />
-        ) : (
-          <span />
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {data?.meta.orchestraTokenSaved ? (
+            <ClearAction
+              say="Removes the saved Orchestra token. The AI lanes page can't reach it until you enter one again."
+              failure="Couldn’t clear the token"
+              run={handleClear}
+            />
+          ) : (
+            <span />
+          )}
+          {data?.meta.orchestraWriteTokenSaved && (
+            <ClearAction
+              say="Removes the saved control token. The AI lanes page stays readable but can no longer start or stop lanes."
+              failure="Couldn’t clear the control token"
+              run={handleClearWrite}
+            />
+          )}
+        </div>
         <div className="flex items-center gap-2">
           {error && <span role="alert" className="text-[0.7rem] text-bad">{error}</span>}
           <span role="status" className="sr-only">{saved ? "Saved" : ""}</span><Badge variant="ok" aria-hidden className="nw-fade" data-on={saved ? "" : undefined}>saved</Badge>

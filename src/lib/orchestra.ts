@@ -39,6 +39,16 @@ export function orchestraCredentials(): OrchestraCredentials | null {
 export const orchestraTokenSet = (): boolean =>
   Boolean(secretForSettingUrl("orchestraUrl", "ORCHESTRA_URL", "orchestraToken", "ORCHESTRA_TOKEN"));
 
+/** The write token (lane Start/Stop/Restart), same origin rule as the read token; only postOrchestraAction sends it. */
+export function orchestraWriteCredentials(): OrchestraCredentials | null {
+  const url = systemSetting("orchestraUrl", "ORCHESTRA_URL");
+  const token = secretForSettingUrl("orchestraUrl", "ORCHESTRA_URL", "orchestraWriteToken", "ORCHESTRA_WRITE_TOKEN");
+  if (!url || !token) return null;
+  return { url: url.replace(/\/+$/, ""), token };
+}
+
+export const orchestraWriteTokenSet = (): boolean => orchestraWriteCredentials() !== null;
+
 const UNCONFIGURED =
   "The orchestra service is not connected. Set ORCHESTRA_URL (the service's literal IP:port) and ORCHESTRA_TOKEN in the server environment.";
 
@@ -120,6 +130,7 @@ function mapSummary(raw: unknown): OrchestratorSummary | null {
     stalledCount: count(r.stalledCount),
     watcher: str(r.watcher),
     inFlight: mapInFlight(r.inFlight),
+    live: typeof r.live === "boolean" ? r.live : null,
   };
 }
 
@@ -132,17 +143,18 @@ function mapDetail(raw: unknown): OrchestratorDetail | null {
 
 // --- snapshots -------------------------------------------------------------------
 
+/** Only /api/orchestra/status calls this, behind requireFullSession, so a write token that resolves is all canControl needs. */
 export async function getOrchestraSnapshot(creds: OrchestraCredentials | null = orchestraCredentials()): Promise<OrchestraSnapshot> {
   const fetchedAt = new Date().toISOString();
-  if (!creds) return { status: "unconfigured", detail: unconfiguredDetail(UNCONFIGURED), fetchedAt, orchestrators: [] };
+  if (!creds) return { status: "unconfigured", detail: unconfiguredDetail(UNCONFIGURED), fetchedAt, orchestrators: [], canControl: false };
   const r = await get(creds, "/v1/orchestrators");
-  if (r.kind !== "ok") return { status: r.kind, detail: r.detail, fetchedAt, orchestrators: [] };
+  if (r.kind !== "ok") return { status: r.kind, detail: r.detail, fetchedAt, orchestrators: [], canControl: false };
   const list = obj(r.body).orchestrators;
   if (!Array.isArray(list)) {
-    return { status: "unreachable", detail: "The orchestra service sent an unreadable answer.", fetchedAt, orchestrators: [] };
+    return { status: "unreachable", detail: "The orchestra service sent an unreadable answer.", fetchedAt, orchestrators: [], canControl: false };
   }
   const orchestrators = list.map(mapSummary).filter((o): o is OrchestratorSummary => o !== null);
-  return { status: "ok", detail: "", fetchedAt, orchestrators };
+  return { status: "ok", detail: "", fetchedAt, orchestrators, canControl: orchestraWriteTokenSet() };
 }
 
 /** Invalid name: no upstream call. Unknown name (upstream 404): status "ok" with orchestrator null. */
@@ -160,4 +172,68 @@ export async function getOrchestraDetail(
     return { status: "unreachable", detail: "The orchestra service sent an unreadable answer.", fetchedAt, orchestrator: null };
   }
   return { status: "ok", detail: "", fetchedAt, orchestrator };
+}
+
+// --- lane actions (Start / Stop / Restart) ----------------------------------------
+
+export const ORCHESTRA_ACTIONS = ["start", "stop", "restart"] as const;
+export type OrchestraAction = (typeof ORCHESTRA_ACTIONS)[number];
+
+const ACTION_TIMEOUT_MS = 30_000; // above orchestra's worst-case Restart
+const ACTION_BODY_MAX = 4096;
+const RESULTS: readonly string[] = ["stopped", "starting", "restarting"];
+const CONFLICTS: readonly string[] = ["already-running", "not-running", "in-flight", "busy", "ambiguous"];
+const FAILS: readonly string[] = ["stop-failed", "start-failed"];
+
+/** What the route answers: our own fixed codes only, never upstream free text, never 401 (client.ts logs the browser out on 401). */
+export interface OrchestraActionReply {
+  status: number;
+  body: Record<string, unknown>;
+}
+const fail = (status: number, error: string, extra: Record<string, unknown> = {}): OrchestraActionReply => ({ status, body: { error, ...extra } });
+
+/** POST one lane action with the write token. Every outcome is mapped to a fixed reply; the token goes only into the header. */
+export async function postOrchestraAction(
+  creds: OrchestraCredentials,
+  name: string,
+  action: OrchestraAction,
+  force: boolean,
+): Promise<OrchestraActionReply> {
+  let res: Response;
+  try {
+    res = await fetch(`${creds.url}/v1/orchestrators/${name}/${action}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${creds.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ force }),
+      signal: AbortSignal.timeout(ACTION_TIMEOUT_MS),
+      cache: "no-store",
+      redirect: "manual", // a 3xx must not carry the write token elsewhere: it maps to orchestra-failed
+    });
+  } catch (e) {
+    const err = e as { name?: string; cause?: { name?: string } };
+    if (err?.name === "TimeoutError" || err?.cause?.name === "TimeoutError") return fail(504, "orchestra-timeout");
+    return fail(502, "orchestra-unreachable");
+  }
+  let body: Raw = {};
+  try {
+    body = obj(await readJsonCapped(res, ACTION_BODY_MAX));
+  } catch {
+    // an unreadable body leaves {}: the status alone decides below
+    await res.body?.cancel().catch(() => {});
+  }
+  const code = str(body.error);
+  if (res.status === 200 || res.status === 202) {
+    const result = str(body.result);
+    return result && RESULTS.includes(result) ? { status: res.status, body: { ok: true, action, lane: name, result } } : fail(502, "orchestra-failed");
+  }
+  if (res.status === 404) return fail(404, "not-found");
+  if (res.status === 401 || res.status === 403) {
+    // orchestra answers a write token with 401 when writes are off there, so this also covers "writes off on the PC"
+    return code === "writes-disabled" ? fail(409, "writes-off") : fail(502, "orchestra-rejected-write-token");
+  }
+  if (res.status === 409 && code && CONFLICTS.includes(code)) {
+    return fail(409, code, code === "in-flight" ? { agents: strings(body.agents).slice(0, 50).map((a) => a.slice(0, 64)) } : {});
+  }
+  if (res.status === 500 && code && FAILS.includes(code)) return fail(502, code);
+  return fail(502, "orchestra-failed");
 }

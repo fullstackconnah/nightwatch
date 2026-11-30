@@ -19,7 +19,7 @@ const calm = () => ({
   meta: {
     widgetTypes: ["generic"], publicHost: "homelab.local", dockgeUrl: "http://homelab.local:5001", authConfigured: true,
     dataDir: "/data", hermesModelUpdatedAt: ago(3), mcpEnabled: true, mcpEndpoint: "http://homelab.local:3005/api/mcp",
-    kioskPinConfigured: true, hermesApiConfigured: true, orchestraConfigured: true, orchestraTokenSet: true, orchestraTokenSaved: true, ssoConfigured: true, ssoIssuerHost: "homelab.local",
+    kioskPinConfigured: true, hermesApiConfigured: true, orchestraConfigured: true, orchestraTokenSet: true, orchestraTokenSaved: true, orchestraWriteTokenSet: false, orchestraWriteTokenSaved: false, ssoConfigured: true, ssoIssuerHost: "homelab.local",
   },
   integrations: {
     homeassistant: { configured: true, updatedAt: ago(9) },

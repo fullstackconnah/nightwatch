@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import type { Server } from "node:http";
 import { createMock } from "../../scripts/fixtures/orchestra-mock.mjs";
-import { getOrchestraDetail, getOrchestraSnapshot } from "./orchestra.ts";
+import { getOrchestraDetail, getOrchestraSnapshot, postOrchestraAction } from "./orchestra.ts";
 
 let server: Server;
 let url: string;
@@ -69,5 +69,34 @@ describe("orchestra mock speaks the shape src/lib/orchestra.ts reads", () => {
 
   it("any other token is unauthorized", async () => {
     assert.equal((await getOrchestraSnapshot(creds("wrong"))).status, "unauthorized");
+  });
+});
+
+describe("orchestra mock: write scenarios (B1)", () => {
+  const post = (token: string, action: "start" | "stop" | "restart", force = false) =>
+    postOrchestraAction({ url, token }, "dev", action, force);
+
+  it("mock-write maps stop, start and restart to fixed replies without the pid", async () => {
+    assert.deepEqual(await post("mock-write", "stop"), { status: 200, body: { ok: true, action: "stop", lane: "dev", result: "stopped" } });
+    assert.equal((await post("mock-write", "start")).status, 202);
+    assert.equal((await post("mock-write", "restart")).body.result, "restarting");
+  });
+
+  it("a read token on POST is rejected as a write token (502), and an unknown token too", async () => {
+    for (const token of ["mock-mixed", "nope"]) {
+      const r = await post(token, "stop");
+      assert.equal(r.status, 502);
+      assert.equal(r.body.error, "orchestra-rejected-write-token");
+    }
+  });
+
+  it("in-flight refuses until force is true; busy and writes-disabled and stop-failed map to fixed codes", async () => {
+    const r = await post("mock-write-inflight", "stop");
+    assert.deepEqual([r.status, r.body], [409, { error: "in-flight", agents: ["dev-builder", "dev-reviewer"] }]);
+    assert.equal((await post("mock-write-inflight", "stop", true)).status, 200);
+    assert.equal((await post("mock-write-inflight", "start")).status, 202);
+    assert.equal((await post("mock-write-busy", "start")).body.error, "busy");
+    assert.deepEqual([(await post("mock-write-off", "stop")).status, (await post("mock-write-off", "stop")).body.error], [409, "writes-off"]);
+    assert.deepEqual([(await post("mock-write-down", "stop")).status, (await post("mock-write-down", "stop")).body.error], [502, "stop-failed"]);
   });
 });

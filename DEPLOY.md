@@ -307,8 +307,10 @@ scope** — everything comes from bind mounts that already existed.
 
 ## Orchestra, Hermes API and SSO secrets
 
-An environment secret (`ORCHESTRA_TOKEN`, `HERMES_API_TOKEN`, `OIDC_CLIENT_SECRET`) is only sent to the host of its environment URL (`ORCHESTRA_URL`, `HERMES_API_URL`, `OIDC_ISSUER`).
+An environment secret (`ORCHESTRA_TOKEN`, `ORCHESTRA_WRITE_TOKEN`, `HERMES_API_TOKEN`, `OIDC_CLIENT_SECRET`) is only sent to the host of its environment URL (`ORCHESTRA_URL`, `HERMES_API_URL`, `OIDC_ISSUER`).
 If Settings saves a URL or issuer on another host, save the secret there too, or the service shows as not connected (for SSO, the sign-in button disappears).
+
+`ORCHESTRA_WRITE_TOKEN` (or the Settings field "Control token") is a second, separate token for the lane Start, Stop and Restart controls. It must match the token in the service's write token file and differ from `ORCHESTRA_TOKEN`. Without it the lanes view is read-only and no control is shown; a signed-in full session is the only other requirement (no PIN per action). Clearing it in Settings turns the controls off again.
 
 ## Outside check (Home, Settings > Access)
 

@@ -9,6 +9,14 @@
  *   mock-slow    mixed, after a 4 s delay (under the proxy's 5 s timeout)
  *   anything else -> 401
  *
+ * Writes (POST /v1/orchestrators/:name/start|stop|restart, body {force?}) take a WRITE token; a read token above gets 403:
+ *
+ *   mock-write           stop 200 stopped, start 202 starting, restart 202 restarting
+ *   mock-write-inflight  stop and restart answer 409 in-flight (agents dev-builder, dev-reviewer) unless force is true
+ *   mock-write-busy      every action answers 409 busy
+ *   mock-write-off       every action answers 403 writes-disabled
+ *   mock-write-down      every action answers 500 stop-failed
+ *
  *   PORT=7420 HOST=0.0.0.0 node scripts/fixtures/orchestra-mock.mjs
  *
  * Synthetic data only. Routes: GET /v1/orchestrators and GET /v1/orchestrators/:name (404 for an unknown name).
@@ -62,6 +70,31 @@ const DETAILS = {
 };
 const PLAIN = { addDirs: [], plugins: [], checkpoint: "Working through the open PRs." };
 
+const WRITE = new Set(["mock-write", "mock-write-inflight", "mock-write-busy", "mock-write-off", "mock-write-down"]);
+const OK = { stop: [200, "stopped"], start: [202, "starting"], restart: [202, "restarting"] };
+
+function write(req, res, token, path) {
+  const m = /^\/v1\/orchestrators\/([^/]+)\/(start|stop|restart)$/.exec(path);
+  if (!m) return send(res, 404, { error: "not found" });
+  if (token === "mock-write-off") return send(res, 403, { error: "writes-disabled" });
+  let raw = "";
+  req.on("data", (c) => (raw += c));
+  req.on("end", () => {
+    let force = false;
+    try {
+      force = JSON.parse(raw || "{}").force === true;
+    } catch {
+      return send(res, 400, { error: "bad body" });
+    }
+    const [action, name] = [m[2], m[1]];
+    if (token === "mock-write-busy") return send(res, 409, { error: "busy" });
+    if (token === "mock-write-down") return send(res, 500, { error: "stop-failed" });
+    if (token === "mock-write-inflight" && action !== "start" && !force) return send(res, 409, { error: "in-flight", agents: ["dev-builder", "dev-reviewer"] });
+    const [code, result] = OK[action];
+    return send(res, code, { ok: true, action, lane: name, result, ...(action === "stop" ? { pid: 4242 } : {}) });
+  });
+}
+
 const send = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -72,6 +105,10 @@ export function createMock({ slowMs = 4000 } = {}) {
   return createServer((req, res) => {
     const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
     const lanes = token && Object.hasOwn(SCENARIOS, token) ? SCENARIOS[token] : null;
+    if (req.method === "POST") {
+      if (token && WRITE.has(token)) return write(req, res, token, new URL(req.url ?? "/", "http://mock").pathname);
+      return lanes ? send(res, 403, { error: "read token cannot write" }) : send(res, 401, { error: "unauthorized" });
+    }
     if (!lanes) return send(res, 401, { error: "unauthorized" });
     const reply = () => {
       const path = new URL(req.url ?? "/", "http://mock").pathname;

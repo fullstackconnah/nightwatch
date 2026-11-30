@@ -64,6 +64,8 @@ export interface SettingsFullResponse {
     orchestraConfigured?: boolean;
     orchestraTokenSet?: boolean;
     orchestraTokenSaved?: boolean;
+    orchestraWriteTokenSet?: boolean;
+    orchestraWriteTokenSaved?: boolean;
     outsideCheckConfigured?: boolean;
     ssoConfigured?: boolean;
     ssoIssuerHost?: string | null;

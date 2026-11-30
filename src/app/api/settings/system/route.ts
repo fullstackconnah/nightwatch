@@ -10,7 +10,7 @@ import { loadConfigForSave, saveConfig, saveErrorText, secretForSettingUrl, sync
 import { httpUrlError, mcpTokenError } from "@/lib/settings-checks";
 import { secretForUrl } from "@/lib/settings/dash-put";
 import { hermesCredentials } from "@/lib/hermes-ctl";
-import { orchestraCredentials, orchestraTokenSet } from "@/lib/orchestra";
+import { orchestraCredentials, orchestraTokenSet, orchestraWriteTokenSet } from "@/lib/orchestra";
 import { mergeOutsideHost } from "@/lib/outside-check";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +53,8 @@ interface Body {
   orchestraUrl?: unknown;
   orchestraToken?: unknown;
   clearOrchestraToken?: unknown;
+  orchestraWriteToken?: unknown;
+  clearOrchestraWriteToken?: unknown;
 
   voiceServerUrl?: unknown;
   voiceTtsUrl?: unknown;
@@ -221,6 +223,7 @@ export async function POST(req: NextRequest) {
       hermesApiToken,
       orchestraUrl: orchestra.orchestraUrl,
       orchestraToken: orchestra.orchestraToken,
+      orchestraWriteToken: orchestra.orchestraWriteToken,
       outsideCheckHost: outside.outsideCheckHost,
       voiceServerUrl,
       voiceTtsUrl,
@@ -280,6 +283,7 @@ export async function POST(req: NextRequest) {
       hermesApiConfigured: Boolean(hermesCredentials()),
       orchestraConfigured: orchestraCredentials() !== null,
       orchestraTokenSet: orchestraTokenSet(),
+      orchestraWriteTokenSet: orchestraWriteTokenSet(),
       outsideCheckConfigured: Boolean(systemSetting("outsideCheckHost", "OUTSIDE_CHECK_HOST")?.trim()),
       oidcClientSecretConfigured: Boolean(secretForSettingUrl("oidcIssuer", "OIDC_ISSUER", "oidcClientSecret", "OIDC_CLIENT_SECRET")),
     },
