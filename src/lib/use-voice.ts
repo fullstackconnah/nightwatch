@@ -41,6 +41,36 @@ export type VoiceSupport = { supported: true } | { supported: false; reason: str
 const UNSUPPORTED_REASON =
   "Voice needs a secure (https) connection — coming with the reverse-proxy setup.";
 
+/** A browser without MediaRecorder gets the unsupported panel, not a permission error. */
+function isVoiceUsable(): boolean {
+  return (
+    window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== "undefined"
+  );
+}
+
+// 45 s: the server route's own upstream cap is shorter, so this only frees a hung socket.
+const FETCH_TIMEOUT_MS = 45_000;
+
+export type VoiceSurface = "dashboard" | "kiosk";
+
+/** Only the auth refusal gets its own copy (the kiosk unlocks with a PIN, not a sign-in); null leaves the caller's wording alone. */
+function voiceAuthError(status: number, surface: VoiceSurface): string | null {
+  if (status !== 401 && status !== 403) return null;
+  return surface === "kiosk" ? "The kiosk is locked: enter the PIN again." : "Sign in again to use voice.";
+}
+
+/** A timeout means the service was reached but did not answer in time; any other failure means it was not reached. */
+function unreachableCopy(e: unknown, service: "transcription" | "speech"): string {
+  return e instanceof Error && e.name === "TimeoutError"
+    ? service === "speech" ? "The speech service took too long. Try again." : "The transcription service took too long. Try again."
+    : service === "speech" ? "Could not reach the speech service." : "Could not reach the transcription service.";
+}
+
+/** A timed-out or aborted body read must reach the caller's outer catch, not look like an empty body. */
+function rethrowAbort(e: unknown): never | void {
+  if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw e;
+}
+
 /**
  * getUserMedia requires HTTPS or localhost. Checked client-side only (both
  * APIs are undefined during SSR) so this starts "supported" for one render
@@ -51,7 +81,7 @@ export function useVoiceSupport(): VoiceSupport {
   const [support, setSupport] = useState<VoiceSupport>({ supported: true });
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const usable = window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia);
+    const usable = isVoiceUsable();
     if (!usable) setSupport({ supported: false, reason: UNSUPPORTED_REASON });
   }, []);
   return support;
@@ -69,7 +99,12 @@ export function useVoiceSupport(): VoiceSupport {
 export function useVoiceConfigured(): boolean | undefined {
   // Local fetcher: the shared one navigates to /login on a 401, which must
   // never happen to a kiosk just because the status probe was refused.
-  const probe = (u: string) => fetch(u).then((r) => (r.ok ? r.json() : { configured: false }));
+  // A 5xx throws so SWR retries; only a refusal (401/403) means "no voice here".
+  const probe = (u: string) =>
+    fetch(u).then((r) => {
+      if (r.status >= 500) throw new Error(`voice status ${r.status}`);
+      return r.ok ? r.json() : { configured: false };
+    });
   const { data } = useSWR<{ configured: boolean }>("/api/voice/status", probe, {
     revalidateOnFocus: false,
     refreshInterval: 0,
@@ -103,7 +138,7 @@ export interface UseVoiceRecorderResult {
  * (permission denied, empty clip, transcription failure) resolves back to
  * "idle" with `error` set instead.
  */
-export function useVoiceRecorder(onTranscript: (text: string) => void): UseVoiceRecorderResult {
+export function useVoiceRecorder(onTranscript: (text: string) => void, surface: VoiceSurface = "dashboard"): UseVoiceRecorderResult {
   const [state, setState] = useState<RecorderState>("idle");
   const [levels, setLevels] = useState<number[]>(() => Array(LEVEL_BAR_COUNT).fill(0));
   const [error, setError] = useState<string | null>(null);
@@ -182,10 +217,11 @@ export function useVoiceRecorder(onTranscript: (text: string) => void): UseVoice
         method: "POST",
         headers: { "Content-Type": mimeType },
         body: blob,
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
-      const data: { status?: string; text?: string; detail?: string } = await res.json().catch(() => ({}));
+      const data: { status?: string; text?: string; detail?: string } = await res.json().catch((e) => (rethrowAbort(e), {}));
       if (!res.ok || data.status !== "ok") {
-        setError(data.detail ?? `Transcription failed (HTTP ${res.status}).`);
+        setError(voiceAuthError(res.status, surface) ?? data.detail ?? `Transcription failed (HTTP ${res.status}).`);
         setState("idle");
         return;
       }
@@ -198,11 +234,11 @@ export function useVoiceRecorder(onTranscript: (text: string) => void): UseVoice
       setState("idle");
       if (!mountedRef.current) return; // the panel closed mid-transcribe: no ask
       onTranscriptRef.current(text);
-    } catch {
-      setError("Could not reach the transcription service.");
+    } catch (e) {
+      setError(unreachableCopy(e, "transcription"));
       setState("idle");
     }
-  }, [teardownStream]);
+  }, [teardownStream, surface]);
 
   const stop = useCallback(() => {
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
@@ -308,7 +344,7 @@ export interface UseVoicePipelineResult {
  * via /api/voice/speak. Exchanges are capped at MAX_EXCHANGES, newest first,
  * so a wall tablet never accumulates an unbounded scrollback.
  */
-export function useVoicePipeline(): UseVoicePipelineResult {
+export function useVoicePipeline(surface: VoiceSurface = "dashboard"): UseVoicePipelineResult {
   const [exchanges, setExchanges] = useState<VoiceExchange[]>([]);
   const [pipelineError, setPipelineError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -365,13 +401,14 @@ export function useVoicePipeline(): UseVoicePipelineResult {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: trimmed.slice(0, MAX_SPEAK_CHARS) }),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
       if (seq !== speakSeqRef.current) return; // superseded while fetching
       if (!res.ok) {
-        const data: { detail?: string } = await res.json().catch(() => ({}));
+        const data: { detail?: string } = await res.json().catch((e) => (rethrowAbort(e), {}));
         if (seq !== speakSeqRef.current) return;
         stopPlayback(); // the newer answer failed: the older one must not keep playing under the error line
-        setPipelineError(data.detail ?? "Could not speak the answer.");
+        setPipelineError(voiceAuthError(res.status, surface) ?? data.detail ?? "Could not speak the answer.");
         return;
       }
       const blob = await res.blob();
@@ -399,13 +436,13 @@ export function useVoicePipeline(): UseVoicePipelineResult {
         if (audioRef.current === audio) setPipelineError("Could not play the answer aloud.");
         cleanup();
       });
-    } catch {
+    } catch (e) {
       if (seq === speakSeqRef.current) {
         stopPlayback(); // pre-blob: the older answer stops; post-blob: revokes the url set before new Audio
-        setPipelineError(afterBlob ? "Could not play the answer aloud." : "Could not reach the speech service.");
+        setPipelineError(afterBlob ? "Could not play the answer aloud." : unreachableCopy(e, "speech"));
       }
     }
-  }, [stopPlayback]);
+  }, [stopPlayback, surface]);
 
   const handleTranscript = useCallback(
     async (text: string) => {
@@ -426,7 +463,7 @@ export function useVoicePipeline(): UseVoicePipelineResult {
     [run],
   );
 
-  const recorder = useVoiceRecorder(handleTranscript);
+  const recorder = useVoiceRecorder(handleTranscript, surface);
 
   // Settles the active exchange once the job leaves "running" — fires once
   // per job because activeExchangeId is cleared immediately, so a later
@@ -471,6 +508,7 @@ export function useVoicePipeline(): UseVoicePipelineResult {
     else if (recorder.state === "idle" && state !== "asking") {
       stopSpeaking(); // the mic never records the speaker
       void recorder.start();
+      setPipelineError(null); // the old spoken-answer error must not mask this recording's own error
     }
   }, [recorder, state, stopSpeaking]);
 

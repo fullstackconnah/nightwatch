@@ -51,7 +51,7 @@ test("speak: only the newest call plays; stopSpeaking invalidates a pending one"
   // the check after res.json() is pinned too, before it reports the server's detail
   const json = speak.indexOf("res.json()");
   const afterJson = speak.indexOf("seq !== speakSeqRef.current", json);
-  assert.ok(json >= 0 && afterJson > json && afterJson < speak.indexOf("setPipelineError(data.detail"));
+  assert.ok(json >= 0 && afterJson > json && afterJson < speak.indexOf("setPipelineError(voiceAuthError(res.status, surface) ?? data.detail"));
   // the first await (the fetch) is checked too
   const afterFetch = speak.indexOf("seq !== speakSeqRef.current");
   assert.ok(afterFetch > speak.indexOf("await fetch(") && afterFetch < blob);
@@ -75,7 +75,7 @@ test("speak: a throw after the blob is read says the audio failed; a fetch throw
   const flag = speak.indexOf("afterBlob = true");
   assert.ok(blob >= 0 && flag > speak.indexOf("seq !== speakSeqRef.current", blob) && flag < speak.indexOf("stopPlayback()", blob));
   assert.match(speak, /let afterBlob = false;/);
-  assert.match(speak, /if \(seq === speakSeqRef\.current\) \{\s*\n(?:\s*\/\/[^\n]*\n)?\s+stopPlayback\(\);[^\n]*\n\s+setPipelineError\(afterBlob \? "Could not play the answer aloud\." : "Could not reach the speech service\."\);/);
+  assert.match(speak, /if \(seq === speakSeqRef\.current\) \{\s*\n(?:\s*\/\/[^\n]*\n)?\s+stopPlayback\(\);[^\n]*\n\s+setPipelineError\(afterBlob \? "Could not play the answer aloud\." : unreachableCopy\(e, "speech"\)\);/);
 });
 
 test("awaitingSpeech: only the newest answer's speak clears the flag; stopping does not touch the counter", () => {
