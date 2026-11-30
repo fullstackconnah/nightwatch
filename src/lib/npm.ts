@@ -404,7 +404,9 @@ export async function getProxyManagerSnapshot(): Promise<ProxyManagerSnapshot> {
       ...hostRows.map((h) => mapProxyHost(h, certById)),
       ...redirRows.map((h) => mapRedirectionHost(h, certById)),
     ].sort((a, b) => (a.domains[0] ?? "").localeCompare(b.domains[0] ?? ""));
-  } catch {
+  } catch (e) {
+    // Message only, never the response body: it can hold hostnames and certificate names.
+    console.warn("[npm] could not map the NPM response:", e instanceof Error ? e.message : String(e));
     return { status: "unreachable", detail: "Nginx Proxy Manager returned an unexpected response.", routes: [], certificates: [], npmUrl: creds.url };
   }
 

@@ -10,7 +10,9 @@ const route = (id, over = {}) => ({
   cert: { provider: "letsencrypt", expiresOn: null, daysLeft: 41 }, ...over,
 });
 const cert = (id, daysLeft, domain = `app${id}.example.test`) => ({ id, domains: [domain], provider: "letsencrypt", expiresOn: null, daysLeft, inUse: true });
-const routes = (n, over = {}) => Array.from({ length: n }, (_, i) => route(i + 1, over[i + 1]));
+// H189-8: the 12th route carries a 60-character domain and a 73-character target; it replaces the plain one so no count in the shots moves.
+const LONG = { domains: ["a-very-long-subdomain-name.media-archive.internal.example.test"], target: "http://upstream-with-a-very-long-hostname.internal.example.test:8080/path" };
+const routes = (n, over = {}) => Array.from({ length: n }, (_, i) => route(i + 1, { ...(i + 1 === 12 ? LONG : {}), ...over[i + 1] }));
 
 export const ok = (over = {}) => ({ status: "ok", npmUrl: NPM, routes: routes(12), certificates: [cert(1, 41), cert(2, 60)], ...over });
 
