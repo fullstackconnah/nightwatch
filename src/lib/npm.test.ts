@@ -174,3 +174,34 @@ describe("login", () => {
     assert.equal(logins(), 2);
   });
 });
+
+describe("odd NPM replies and credential changes", () => {
+  const odd = (hosts: unknown) => {
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/api/tokens")) return json({ token: "t" });
+      if (url.endsWith("/proxy-hosts")) return json(hosts);
+      if (url.includes("/api/nginx/")) return json([]);
+      return new Response("", { status: 200 });
+    }) as typeof fetch;
+  };
+  for (const [name, body] of [["an object instead of an array", {}], ["a null row", [null]]] as const) {
+    it(`a 200 with ${name} reads unreachable, not a throw`, async () => {
+      setCreds(`http://npm-odd-${name.length}.test:81`, "pw");
+      odd(body);
+      const snap = await getProxyManagerSnapshot();
+      assert.equal(snap.status, "unreachable");
+      assert.equal(snap.detail, "Nginx Proxy Manager returned an unexpected response.");
+      assert.deepEqual(snap.routes, []);
+    });
+  }
+  it("changed credentials on the same URL log in again instead of reusing the token", async () => {
+    setCreds("http://npm-creds.test:81", "pw-a");
+    stub({});
+    await getProxyManagerSnapshot();
+    assert.equal(logins(), 1);
+    setCreds("http://npm-creds.test:81", "pw-b");
+    await getProxyManagerSnapshot();
+    assert.equal(logins(), 2);
+  });
+});

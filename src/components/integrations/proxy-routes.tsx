@@ -69,7 +69,7 @@ function DomainCell({ route }: { route: ProxyRoute }) {
             rel="noopener noreferrer"
             aria-label={`Open ${domains[0]} in a new tab`}
             title={domains.join(", ")}
-            className="font-mono text-sm text-ink truncate underline decoration-line-bright underline-offset-4 hover:text-accent hover:decoration-accent focus-visible:text-accent outline-none focus-visible:ring-1 focus-visible:ring-accent rounded-sm transition-colors"
+            className="font-mono text-sm text-ink truncate py-3 min-h-11 md:py-0 md:min-h-0 underline decoration-line-bright underline-offset-4 hover:text-accent hover:decoration-accent focus-visible:text-accent outline-none focus-visible:ring-1 focus-visible:ring-accent rounded-sm transition-colors"
           >
             {domains[0]}
           </a>
