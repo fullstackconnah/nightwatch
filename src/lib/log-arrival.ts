@@ -28,11 +28,14 @@ export function countNewLines(prevLastId: string | undefined, lines: readonly { 
 /**
  * Seed lines to keep when EventSource re-seeds a container that already has a buffer
  * (a browser auto-reconnect): the buffer stays and only seed lines newer than its last
- * ts are appended, capped from the end. An empty buffer takes the seed as is.
+ * ts (or the same ms but a line the buffer lacks) are appended. Both paths cap from the end.
  */
 export function mergeSeed<T extends { ts: number }>(existing: readonly T[], seed: readonly T[], cap: number): T[] {
-  if (existing.length === 0) return seed as T[];
-  const last = existing[existing.length - 1].ts;
-  const next = [...existing, ...seed.filter((l) => l.ts > last)];
+  const last = existing.at(-1)?.ts ?? -Infinity;
+  // ts keeps ms only, so a new line can share the last ms: drop it only when the buffer holds the same text at that ts.
+  const text = (l: T) => (l as { text?: string }).text;
+  const held = existing.filter((l) => l.ts === last);
+  const fresh = seed.filter((l) => l.ts > last || (l.ts === last && !held.some((h) => text(h) === text(l))));
+  const next = [...existing, ...fresh];
   return next.length > cap ? next.slice(next.length - cap) : next;
 }

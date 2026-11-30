@@ -347,8 +347,11 @@ export function useLogStream(selection: string[]): LogStreamResult {
         // A browser auto-reconnect re-seeds with the last 200 lines: keep a buffer that already has more.
         const had = storeRef.current.lines[parsed.container]?.length ?? 0;
         storeRef.current.lines[parsed.container] = mergeSeed(storeRef.current.lines[parsed.container] ?? [], parsed.lines, LOG_BUFFER_CAP);
-        storeRef.current.short[parsed.container] = parsed.short;
-        if (had === 0) storeRef.current.seedCount[parsed.container] = parsed.lines.length;
+        // A resume read says short=false; keep the first seed's note on a merge.
+        if (had === 0) {
+          storeRef.current.short[parsed.container] = parsed.short;
+          storeRef.current.seedCount[parsed.container] = parsed.lines.length;
+        }
         seededAtRef.current[parsed.container] = Date.now();
         // Deliberately NOT touching arrivals here — seeded scrollback is not a
         // live arrival, however recent it looks. See the LogStreamResult doc

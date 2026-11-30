@@ -72,6 +72,19 @@ describe("mergeSeed on an EventSource re-seed", () => {
   it("holds the cap from the end", () => {
     assert.deepEqual(mergeSeed(T(1, 2, 3), T(4, 5), 4), T(2, 3, 4, 5));
   });
+  it("keeps a same-ms seed line the buffer lacks", () => {
+    const X = (ts: number, text: string) => ({ ts, text });
+    assert.deepEqual(
+      mergeSeed([X(5, "build ok")], [X(5, "build ok"), X(5, "build ok 2"), X(6, "x")], 10),
+      [X(5, "build ok"), X(5, "build ok 2"), X(6, "x")],
+    );
+  });
+  it("caps an empty-buffer seed from the end", () => {
+    const seed = T(...Array.from({ length: 15 }, (_, i) => i));
+    const out = mergeSeed([], seed, 10);
+    assert.equal(out.length, 10);
+    assert.equal(out[9].ts, 14);
+  });
   it("changes nothing for a seed entirely older than the buffer", () => {
     assert.deepEqual(mergeSeed(T(5, 6), T(1, 2), 10), T(5, 6));
   });
