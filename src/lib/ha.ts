@@ -1,6 +1,6 @@
 import { loadConfig, unconfiguredDetail } from "@/lib/config";
 import { brightnessPercent } from "@/lib/ha-brightness";
-import { isUnavailable, lockState, roundHalf } from "@/lib/ha-facts";
+import { isUnavailable, lockState, nudgedTemp } from "@/lib/ha-facts";
 import { createHiddenIdsCache, fetchRegistryHiddenIds } from "@/lib/ha-settings-entities";
 import { IntegrationClient, type Probe } from "@/lib/integration-client";
 import type {
@@ -470,14 +470,22 @@ async function nudgeClimateTemp(entityId: string, delta: number): Promise<HaActi
   const low = numberOrNull(attrs.target_temp_low);
   const high = numberOrNull(attrs.target_temp_high);
 
+  const lim = {
+    minTemp: numberOrNull(attrs.min_temp),
+    maxTemp: numberOrNull(attrs.max_temp),
+    targetTempStep: numberOrNull(attrs.target_temp_step),
+    unit: typeof attrs.unit_of_measurement === "string" ? attrs.unit_of_measurement : null,
+  };
+  const atLimit = { ok: false, status: "invalid", detail: `${entityId} is already at its temperature limit.` } as const;
+
   if (single != null) {
-    return callService("climate", "set_temperature", entityId, { temperature: roundHalf(single + delta) });
+    const next = nudgedTemp(single, delta, lim);
+    return next === single ? atLimit : callService("climate", "set_temperature", entityId, { temperature: next });
   }
   if (low != null && high != null) {
-    return callService("climate", "set_temperature", entityId, {
-      target_temp_low: roundHalf(low + delta),
-      target_temp_high: roundHalf(high + delta),
-    });
+    const [nextLow, nextHigh] = [nudgedTemp(low, delta, lim), nudgedTemp(high, delta, lim)];
+    if (nextLow === low && nextHigh === high) return atLimit;
+    return callService("climate", "set_temperature", entityId, { target_temp_low: nextLow, target_temp_high: nextHigh });
   }
   return {
     ok: false,
@@ -514,6 +522,13 @@ export async function performHaAction(req: HaActionRequest): Promise<HaActionRes
           status: "invalid",
           detail: `${req.action} is not valid for entity domain "${domain || "?"}"`,
         };
+      }
+      {
+        const probe = await ha.getJson<{ state?: string } | null>(`/api/states/${encodeURIComponent(req.entityId)}`);
+        if (probe.status !== "ok") return toActionFailure(probe, req.entityId);
+        if (!lockState(probe.data?.state ?? "").available) {
+          return { ok: false, status: "invalid", detail: `${req.entityId} is not answering, so it can't be ${req.action}ed.` };
+        }
       }
       return callService("lock", req.action, req.entityId);
 

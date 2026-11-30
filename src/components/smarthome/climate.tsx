@@ -3,13 +3,11 @@
 import { Button } from "@/components/ui/button";
 import { SegmentButton } from "@/components/ui/segment-button";
 import { RowError, useBusy } from "@/components/smarthome/shared";
-import { nudgedTemp } from "@/lib/ha-facts";
+import { nudgedTemp, tempStep } from "@/lib/ha-facts";
 import { acWrites } from "@/lib/smarthome/page-model";
 import type { HaClimate, HaEntities } from "@/lib/types/ha";
 import type { UseHaResult } from "@/lib/use-ha";
 
-/** Half-degree steps match roundHalf() on the server, so a tap lands on a number the API accepts. */
-const NUDGE_STEP = 0.5;
 const HVAC_LABEL: Record<string, string> = { off: "Off", heat: "Heat", cool: "Cool", heat_cool: "Range", auto: "Auto", dry: "Dry", fan_only: "Fan" };
 const temp = (v: number | null, unit: string | null) => (v == null ? "—" : `${v.toFixed(1)}°${unit ?? ""}`);
 
@@ -34,14 +32,18 @@ function ClimateRow({ climate, ha, entities, stale }: { climate: HaClimate; ha: 
   });
   const setMode = (mode: string) =>
     run(() => ha.runAction({ entityId: climate.entityId, action: "set_hvac_mode", hvacMode: mode }, patch((c) => ({ ...c, hvacMode: mode }))));
+  const step = tempStep(climate.targetTempStep, climate.unit); // the same step and limits the server snaps to
+  const [lo, hi] = dual ? [climate.targetTempLow!, climate.targetTempHigh!] : [climate.targetTemp, climate.targetTemp];
+  const atMin = lo != null && climate.minTemp != null && lo <= climate.minTemp;
+  const atMax = hi != null && climate.maxTemp != null && hi >= climate.maxTemp;
   const nudge = (delta: number) =>
     run(() =>
       ha.runAction(
         { entityId: climate.entityId, action: "nudge_temp", delta },
         patch((c) =>
           dual
-            ? { ...c, targetTempLow: nudgedTemp(c.targetTempLow!, delta), targetTempHigh: nudgedTemp(c.targetTempHigh!, delta) }
-            : { ...c, targetTemp: c.targetTemp != null ? nudgedTemp(c.targetTemp, delta) : c.targetTemp },
+            ? { ...c, targetTempLow: nudgedTemp(c.targetTempLow!, delta, c), targetTempHigh: nudgedTemp(c.targetTempHigh!, delta, c) }
+            : { ...c, targetTemp: c.targetTemp != null ? nudgedTemp(c.targetTemp, delta, c) : c.targetTemp },
         ),
       ),
     );
@@ -64,10 +66,10 @@ function ClimateRow({ climate, ha, entities, stale }: { climate: HaClimate; ha: 
           </div>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button size="icon" variant="outline" disabled={!can.nudge || busy} onClick={() => void nudge(-NUDGE_STEP)} aria-label={`Lower target temperature for ${climate.name}`}>
+          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMin} onClick={() => void nudge(-step)} aria-label={`Lower target temperature for ${climate.name}`}>
             −
           </Button>
-          <Button size="icon" variant="outline" disabled={!can.nudge || busy} onClick={() => void nudge(NUDGE_STEP)} aria-label={`Raise target temperature for ${climate.name}`}>
+          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMax} onClick={() => void nudge(step)} aria-label={`Raise target temperature for ${climate.name}`}>
             +
           </Button>
         </div>
