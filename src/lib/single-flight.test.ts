@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSwr, withTimeout } from "./single-flight.ts";
+import { createSwr, shareInflight, withTimeout } from "./single-flight.ts";
 
 const deferred = <T>() => {
   let resolve!: (v: T) => void;
@@ -63,4 +63,23 @@ test("a rejected refresh keeps the old data and does not leak a rejection", asyn
   assert.equal(swr.peek(), "ok");
   assert.equal(await swr.get(), "ok"); // retries after failure
   assert.equal(n, 3);
+});
+
+test("shareInflight: a hung call is reused, and the next call after a settle runs fn again", async () => {
+  let calls = 0;
+  let d = deferred<number>();
+  const read = shareInflight(() => (calls++, d.promise));
+  const a = read();
+  const b = read();
+  assert.equal(calls, 1);
+  d.resolve(1);
+  assert.deepEqual(await Promise.all([a, b]), [1, 1]);
+  d = deferred<number>();
+  const c = read();
+  assert.equal(calls, 2);
+  d.reject(new Error("boom"));
+  await assert.rejects(c, /boom/);
+  d = deferred<number>();
+  read();
+  assert.equal(calls, 3);
 });

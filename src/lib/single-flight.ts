@@ -74,3 +74,9 @@ export async function mapWithin<T, R>(items: T[], fn: (t: T) => Promise<R>, ms: 
   );
   return done.filter((x): x is [T, R] => x !== null);
 }
+
+/** Wraps `fn` so callers that arrive while a call is unsettled share it; cleared on resolve or reject. */
+export function shareInflight<T>(fn: () => Promise<T>): () => Promise<T> {
+  let p: Promise<T> | undefined;
+  return () => (p ??= (async () => fn())().finally(() => (p = undefined)));
+}
