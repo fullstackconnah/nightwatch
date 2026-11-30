@@ -255,6 +255,14 @@ describe("jobs routes (B9)", () => {
     }
   });
 
+  it("a worker whose job list can’t be read answers 503: the page gets the paused sentence [hunt183]", async () => {
+    const down = { status: "unreachable", detail: 'HTTP 503: {"error":"state-unreadable"}', httpStatus: 503 };
+    const broken = { enqueue: async () => down } as unknown as MediaWorkerClient;
+    const r = await enqueueResponse({ path: "movies/a.mkv" }, broken);
+    assert.equal(r.status, 503);
+    assert.equal((await r.json()).error, "The media worker can’t read its job list, so Compress is paused. Fix or move jobs.json on the server, then restart the worker.");
+  });
+
   it("any other worker 500 does not claim nothing changed [hunt181]", async () => {
     const other = { status: "unreachable", detail: 'HTTP 500: {"error":"internal error"}', httpStatus: 500 };
     const broken = { cancel: async () => other, enqueue: async () => other } as unknown as MediaWorkerClient;

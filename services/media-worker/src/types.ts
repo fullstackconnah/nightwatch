@@ -120,6 +120,8 @@ export interface JobsResponse {
   reason?: string;
   /** The last save of jobs.json failed (a full or read-only state volume). */
   stateSaveFailed?: boolean;
+  /** jobs.json is corrupt or unreadable: Compress is paused and the file is left alone until the owner fixes it and restarts the worker. */
+  stateUnreadable?: boolean;
   current: Job | null;
   queue: Job[];
   recent: Job[];

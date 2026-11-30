@@ -165,7 +165,7 @@ export function QueueBody({ queue, off, onChanged }: { queue: QueueView; off: bo
           </ul>
         </section>
       )}
-      {!c && queue.queued.length === 0 && queue.recent.length === 0 && <p className="st-note">Compress is off until calibration is done.</p>}
+      {!c && queue.queued.length === 0 && queue.recent.length === 0 && queue.note && <p className="st-note">{queue.note}</p>}
     </div>
   );
 }

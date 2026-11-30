@@ -272,3 +272,19 @@ test("head: a job list that can’t be saved beats Compress unavailable, and sho
   assert.deepEqual(idle.chip, { tone: "warn", label: "Job list can’t be saved" });
   assert.equal(idle.strips.find((s) => s.id === "queue")?.state, "Job list can’t be saved");
 });
+
+test("head: an unreadable job list gives the warn chip and a paused strip even when idle, winning over the save and unavailable chips [hunt183]", () => {
+  const idle = mediaModel(input(jobs({ stateUnreadable: true })));
+  assert.deepEqual(idle.chip, { tone: "warn", label: "Job list can’t be read" });
+  assert.equal(idle.strips.find((s) => s.id === "queue")?.state, "Paused: the job list can’t be read");
+  const both = mediaModel(input(jobs({ stateUnreadable: true, stateSaveFailed: true, compressReady: false })));
+  assert.equal(both.chip.label, "Job list can’t be read");
+  assert.equal(both.strips.find((s) => s.id === "queue")?.state, "Paused: the job list can’t be read");
+});
+
+test("the empty queue strip says why: unreadable, Compress off, or nothing [hunt183]", () => {
+  const note = (o: Parameters<typeof jobs>[0]) => mediaModel(input(jobs(o))).queue?.note;
+  assert.equal(note({ stateUnreadable: true }), "Fix or move the job list file on the server, then restart the media worker.");
+  assert.equal(note({ compressEnabled: false, compressReady: false }), "Compress is off until calibration is done.");
+  assert.equal(note({ stateSaveFailed: true }), undefined);
+});

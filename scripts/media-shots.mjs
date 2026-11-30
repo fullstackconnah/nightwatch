@@ -337,6 +337,7 @@ async function main() {
     ["queued", "queued", "Compress queue", null],
     ["save-failed-queued", "saveFailedQueued", "Compress queue", null],
     ["save-failed-idle", "saveFailedIdle", "Compress queue", null],
+    ["state-unreadable", "stateUnreadableIdle", "Compress queue", null],
     ["encoding", "encoding", "Compress queue", null],
     ["verifying", "verifying", "Compress queue", null],
     ["done-held-undo", "doneHeld", OPEN.movie, null],
@@ -371,12 +372,15 @@ async function main() {
         // B7: the queue strip exists whenever it should.
         if (open === "Compress queue") record("B7 queue strip present", `${name}@${s.name}`, (await stripByName(page, "Compress queue").count()) === 1 ? "ok" : "missing");
         // H182: a job list that can't be saved shows on the head chip and in the strip (curly apostrophe).
-        if (name.startsWith("save-failed")) {
-          const want = name === "save-failed-queued" ? "2 queued · held: can’t save job list" : "Job list can’t be saved";
+        // H183-3: an unreadable one pauses Compress; same two checks, same top-of-page shot.
+        if (name.startsWith("save-failed") || name === "state-unreadable") {
+          const unreadable = name === "state-unreadable";
+          const want = unreadable ? "Paused: the job list can’t be read" : name === "save-failed-queued" ? "2 queued · held: can’t save job list" : "Job list can’t be saved";
+          const wantChip = unreadable ? "Job list can’t be read" : "Job list can’t be saved";
           const chip = (await page.locator("[data-feature=chip]").innerText()).trim();
           const strip = (await stripByName(page, "Compress queue").innerText()).replace(/\s+/g, " ");
-          record("H182 save-failed chip label", `${name}@${s.name}`, chip === "Job list can’t be saved" ? "ok" : `wrong: ${chip}`);
-          record("H182 save-failed strip text", `${name}@${s.name}`, strip.includes(want) ? "ok" : `wrong: ${strip.slice(0, 120)}`);
+          record(`${unreadable ? "H183" : "H182"} ${unreadable ? "state-unreadable" : "save-failed"} chip label`, `${name}@${s.name}`, chip === wantChip ? "ok" : `wrong: ${chip}`);
+          record(`${unreadable ? "H183" : "H182"} ${unreadable ? "state-unreadable" : "save-failed"} strip text`, `${name}@${s.name}`, strip.includes(want) ? "ok" : `wrong: ${strip.slice(0, 120)}`);
           // F1: the head chip and the strip in one frame, page scrolled to the top.
           await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({ path: join(OUT_DIR, `${name}-top-${s.name}.png`), fullPage: true });

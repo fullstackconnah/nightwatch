@@ -91,7 +91,19 @@ export interface QueueOpts {
 export function createQueue(opts: QueueOpts) {
   const now = opts.now ?? (() => new Date());
   const file = join(opts.stateDir, "jobs.json");
-  const loaded = readJson<{ version: number; jobs: JobRecord[] }>(file, true)?.jobs ?? [];
+  // H183-3: a corrupt or unreadable jobs.json pauses Compress instead of crashing the worker (and the Library with it); the file may hold held-original records, so nothing ever writes over it.
+  let unreadable = false;
+  let loaded: JobRecord[] = [];
+  try {
+    const root = readJson<{ version: number; jobs: JobRecord[] }>(file, true);
+    const jl = root?.jobs ?? [];
+    // A parsed file of the wrong shape ({"jobs":"x"}, [null], []) is as unreadable as bad JSON.
+    if ((root !== null && (typeof root !== "object" || Array.isArray(root))) || !Array.isArray(jl) || jl.some((r) => r === null || typeof r !== "object")) throw new Error("jobs.json has the wrong shape");
+    loaded = jl;
+  } catch (e) {
+    unreadable = true;
+    opts.log?.(`jobs.json can't be read, Compress paused until it is fixed: ${(e as Error).message}`);
+  }
   let jobs = pruneFinished(loaded);
   const uid = "uid" in opts ? opts.uid : process.getuid?.();
   let running: { id: string; done: Promise<void> } | null = null;
@@ -100,6 +112,7 @@ export function createQueue(opts: QueueOpts) {
 
   let stateSaveFailed = false; // the last save of jobs.json failed; snapshot() tells the page
   const save = () => {
+    if (unreadable) throw new Error("jobs.json is unreadable; not overwriting it");
     try { writeJsonAtomic(file, { version: 1, jobs }); stateSaveFailed = false; } catch (e) { stateSaveFailed = true; throw e; }
   };
   if (jobs.length !== loaded.length) {
@@ -197,6 +210,7 @@ export function createQueue(opts: QueueOpts) {
   }
 
   function enqueue(paths: unknown[], asBatch: boolean): Job[] | BatchResponse {
+    if (unreadable) throw new JobError(503, "state-unreadable");
     if (!opts.enabled) throw new JobError(409, "Compress is off until calibration is done");
     const ready = opts.ready();
     if (!ready.ready) throw new JobError(409, `Compress is unavailable: ${ready.reason}`);
@@ -262,6 +276,7 @@ export function createQueue(opts: QueueOpts) {
   /** Boot: decide what each interrupted job becomes (M2, N4), clear orphans, then start the queue. */
   function recover(): void {
     recovered = true;
+    if (unreadable) return; // no records to decide on, and recovery would clear work/ and save
     const t = now().toISOString();
     const requeue: JobRecord[] = [];
     for (const r of jobs) {
@@ -325,7 +340,7 @@ export function createQueue(opts: QueueOpts) {
       const recent = jobs.filter((j) => !ACTIVE.has(j.state))
         .sort((a, b) => (b.finishedAt ?? b.createdAt).localeCompare(a.finishedAt ?? a.createdAt)).slice(0, 50);
       return {
-        compressEnabled: compress.enabled, compressReady: compress.ready, ...(compress.reason ? { reason: compress.reason } : {}), ...(stateSaveFailed ? { stateSaveFailed: true } : {}),
+        compressEnabled: compress.enabled, compressReady: compress.ready, ...(compress.reason ? { reason: compress.reason } : {}), ...(unreadable ? { stateUnreadable: true } : {}), ...(stateSaveFailed ? { stateSaveFailed: true } : {}),
         current: current ? publicJob(current) : null,
         queue: jobs.filter((j) => j.state === "queued").map(publicJob),
         recent: recent.map(publicJob),
