@@ -163,7 +163,12 @@ export function DiskGrowthPanel({ mountpoints }: { mountpoints: string[] }) {
       ) : isLoading && !data ? (
         <div className="py-4 text-center text-ink-faint text-xs">loading history…</div>
       ) : (
-        <GrowthChart data={data!} mountpoints={capped} />
+        <>
+          <GrowthChart data={data!} mountpoints={capped} />
+          {error && data && (
+            <div className="microlabel !text-warn/80">Growth history is out of date: the last refresh failed.</div>
+          )}
+        </>
       )}
 
       {dropped > 0 && <div className="microlabel">{moreMountsNote(dropped)}</div>}
