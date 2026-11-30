@@ -34,6 +34,9 @@ export function stepUpNeeded(change: StepUpChange, existing: { oidcIssuer?: stri
   );
 }
 
+/** The 403 body when no admin password is set and the session is older than REAUTH_WINDOW_S (auth.ts). */
+export const REAUTH_REFUSAL = { error: "Sign in again to change this. Sign-in settings need a sign-in from the last 10 minutes.", stepUp: "reauth" } as const;
+
 // On globalThis so every route bundle shares one counter (the minecraft-busy.ts pattern).
 const g = globalThis as unknown as { __nwStepUpLimiter?: ReturnType<typeof createAttemptLimiter> };
 /** One brute-force damper for the password route and the system route. Login keeps its own. */

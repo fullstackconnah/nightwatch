@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { SignJWT } from "jose";
 
 // The route imports "@/lib/..." and "next/server", which plain node cannot resolve; map them for this process only.
 const SRC = new URL("../../../../", import.meta.url).href;
@@ -167,9 +168,11 @@ describe("POST /api/settings/hermes-daemon: Discord access asks for the current 
     assert.ok(bytes().equals(before));
   });
 
-  it("with no admin password configured a gated change saves", async () => {
+  it("with no admin password configured and a fresh session a gated change saves (hunt 186 F1: the reauth cases are below)", async () => {
     delete process.env.ADMIN_PASSWORD_HASH;
-    const res = await post({ discordAllowedUserIds: ["333333333333333333"] });
+    const fresh = await new SignJWT({ sub: "admin", typ: "session", ep: 0 }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("7d").sign(new TextEncoder().encode(process.env.SESSION_SECRET));
+    const body = JSON.stringify({ discordAllowedUserIds: ["333333333333333333"] });
+    const res = await POST(new NextRequest("http://localhost/api/settings/hermes-daemon", { method: "POST", body, headers: { "content-length": String(Buffer.byteLength(body)), cookie: "hd_session=" + fresh } }));
     assert.equal(res.status, 200);
     assert.deepEqual(stored().discordAllowedUserIds, ["333333333333333333"]);
   });
@@ -184,5 +187,57 @@ describe("POST /api/settings/hermes-daemon: Discord access asks for the current 
     assert.match((await res.json()).error, /Settings changed while the password was checked/);
     assert.equal(stored().discordChannelId, "777777777777777777");
     assert.equal(stored().discordBotToken, "old-token");
+  });
+});
+
+describe("POST /api/settings/hermes-daemon: no admin password set asks for a recent sign-in (hunt 186 F1)", () => {
+  const ALLOW = { discordAllowedUserIds: ["111111111111111111", "222222222222222222", "333333333333333333"] };
+  const REAUTH = { error: "Sign in again to change this. Sign-in settings need a sign-in from the last 10 minutes.", stepUp: "reauth" };
+  const session = (ageS: number) =>
+    new SignJWT({ sub: "admin", typ: "session", ep: 0 })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt(Math.floor(Date.now() / 1000) - ageS)
+      .setExpirationTime("7d")
+      .sign(new TextEncoder().encode(process.env.SESSION_SECRET));
+  function postWith(patch: unknown, cookie?: string) {
+    const body = JSON.stringify(patch);
+    return POST(new NextRequest("http://localhost/api/settings/hermes-daemon", {
+      method: "POST",
+      body,
+      headers: { "content-length": String(Buffer.byteLength(body)), ...(cookie ? { cookie: "hd_session=" + cookie } : {}) },
+    }));
+  }
+  beforeEach(() => { delete process.env.ADMIN_PASSWORD_HASH; });
+
+  it("a 5-minute-old session saves", async () => {
+    const res = await postWith(ALLOW, await session(300));
+    assert.equal(res.status, 200);
+    assert.equal(stored().discordAllowedUserIds.length, 3);
+  });
+  it("an 11-minute-old session is refused 403 reauth and the file is byte-identical", async () => {
+    const before = bytes();
+    const res = await postWith(ALLOW, await session(660));
+    assert.equal(res.status, 403);
+    assert.deepEqual(await res.json(), REAUTH);
+    assert.ok(bytes().equals(before));
+  });
+  it("no cookie and a bad cookie are refused, never saved", async () => {
+    const before = bytes();
+    for (const cookie of [undefined, "garbage"]) {
+      const res = await postWith(ALLOW, cookie);
+      assert.equal(res.status, 403);
+      assert.equal((await res.json()).stepUp, "reauth");
+    }
+    assert.ok(bytes().equals(before));
+  });
+  it("with a password set the old behaviour stays: missing 400, wrong 403, ok 200 (a stale cookie does not matter)", async () => {
+    process.env.ADMIN_PASSWORD_HASH = HASH;
+    assert.equal((await postWith(ALLOW, await session(660))).status, 400);
+    bcrypt.compare = async () => false;
+    const wrong = await postWith({ ...ALLOW, currentPassword: "nope" }, await session(660));
+    assert.equal(wrong.status, 403);
+    assert.equal((await wrong.json()).stepUp, "wrong");
+    bcrypt.compare = realCompare;
+    assert.equal((await postWith({ ...ALLOW, currentPassword: PASSWORD }, await session(660))).status, 200);
   });
 });

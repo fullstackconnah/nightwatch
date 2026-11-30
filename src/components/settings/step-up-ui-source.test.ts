@@ -50,7 +50,7 @@ test("the step-up input is the only one with current-password; only it carries t
   assert.ok(src.includes('<Field label="Current password" required describedBy={hintId}>'));
   assert.ok(src.includes("Changing sign-in settings needs your current password."));
   assert.ok(src.includes("Needed to generate a token or save anything in this card."));
-  assert.ok(src.includes("No admin password is set, so changes here don't ask for one. Set ADMIN_PASSWORD_HASH to protect them."));
+  assert.ok(src.includes("No admin password is set, so changes here need a sign-in from the last 10 minutes. Set ADMIN_PASSWORD_HASH to ask for a password instead."));
 });
 
 test("numeric checks that need no browser: hint, warning and error lines share kiosk-pin-hint's size; error stays text-bad", () => {
@@ -118,4 +118,16 @@ test("SecretField's masked view carries the caller's hint too (the group and the
   const field = integ.slice(integ.indexOf("export function SecretField("), integ.indexOf("export function ClearAction"));
   assert.equal(field.match(/aria-describedby=\{describedBy\}/g)?.length, 2);
   assert.match(field, /role="group"\n\s+aria-labelledby=\{label \? labelId : undefined\}\n\s+aria-describedby=\{describedBy\}/);
+});
+
+test("a reauth refusal (no admin password, stale sign-in) shows Sign in again beside the error in all three cards, with no password field", () => {
+  const hermes = readFileSync(new URL("./settings-hermes.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  for (const c of [sso, sys, hermes]) {
+    assert.ok(c.includes("{error && error === reauthMsg && <SignInAgain />}"));
+    assert.ok(c.includes('"reauth"'));
+  }
+  assert.match(src, /export function SignInAgain\(\)/);
+  assert.ok(src.includes('fetch("/api/auth/logout", { method: "POST" })') && src.includes('window.location.href = "/login"'));
+  // Hermes must not open the password field for a reauth refusal (askedAt is what shows it).
+  assert.match(hermes, /e\.stepUp === "reauth"\) setReauthMsg\(e\.message\);[^\n]*\n\s*else if \(isStepUpRefusal\(e\)\) \{\n\s*setAskedAt\(draftKey\)/);
 });

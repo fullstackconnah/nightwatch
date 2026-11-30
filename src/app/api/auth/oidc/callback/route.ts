@@ -9,7 +9,7 @@ import {
   verifyIdToken,
   verifyOidcFlowToken,
 } from "@/lib/oidc";
-import { exchangeErrorCode, isSecureRequest, requestOrigin, ssoErrorUrl } from "@/lib/oidc-origin";
+import { exchangeErrorCode, isSecureRequest, logOidcFailure, requestOrigin, ssoErrorUrl } from "@/lib/oidc-origin";
 import { SESSION_COOKIE, createSessionToken, isMissingSecretError, sessionCookieOptions } from "@/lib/auth";
 import { sessionEpoch } from "@/lib/config";
 
@@ -57,13 +57,15 @@ export async function GET(req: NextRequest) {
     const tokens = await exchangeCode(code, redirectUri, flow.verifier);
     idToken = tokens.id_token;
   } catch (err) {
+    logOidcFailure(err);
     return ssoErrorRedirect(req, exchangeErrorCode(err));
   }
 
   let payload: JWTPayload;
   try {
     payload = await verifyIdToken(idToken, flow.nonce);
-  } catch {
+  } catch (err) {
+    logOidcFailure(err);
     return ssoErrorRedirect(req, "verify_failed");
   }
   const verdict = oidcAllowListCheck(payload);

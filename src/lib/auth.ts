@@ -1,4 +1,4 @@
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 import { kioskMayCall } from "./kiosk-access.ts";
 
 export const SESSION_COOKIE = "hd_session";
@@ -35,15 +35,29 @@ export async function createSessionToken(epoch: number): Promise<string> {
 }
 
 // ep >= epoch, not ===: a rolled-back config (epoch 0) must never lock the owner out. A missing ep counts as 0.
-export async function verifySessionToken(token: string | undefined, epoch: number): Promise<boolean> {
-  if (!token || !Number.isSafeInteger(epoch)) return false;
+async function verifiedSession(token: string | undefined, epoch: number): Promise<JWTPayload | null> {
+  if (!token || !Number.isSafeInteger(epoch)) return null;
   try {
     const { payload } = await jwtVerify(token, secretKey());
     const ep = payload.ep === undefined ? 0 : payload.ep;
-    return payload.typ === "session" && payload.sub === "admin" && typeof ep === "number" && Number.isSafeInteger(ep) && ep >= 0 && ep >= epoch;
+    return payload.typ === "session" && payload.sub === "admin" && typeof ep === "number" && Number.isSafeInteger(ep) && ep >= 0 && ep >= epoch ? payload : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function verifySessionToken(token: string | undefined, epoch: number): Promise<boolean> {
+  return (await verifiedSession(token, epoch)) !== null;
+}
+
+/** A no-password install has no password to ask for, so a settings change that needs step-up asks for a recent sign-in instead. */
+export const REAUTH_WINDOW_S = 600;
+const REAUTH_SKEW_S = 60;
+
+/** True when the session cookie is valid (same rule as verifySessionToken) and was issued within the window; a future iat beyond the skew fails. */
+export async function sessionIsFresh(token: string | undefined, epoch: number, nowS = Math.floor(Date.now() / 1000)): Promise<boolean> {
+  const iat = (await verifiedSession(token, epoch))?.iat;
+  return typeof iat === "number" && nowS - iat <= REAUTH_WINDOW_S && iat - nowS <= REAUTH_SKEW_S;
 }
 
 export function sessionCookieOptions(secure: boolean) {

@@ -4,9 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { contentLengthError } from "@/lib/upload-limit";
 import bcrypt from "bcryptjs";
 import { candidatePasswordHashes } from "@/lib/auth-server";
-import { checkCurrentPassword, currentPasswordLimiter, stepUpNeeded } from "@/lib/step-up";
+import { SESSION_COOKIE, sessionIsFresh } from "@/lib/auth";
+import { REAUTH_REFUSAL, checkCurrentPassword, currentPasswordLimiter, stepUpNeeded } from "@/lib/step-up";
 import { mergeOrchestraSettings } from "@/lib/orchestra-settings";
-import { loadConfigForSave, saveConfig, saveErrorText, secretForSettingUrl, syncHermesMcpToken, systemSetting, type AppConfig } from "@/lib/config";
+import { loadConfigForSave, saveConfig, sessionEpoch, saveErrorText, secretForSettingUrl, syncHermesMcpToken, systemSetting, type AppConfig } from "@/lib/config";
 import { httpUrlError, mcpTokenError } from "@/lib/settings-checks";
 import { secretForUrl } from "@/lib/settings/dash-put";
 import { hermesCredentials } from "@/lib/hermes-ctl";
@@ -198,6 +199,8 @@ export async function POST(req: NextRequest) {
     if (check === "missing") return NextResponse.json({ error: "Enter your current password to change this.", stepUp: "missing" }, { status: 400 });
     if (check === "limited") return NextResponse.json({ error: "Too many attempts. Wait a minute and try again.", stepUp: "limited" }, { status: 429 });
     if (check === "wrong") return NextResponse.json({ error: "Current password is incorrect.", stepUp: "wrong" }, { status: 403 });
+    // No password to ask for: a recent sign-in is the step-up (hunt 186 F1).
+    if (check === "none" && !(await sessionIsFresh(req.cookies.get(SESSION_COOKIE)?.value, sessionEpoch()))) return NextResponse.json(REAUTH_REFUSAL, { status: 403 });
   }
 
   // The check above awaits bcrypt; another save may have landed meanwhile. Other sections and unknown keys come

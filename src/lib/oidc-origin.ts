@@ -20,6 +20,14 @@ export function exchangeErrorCode(err: unknown): "config" | "exchange_failed" {
   return code === "config" || code === "discovery_failed" || code === "provider_unreachable" ? "config" : "exchange_failed";
 }
 
+/** One line in the container log when the exchange or verification fails, so the owner can tell clock skew from a wrong aud.
+ *  Only the error code and its message (cut to 200 chars): OidcError and jose messages are fixed text or claim names,
+ *  never the token, code, state, nonce, verifier or secret, and nothing else is passed in. */
+export function logOidcFailure(err: unknown): void {
+  const code = typeof err === "object" && err !== null && typeof (err as { code?: unknown }).code === "string" ? (err as { code: string }).code : "error";
+  console.warn("oidc callback", code, (err instanceof Error ? err.message : "unknown error").slice(0, 200));
+}
+
 /** /login?sso_error=<code> on the browser's origin. The raw error never reaches the URL, only a code. */
 export function ssoErrorUrl(req: OriginRequest, code: string): URL {
   const login = new URL("/login", requestOrigin(req));
