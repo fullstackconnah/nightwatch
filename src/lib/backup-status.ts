@@ -24,10 +24,10 @@ export const BACKUP_TONE: Record<BackupState, { variant: "ok" | "warn" | "bad"; 
 };
 
 /** The daily check runs every 24 h; 2 h of slack before its silence counts. */
+export const CHECK_STALE_MS = 26 * 60 * 60 * 1000;
+
 /** A stamp further ahead than this (a NAS clock that runs fast, a bad 2099 value) is late, exactly as an old one is; a few minutes of skew stays OK. */
 export const FUTURE_SKEW_MS = 10 * 60_000;
-
-export const CHECK_STALE_MS = 26 * 60 * 60 * 1000;
 
 /** How old an item's last success may be before it is late: a daily backup 24 h + 2 h, the weekly restore test 7 d + 2 h. */
 export const ITEM_LIMIT_MS: Record<BackupKind, number> = {
