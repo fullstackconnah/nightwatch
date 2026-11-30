@@ -209,7 +209,7 @@ try {
         ts: Date.now(), interfaces: [], connections: [], truncated: 0, truncatedConnections: 0, connectionsAvailable: true, warnings: [],
         sockets: [
           sk(8080, "all-interfaces", { kind: "container", container: "web-proxy", containerPort: 80 }),
-          sk(9100, "all-interfaces", { kind: "host", uid: 1000, user: "svc-account-with-a-very-long-name-x" }),
+          sk(9100, "all-interfaces", { kind: "host", uid: 1000, user: "svc-account-with-a-very-long-service-name-for-backups" }),
           sk(5432, "all-interfaces", { kind: "host", uid: 999, user: "postgres-primary" }, { otherOwners: ["postgres", "uid 1001"] }),
           sk(22, "all-interfaces", { kind: "host", uid: 0, user: "root" }),
         ],
@@ -227,7 +227,7 @@ try {
           const rows = [...el.querySelectorAll("tr, div.flex.items-center.gap-3")].filter(vis);
           const row = rows.find((e) => e.textContent.includes("5432"));
           const plus = row && [...row.querySelectorAll("span")].find((e) => e.textContent.trim() === "+2");
-          const nameEl = [...el.querySelectorAll("span.truncate")].filter(vis).find((e) => e.textContent.startsWith("svc-account-with-a-very-long-name-x"));
+          const nameEl = [...el.querySelectorAll("span.truncate")].filter(vis).find((e) => e.textContent.startsWith("svc-account-with-a-very-long-service-name-for-backups"));
           const box = el.getBoundingClientRect();
           return {
             plus: plus ? { text: plus.textContent.trim(), title: plus.getAttribute("title") } : null,
