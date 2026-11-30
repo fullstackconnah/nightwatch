@@ -46,6 +46,7 @@ function npmCredentials(): NpmCredentials | null {
 
 interface TokenCacheEntry {
   url: string;
+  key: string;
   token: string;
   expiresAt: number;
 }
@@ -123,6 +124,7 @@ async function login(creds: NpmCredentials): Promise<AuthResult> {
   const expiresAt = body.expires ? Date.parse(body.expires) : NaN;
   tokenCache = {
     url: creds.url,
+    key: credKey(creds),
     token: body.token,
     expiresAt: Number.isFinite(expiresAt) ? expiresAt - TOKEN_SAFETY_MARGIN_MS : Date.now() + 3_600_000,
   };
@@ -131,7 +133,7 @@ async function login(creds: NpmCredentials): Promise<AuthResult> {
 
 /** Cached token when still fresh for this URL, otherwise mints a new one. */
 async function ensureToken(creds: NpmCredentials): Promise<AuthResult> {
-  if (tokenCache && tokenCache.url === creds.url && tokenCache.expiresAt > Date.now()) {
+  if (tokenCache && tokenCache.url === creds.url && tokenCache.key === credKey(creds) && tokenCache.expiresAt > Date.now()) {
     return { ok: true, token: tokenCache.token };
   }
   return requestToken(creds);
@@ -382,22 +384,29 @@ export async function getProxyManagerSnapshot(): Promise<ProxyManagerSnapshot> {
     return { status: "unreachable", detail: failed.detail, routes: [], certificates: [], npmUrl: creds.url };
   }
 
-  const hostRows = hosts.kind === "ok" ? hosts.data : [];
-  const redirRows = redirs.kind === "ok" ? redirs.data : [];
-  // A certificate only matters while an enabled route serves it.
-  const used = new Set([...hostRows, ...redirRows].filter((h) => h.enabled).map((h) => Number(h.certificate_id)));
-  const certRows = certs.kind === "ok" ? certs.data : [];
-  const certificates = certRows.map((c) => mapCertificate(c, used.has(c.id))).sort((a, b) => {
-    if (a.daysLeft === null) return 1;
-    if (b.daysLeft === null) return -1;
-    return a.daysLeft - b.daysLeft;
-  });
-  const certById = new Map(certificates.map((c) => [c.id, c]));
+  // A 200 with an unexpected body (object, null row) must read unreachable, not throw.
+  let routes: ProxyRoute[];
+  let certificates: ProxyCertificate[];
+  try {
+    const hostRows = hosts.kind === "ok" ? hosts.data : [];
+    const redirRows = redirs.kind === "ok" ? redirs.data : [];
+    // A certificate only matters while an enabled route serves it.
+    const used = new Set([...hostRows, ...redirRows].filter((h) => h.enabled).map((h) => Number(h.certificate_id)));
+    const certRows = certs.kind === "ok" ? certs.data : [];
+    certificates = certRows.map((c) => mapCertificate(c, used.has(c.id))).sort((a, b) => {
+      if (a.daysLeft === null) return 1;
+      if (b.daysLeft === null) return -1;
+      return a.daysLeft - b.daysLeft;
+    });
+    const certById = new Map(certificates.map((c) => [c.id, c]));
 
-  const routes = [
-    ...hostRows.map((h) => mapProxyHost(h, certById)),
-    ...redirRows.map((h) => mapRedirectionHost(h, certById)),
-  ].sort((a, b) => (a.domains[0] ?? "").localeCompare(b.domains[0] ?? ""));
+    routes = [
+      ...hostRows.map((h) => mapProxyHost(h, certById)),
+      ...redirRows.map((h) => mapRedirectionHost(h, certById)),
+    ].sort((a, b) => (a.domains[0] ?? "").localeCompare(b.domains[0] ?? ""));
+  } catch {
+    return { status: "unreachable", detail: "Nginx Proxy Manager returned an unexpected response.", routes: [], certificates: [], npmUrl: creds.url };
+  }
 
   await probeRoutes(routes);
 

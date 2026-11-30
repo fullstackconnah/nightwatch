@@ -24,6 +24,8 @@ describe("SSO step-up: the flag and the provider prompt", () => {
     assert.ok(!callback.includes('searchParams.get("reauth")'));
     assert.ok(callback.includes("flow.reauthAt"));
     assert.ok(callback.includes("authTimeVerdict("));
+    const verdictAt = callback.indexOf("authTimeVerdict(");
+    assert.ok(verdictAt > -1 && verdictAt < callback.indexOf("createSessionToken("), "the step-up verdict runs before the session token is minted");
     assert.ok(callback.includes('ssoErrorRedirect(req, "reauth")'));
   });
   it("a reauth refusal keeps reauth=1 on the error URL so Try again re-runs the step-up", () => {
