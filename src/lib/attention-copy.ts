@@ -139,6 +139,15 @@ export function smartStale(ago: string | null): AlertCopy {
   };
 }
 
+/** smart.json vanished after drives had been seen: the collector was running and stopped publishing. */
+export function smartLost(): AlertCopy {
+  return {
+    headline: "Disk health data stopped arriving",
+    detail: "The drive report on the server has gone missing, so drive checks are paused. A failing drive wouldn't show.",
+    action: "Check the disk health service on the server.",
+  };
+}
+
 export function smartUnreadable(): AlertCopy {
   return {
     headline: "Disk health data can't be read",

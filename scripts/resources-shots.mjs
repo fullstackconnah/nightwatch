@@ -437,6 +437,25 @@ async function diskH195Ui(run, w) {
   }, (page) => page.locator(".panel", { has: page.getByText("DISK GROWTH", { exact: true }) }).last());
 }
 
+// drive-headline-h211 (nw-smart-h211-shots, PR #452): the DRIVE HEALTH headline must not say ALL HEALTHY when the data is missing.
+const SMART_MISSING = "smart.json is missing"; // SMART_JSON_MISSING in src/lib/types/smart.ts
+const smartDrive = (device) => ({ device, name: device, model: "Demo Drive", serial: null, firmware: null, bus: "sata", rotational: false, rpm: null, capacityBytes: 1e12, interfaceSpeed: null, smartPassed: true, smartAvailable: true, unavailableReason: null, standby: false, verdict: "ok", reasons: [], temps: [], wearPct: null, availableSparePct: null, availableSpareThresholdPct: null, powerOnHours: 1000, powerCycles: 10, unsafeShutdowns: null, mediaErrors: null, errorLogEntries: null, criticalWarning: null, bytesWritten: null, bytesRead: null, projectedHoursRemaining: null, ata: [] });
+const smartSnap = (over) => ({ ts: Date.now(), collectorTs: null, collectorAgeMs: null, smartctlVersion: null, drives: [], integrity: { raidPersonalities: [], mdArrays: [], lvm: [], zfs: { kind: "zfs", present: false, pools: [], note: null }, btrfs: { kind: "btrfs", present: false, pools: [], note: null }, filesystems: [], verdict: "ok", reasons: [] }, overall: "unknown", error: SMART_MISSING, ...over });
+async function driveHeadlineH211(run, w) {
+  const step = (state, snap, want) =>
+    run(`drive-headline-${state}`, "metric=disk", async (page) => {
+      const panel = page.locator(".panel", { has: page.getByText("DRIVE HEALTH", { exact: true }) }).last();
+      const headline = panel.getByTestId("drive-health-headline");
+      await headline.waitFor({ timeout: SLOW });
+      const where = `drive-headline-${state}@${w}`;
+      check(`headline is "${want}"`, where, (await headline.innerText()).trim() === want, await headline.innerText());
+      if (want !== "ALL HEALTHY") check("ALL HEALTHY absent from panel", where, !(await panel.innerText()).includes("ALL HEALTHY"), null);
+    }, (page) => page.route(/\/api\/smart(\?|$)/, (route) => json(route, snap)), (page) => page.locator(".panel", { has: page.getByText("DRIVE HEALTH", { exact: true }) }).last());
+  await step("missing-ok", smartSnap({}), "DATA UNAVAILABLE");
+  await step("missing-bad-array", smartSnap({ overall: "bad", integrity: { ...smartSnap({}).integrity, verdict: "bad", reasons: ["md0 is degraded"] } }), "ACTION NEEDED");
+  await step("healthy", smartSnap({ drives: [smartDrive("sda"), smartDrive("sdb")], error: null, collectorTs: Date.now() - 60_000, collectorAgeMs: 60_000, overall: "ok" }), "ALL HEALTHY");
+}
+
 mkdirSync(OUT_DIR, { recursive: true });
 const browser = await chromium.launch();
 try {
@@ -493,6 +512,11 @@ try {
 
     if (ONLY === "scan-root") {
       await scanRoot(run, vp.name);
+      continue;
+    }
+
+    if (ONLY === "drive-headline-h211") {
+      await driveHeadlineH211(run, vp.name);
       continue;
     }
 
@@ -615,7 +639,7 @@ try {
 }
 check("page errors", "all", pageErrors.length === 0, pageErrors.slice(0, 10));
 // A mistyped SHOTS_ONLY would otherwise run the default sections and look green.
-check("SHOTS_ONLY names a known section", "all", !ONLY || ["hint-pages", "load-failed", "scan-root", "gpu-na", "processes-poll-failed", "series-gap", "disk-h195-ui"].includes(ONLY), ONLY);
+check("SHOTS_ONLY names a known section", "all", !ONLY || ["hint-pages", "load-failed", "scan-root", "gpu-na", "processes-poll-failed", "series-gap", "disk-h195-ui", "drive-headline-h211"].includes(ONLY), ONLY);
 if (ONLY === "hint-pages") {
   check("hint-pages ran every check", "all", hpRan === HP_PER_WIDTH * VIEWPORTS.length, { ran: hpRan, expected: HP_PER_WIDTH * VIEWPORTS.length });
   console.log(`hint-pages: ${hpPass}/${HP_PER_WIDTH * VIEWPORTS.length} pass`);

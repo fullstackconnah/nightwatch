@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { type SectorState, advanceBaseline, computeDriveVerdict, sectorCount, smartHits } from "./smart-verdict.ts";
-import { smartStale } from "./attention-copy.ts";
-import { SMART_COLLECTOR_STALE_MS } from "./types/smart.ts";
+import { smartLost, smartStale, smartUnreadable } from "./attention-copy.ts";
+import { driveHeadline } from "./drive-health-headline.ts";
+import { SMART_COLLECTOR_STALE_MS, SMART_JSON_MISSING } from "./types/smart.ts";
 import type { AtaAttribute, DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
 
 const attr = (id: number, name: string, rawValue: number, extra: Partial<AtaAttribute> = {}): AtaAttribute => ({
@@ -107,7 +108,7 @@ test("H208-fix1: a missing collector age with no snapshot error raises no smart-
 });
 
 // --- H210 ---
-const MISSING = "smart.json is missing";
+const MISSING = SMART_JSON_MISSING;
 test("H210-1: a missing smart.json raises no hit; an unreadable one still warns", () => {
   const none = { collectorAgeMs: null, collectorTs: null };
   assert.deepEqual(smartHits(snap({ ...none, error: MISSING }), new Map(), null), []);
@@ -143,4 +144,28 @@ test("H210-3: standby keeps the baseline and raises nothing", () => {
   advanceBaseline(asleep, verdicts, sectors);
   assert.equal(verdicts.get("/dev/sda"), "warn");
   assert.equal(sectors.get("/dev/sda")?.count, 3);
+});
+
+// --- H211 ---
+test("H211-1: a collector lost after drives were seen warns once; never installed stays silent", () => {
+  const none = { collectorAgeMs: null, collectorTs: null, error: MISSING };
+  const seen = new Map<string, HealthVerdict>([["/dev/sda", "ok"]]);
+  const lost = smartHits(snap(none), seen, null).filter((h) => h.subject === "smart-collector");
+  assert.equal(lost.length, 1);
+  assert.equal(lost[0].severity, "warn");
+  assert.equal(lost[0].copy.headline, smartLost().headline);
+  assert.notEqual(lost[0].copy.headline, smartUnreadable().headline);
+  assert.deepEqual(smartHits(snap(none), new Map(), null), []);
+  const unreadable = smartHits(snap({ ...none, error: "smart.json could not be read" }), seen, null);
+  assert.equal(unreadable[0].copy.headline, smartUnreadable().headline);
+});
+
+test("H211-2: the Drive Health headline never claims health over a snapshot error", () => {
+  assert.notEqual(driveHeadline([], "ok", MISSING).text, "ALL HEALTHY");
+  assert.notEqual(driveHeadline([], "ok", MISSING).tone, "ok");
+  assert.deepEqual(driveHeadline([drive()], "ok", null), { text: "ALL HEALTHY", tone: "ok" });
+  assert.deepEqual(driveHeadline([drive({ verdict: "bad" })], "bad", null), { text: "ACTION NEEDED", tone: "bad" });
+  // a bad or warn array still wins over a snapshot error (emptySnapshot keeps the integrity verdict)
+  assert.deepEqual(driveHeadline([], "bad", MISSING), { text: "ACTION NEEDED", tone: "bad" });
+  assert.deepEqual(driveHeadline([], "warn", MISSING), { text: "NEEDS ATTENTION", tone: "warn" });
 });
