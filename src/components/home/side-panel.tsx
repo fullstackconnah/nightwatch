@@ -46,7 +46,7 @@ function Digest() {
           {x ? diskLine(x.disk) : "—"}
         </Cell>
         <Cell label="Temp" width="4.5ch">{x?.tempC == null ? "—" : `${x.tempC.toFixed(0)}°C`}</Cell>
-        <Cell label="Network" width="20ch">{x ? `↓ ${formatRate(x.network.rxPerSec)} ↑ ${formatRate(x.network.txPerSec)}` : "—"}</Cell>
+        <Cell label="Network" width="20ch">{x?.network ? `↓ ${formatRate(x.network.rxPerSec)} ↑ ${formatRate(x.network.txPerSec)}` : "—"}</Cell>
         <Cell label="Up" width="9ch">{x ? `${days} d ${hours} h` : "—"}</Cell>
       </div>
     </section>

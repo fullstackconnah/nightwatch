@@ -1,4 +1,5 @@
 // Pure host-metrics helpers with no module-alias imports, so node:test can load them.
+import { withTimeout } from "./single-flight.ts";
 
 /**
  * Picks the interfaces that represent real host throughput. Bridges, veth pairs and
@@ -56,6 +57,41 @@ export function sumHostNetCounters(content: string): { rxBytes: number; txBytes:
   if (interfaceCount === 0) return null;
   if (!Number.isFinite(rxBytes) || !Number.isFinite(txBytes)) return null;
   return { rxBytes, txBytes };
+}
+
+export const VITALS_DEADLINE_MS = 5_000;
+const TIMED_OUT = Symbol("timed out");
+
+/** Rejects after `ms` so a hung exec cannot leave every memoised caller pending (Memo drops a rejection and retries). */
+export async function withVitalsDeadline<T>(p: Promise<T>, ms = VITALS_DEADLINE_MS): Promise<T> {
+  const r = await withTimeout(p, ms, () => TIMED_OUT);
+  if (r === TIMED_OUT) throw new Error(`host vitals read timed out after ${ms} ms`);
+  return r as T;
+}
+
+export type NetRate = { rxPerSec: number; txPerSec: number };
+
+/**
+ * Stateful /proc/net/dev rate reader. null = unreadable (caller falls back to si);
+ * { rate: null } = readable but no previous sample yet, which must NOT fall through to si.
+ */
+export function createNetRateReader(read: () => string, now: () => number = Date.now) {
+  let last: { rx: number; tx: number; ts: number } | null = null;
+  return (): { rate: NetRate | null } | null => {
+    try {
+      const counters = sumHostNetCounters(read());
+      if (!counters) return null;
+      const { rxBytes: rx, txBytes: tx } = counters;
+      const ts = now();
+      const prev = last;
+      last = { rx, tx, ts };
+      if (!prev || ts <= prev.ts) return { rate: null };
+      const dt = (ts - prev.ts) / 1000;
+      return { rate: { rxPerSec: Math.max(0, (rx - prev.rx) / dt), txPerSec: Math.max(0, (tx - prev.tx) / dt) } };
+    } catch {
+      return null;
+    }
+  };
 }
 
 /** df's maths: root-reserved blocks are neither used nor available to the percentage. */

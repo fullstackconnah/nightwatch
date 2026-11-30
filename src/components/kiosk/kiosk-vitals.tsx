@@ -127,10 +127,10 @@ export function KioskVitals({ compact = false }: { compact?: boolean }) {
           <div className="microlabel flex items-center gap-1.5">network {stale && <StaleTag />}</div>
           <div className="flex items-center gap-2 font-mono text-[11px]">
             <span className="flex items-center gap-1 text-accent" data-sr-live>
-              <ArrowDown size={11} className="shrink-0" /> {host ? `${formatBytes(host.network.rxPerSec, 0)}/s` : "…"}
+              <ArrowDown size={11} className="shrink-0" /> {host ? (host.network ? `${formatBytes(host.network.rxPerSec, 0)}/s` : "—") : "…"}
             </span>
             <span className="flex items-center gap-1 text-blue" data-sr-live>
-              <ArrowUp size={11} className="shrink-0" /> {host ? `${formatBytes(host.network.txPerSec, 0)}/s` : "…"}
+              <ArrowUp size={11} className="shrink-0" /> {host ? (host.network ? `${formatBytes(host.network.txPerSec, 0)}/s` : "—") : "…"}
             </span>
           </div>
           <div className="w-28">
@@ -191,10 +191,10 @@ export function KioskVitals({ compact = false }: { compact?: boolean }) {
       <div className="panel px-4 py-4 flex flex-col justify-center gap-1.5">
         <div className="microlabel flex items-center gap-1.5">network {stale && <StaleTag />}</div>
         <div className="flex items-center gap-2 font-mono text-sm text-accent" data-sr-live>
-          <ArrowDown size={13} /> {host ? formatRate(host.network.rxPerSec) : "…"}
+          <ArrowDown size={13} /> {host ? (host.network ? formatRate(host.network.rxPerSec) : "—") : "…"}
         </div>
         <div className="flex items-center gap-2 font-mono text-sm text-blue" data-sr-live>
-          <ArrowUp size={13} /> {host ? formatRate(host.network.txPerSec) : "…"}
+          <ArrowUp size={13} /> {host ? (host.network ? formatRate(host.network.txPerSec) : "—") : "…"}
         </div>
         {/* 26px: a hair taller than the CPU spark since it has two mirrored
             halves to read instead of one, still short enough that this

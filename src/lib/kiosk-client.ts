@@ -120,6 +120,8 @@ export function useKioskVitalsHistory(refreshMs = 5000): {
     if (data.ts === lastTsRef.current) return;
     lastTsRef.current = data.ts;
     setHistory((prev) => {
+      // Unmeasured network (first sample after a server start): skip the point, not a false zero dip.
+      if (!data.network) return prev;
       // Functional updater + immutable append: a ref alone would survive
       // re-renders but never trigger one, and the chart needs a re-render
       // every time the buffer actually grows.
