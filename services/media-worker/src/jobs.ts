@@ -98,7 +98,10 @@ export function createQueue(opts: QueueOpts) {
   let closed = false;
   let recovered = false;
 
-  const save = () => writeJsonAtomic(file, { version: 1, jobs });
+  let stateSaveFailed = false; // the last save of jobs.json failed; snapshot() tells the page
+  const save = () => {
+    try { writeJsonAtomic(file, { version: 1, jobs }); stateSaveFailed = false; } catch (e) { stateSaveFailed = true; throw e; }
+  };
   if (jobs.length !== loaded.length) {
     try { save(); } catch (e) { opts.log?.(`jobs.json not saved after pruning: ${(e as Error).message}`); } // the next save writes it
   }
@@ -320,7 +323,7 @@ export function createQueue(opts: QueueOpts) {
       const recent = jobs.filter((j) => !ACTIVE.has(j.state))
         .sort((a, b) => (b.finishedAt ?? b.createdAt).localeCompare(a.finishedAt ?? a.createdAt)).slice(0, 50);
       return {
-        compressEnabled: compress.enabled, compressReady: compress.ready, ...(compress.reason ? { reason: compress.reason } : {}),
+        compressEnabled: compress.enabled, compressReady: compress.ready, ...(compress.reason ? { reason: compress.reason } : {}), ...(stateSaveFailed ? { stateSaveFailed: true } : {}),
         current: current ? publicJob(current) : null,
         queue: jobs.filter((j) => j.state === "queued").map(publicJob),
         recent: recent.map(publicJob),

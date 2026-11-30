@@ -626,3 +626,18 @@ describe("a failed jobs.json write (H177)", () => {
     assert.doesNotThrow(() => q.enqueueOne("movies/a.mkv"));
   });
 });
+
+describe("the snapshot says when jobs.json can't be saved [hunt182]", () => {
+  const off = { enabled: true, ready: true };
+  it("a failed save sets stateSaveFailed; the next good save clears it", () => {
+    const { q } = make();
+    seed(q, "ssf-1", "queued");
+    assert.equal("stateSaveFailed" in q.snapshot(off), false);
+    mkdirSync(join(stateDir, "jobs.json.tmp"));
+    assert.throws(() => q.patch("ssf-1", { state: "failed" }));
+    assert.equal(q.snapshot(off).stateSaveFailed, true);
+    rmSync(join(stateDir, "jobs.json.tmp"), { recursive: true, force: true });
+    q.patch("ssf-1", { state: "failed" });
+    assert.equal("stateSaveFailed" in q.snapshot(off), false);
+  });
+});
