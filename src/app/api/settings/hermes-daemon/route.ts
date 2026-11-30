@@ -138,8 +138,10 @@ export async function POST(req: NextRequest) {
     pipelineDailyBudgetUsd = body.pipelineDailyBudgetUsd as number; // budgetChangeError passed it
   }
 
-  const pipelineModel = "pipelineModel" in body ? (str(body.pipelineModel) ?? existing.pipelineModel) : existing.pipelineModel;
-  const pipelineModelHard = "pipelineModelHard" in body ? (str(body.pipelineModelHard) ?? existing.pipelineModelHard) : existing.pipelineModelHard;
+  // Blank means "use the daemon's env default": it is stored as absent, never as "".
+  const typedModel = (typed: string | undefined, stored: string | undefined) => (typed === undefined ? stored : typed || undefined);
+  const pipelineModel = typedModel(str(body.pipelineModel), existing.pipelineModel);
+  const pipelineModelHard = typedModel(str(body.pipelineModelHard), existing.pipelineModelHard);
 
   // --- Step-up: changing who may command Hermes, or where it posts, needs the current password. ---
   // After every 400 above, so a typo never burns an attempt; before the write.

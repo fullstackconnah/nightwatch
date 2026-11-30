@@ -7,7 +7,7 @@ import type {
   HermesStatusResponse,
 } from "@/lib/types/hermes";
 import { secretForSettingUrl, systemSetting, unconfiguredDetail } from "@/lib/config";
-import { JOB_ID_RE, mapJobBody } from "@/lib/hermes-job-map";
+import { JOB_ID_RE, errorText, mapJobBody } from "@/lib/hermes-job-map";
 import { readCapped } from "@/lib/read-capped";
 import { isTimeout } from "@/lib/integration-client";
 import { redactLogText } from "@/lib/redact";
@@ -65,7 +65,7 @@ function unauthorizedDetail(httpStatus: number): string {
 
 type FetchResult =
   | { kind: "ok"; res: Response }
-  | { kind: "unreachable"; detail: string }
+  | { kind: "unreachable"; detail: string; timedOut: boolean }
   | { kind: "unauthorized"; detail: string };
 
 async function hermesFetch(creds: HermesCredentials, path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<FetchResult> {
@@ -82,7 +82,7 @@ async function hermesFetch(creds: HermesCredentials, path: string, init?: Reques
     let origin = "Hermes"; // userinfo, path and query never reach the log
     try { origin = new URL(creds.url).origin; } catch {}
     console.error(`Hermes at ${origin} ${timedOut ? `did not respond within ${timeoutMs / 1000}s` : "is not reachable"}.`);
-    return { kind: "unreachable", detail: unreachableDetail(timeoutMs, timedOut) };
+    return { kind: "unreachable", detail: unreachableDetail(timeoutMs, timedOut), timedOut };
   }
   if (res.status === 401 || res.status === 403) {
     return { kind: "unauthorized", detail: unauthorizedDetail(res.status) };
@@ -136,12 +136,12 @@ function mapStatusBody(raw: unknown): HermesStatusOk {
       collect: {
         lastRunAt: str(collect.lastRunAt),
         lastOk: boolOrNull(collect.lastOk),
-        lastError: str(collect.lastError),
+        lastError: errorText(collect.lastError),
       },
       digest: {
         lastRunAt: str(digest.lastRunAt),
         lastOk: boolOrNull(digest.lastOk),
-        lastError: str(digest.lastError),
+        lastError: errorText(digest.lastError),
         nextRunAt: str(digest.nextRunAt),
       },
       alert: {
@@ -168,8 +168,8 @@ function mapActivityItem(raw: unknown): HermesActivityItem | null {
   return {
     at,
     kind: validKind ? (kind as HermesActivityItem["kind"]) : "digest",
-    title: str(r.title) ?? "",
-    body: str(r.body) ?? "",
+    title: (str(r.title) ?? "").slice(0, 200),
+    body: (str(r.body) ?? "").slice(0, 4000),
   };
 }
 
@@ -201,19 +201,21 @@ export type HermesRunResult =
       ok: false;
       status: "unconfigured" | "unreachable" | "unauthorized" | "conflict" | "error";
       detail: string;
+      // true when the POST may have reached the daemon (a timeout, or a 202 we could not read): the job may run
+      mayHaveStarted: boolean;
     };
 
 export async function runHermesJob(kind: HermesJobKind, question?: string): Promise<HermesRunResult> {
   const creds = hermesCredentials();
-  if (!creds) return { ok: false, status: "unconfigured", detail: unconfiguredDetail(HERMES_UNCONFIGURED_DETAIL) };
+  if (!creds) return { ok: false, status: "unconfigured", detail: unconfiguredDetail(HERMES_UNCONFIGURED_DETAIL), mayHaveStarted: false };
 
   const r = await hermesFetch(creds, "/run", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(question !== undefined ? { kind, question } : { kind }),
   }, RUN_TIMEOUT_MS);
-  if (r.kind === "unreachable") return { ok: false, status: "unreachable", detail: r.detail };
-  if (r.kind === "unauthorized") return { ok: false, status: "unauthorized", detail: r.detail };
+  if (r.kind === "unreachable") return { ok: false, status: "unreachable", detail: r.detail, mayHaveStarted: r.timedOut };
+  if (r.kind === "unauthorized") return { ok: false, status: "unauthorized", detail: r.detail, mayHaveStarted: false };
 
   const res = r.res;
   if (res.status === 409) {
@@ -225,7 +227,7 @@ export async function runHermesJob(kind: HermesJobKind, question?: string): Prom
     } catch {
       // keep the fallback detail
     }
-    return { ok: false, status: "conflict", detail };
+    return { ok: false, status: "conflict", detail, mayHaveStarted: false };
   }
   if (res.status !== 202) {
     const text = (await readCapped(res, 500).catch(() => "")) ?? "";
@@ -233,6 +235,7 @@ export async function runHermesJob(kind: HermesJobKind, question?: string): Prom
       ok: false,
       status: "error",
       detail: `Hermes returned HTTP ${res.status}${text ? `: ${redactLogText(text).slice(0, 200)}` : "."}`,
+      mayHaveStarted: false,
     };
   }
 
@@ -240,10 +243,10 @@ export async function runHermesJob(kind: HermesJobKind, question?: string): Prom
   try {
     body = await res.json();
   } catch {
-    return { ok: false, status: "error", detail: "Hermes accepted the run but returned a non-JSON response." };
+    return { ok: false, status: "error", detail: "Hermes accepted the run but returned a non-JSON response.", mayHaveStarted: true };
   }
   const jobId = str(obj(body).jobId);
-  if (!jobId || !JOB_ID_RE.test(jobId)) return { ok: false, status: "error", detail: "Hermes accepted the run but returned no usable jobId." };
+  if (!jobId || !JOB_ID_RE.test(jobId)) return { ok: false, status: "error", detail: "Hermes accepted the run but returned no usable jobId.", mayHaveStarted: true };
   return { ok: true, jobId };
 }
 

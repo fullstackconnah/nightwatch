@@ -1,4 +1,5 @@
 import { publicHost } from "../../../../lib/config.ts";
+import { isTimeout } from "../../../../lib/integration-client.ts";
 import { readJsonCapped } from "../../../../lib/read-capped.ts";
 
 export const dynamic = "force-dynamic";
@@ -24,10 +25,10 @@ export async function GET() {
   let res: Response;
   try {
     res = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
-  } catch {
+  } catch (e) {
     return Response.json({
       reachable: false,
-      detail: `ollama not reachable (${TIMEOUT_MS / 1000}s timeout) — pick "hermes-local" or type a model name.`,
+      detail: `ollama not reachable${isTimeout(e) ? ` (${TIMEOUT_MS / 1000}s timeout)` : ""} — pick "hermes-local" or type a model name.`,
       suggested: "hermes-local",
       models: [],
     });

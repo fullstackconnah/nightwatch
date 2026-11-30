@@ -13,7 +13,7 @@ export async function resolve(s, c, next) {
   if (s.startsWith("@/")) return next(SRC + s.slice(2) + ".ts", c);
   return next(s, c);
 }`));
-const { getHermesJob, runHermesJob } = await import("./hermes-ctl.ts");
+const { getHermesActivity, getHermesJob, getHermesStatus, runHermesJob } = await import("./hermes-ctl.ts");
 
 const ENV = ["DATA_DIR", "HERMES_API_URL", "HERMES_API_TOKEN"] as const;
 const saved: Record<string, string | undefined> = {};
@@ -80,7 +80,7 @@ describe("runHermesJob", () => {
   it("maps 409 to a conflict with the daemon's message, 401 to unauthorized and a throw to unreachable", async () => {
     stubFetch(json(409, { error: "a run is already going" }));
     const busy = await runHermesJob("digest");
-    assert.deepEqual(busy, { ok: false, status: "conflict", detail: "a run is already going" });
+    assert.deepEqual(busy, { ok: false, status: "conflict", detail: "a run is already going", mayHaveStarted: false });
     stubFetch(json(401, {}));
     assert.equal((await runHermesJob("digest") as { status: string }).status, "unauthorized");
     stubFetch(new Error("connect ECONNREFUSED"));
@@ -151,5 +151,28 @@ describe("hermes-ctl log line", () => {
   it("never interpolates creds.url into the log", () => {
     const src = fs.readFileSync(new URL("./hermes-ctl.ts", import.meta.url), "utf8");
     assert.doesNotMatch(src, /console\.error\([^)]*creds\.url/);
+  });
+});
+
+describe("hunt 194: loop errors and activity are capped", () => {
+  it("redacts and caps a loop lastError (H194-4)", async () => {
+    const long = `Bearer abc123secret456token ${"x".repeat(2000)}`;
+    stubFetch(json(200, { ok: true, loops: { collect: { lastError: long }, digest: { lastError: long } } }));
+    const r = await getHermesStatus();
+    assert.equal(r.status, "ok");
+    if (r.status !== "ok") return;
+    for (const e of [r.loops.collect.lastError, r.loops.digest.lastError]) {
+      assert.ok(e && e.length <= 500, String(e?.length));
+      assert.equal(e.includes("abc123secret456token"), false);
+    }
+  });
+
+  it("cuts an oversized activity title at 200 and body at 4000 (H194-7)", async () => {
+    stubFetch(json(200, { items: [{ at: "2026-01-01T00:00:00Z", kind: "digest", title: "t".repeat(500), body: "b".repeat(9000) }] }));
+    const r = await getHermesActivity();
+    assert.equal(r.status, "ok");
+    if (r.status !== "ok") return;
+    assert.equal(r.items[0].title.length, 200);
+    assert.equal(r.items[0].body.length, 4000);
   });
 });
