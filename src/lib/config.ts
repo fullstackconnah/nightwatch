@@ -725,7 +725,10 @@ export function bumpSessionEpoch(extra: { adminPasswordHash?: string } = {}): Ep
   const nextEpoch = Math.max(epochOf(auth.sessionEpoch), epochOf(current.system?.sessionEpoch)) + 1;
   if (!Number.isSafeInteger(nextEpoch)) return { ok: false, error: "The sign-out counter is out of range, so nothing was saved." };
   try {
-    saveAuthState({ ...auth, v: 2, ...extra, sessionEpoch: nextEpoch, updatedAt: now });
+    // Like seedAuthState: a not-yet-v2 auth.json would otherwise hide the config's hash once it is v 2.
+    const seededHash = auth.v !== 2 ? current.system?.adminPasswordHash?.trim() : undefined;
+    const seed = seededHash ? { adminPasswordHash: seededHash } : {};
+    saveAuthState({ ...auth, ...seed, v: 2, ...extra, sessionEpoch: nextEpoch, updatedAt: now });
   } catch (e) {
     console.error("session epoch save auth state", e);
     return { ok: false, error: saveErrorText(e) };

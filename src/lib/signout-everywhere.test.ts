@@ -63,6 +63,17 @@ describe("bumpSessionEpoch", () => {
     assert.equal(loadConfig().system?.adminPasswordHash, "new-hash");
   });
 
+  it("with auth.json missing it carries the config's hash across (not a wiped password)", () => {
+    saveConfig({ ...loadConfig(), system: { adminPasswordHash: "cfg-hash", sessionEpoch: 2 } });
+    assert.equal(fs.existsSync(path.join(dir, "auth.json")), false);
+    const r = bumpSessionEpoch();
+    assert.equal(r.ok && r.epoch, 3);
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, "auth.json"), "utf8"));
+    assert.equal(raw.v, 2);
+    assert.equal(raw.adminPasswordHash, "cfg-hash");
+    assert.equal(raw.sessionEpoch, 3);
+  });
+
   it("with no extra it leaves a stored hash alone", () => {
     saveAuthState({ v: 2, sessionEpoch: 0, adminPasswordHash: "keep" });
     bumpSessionEpoch();
