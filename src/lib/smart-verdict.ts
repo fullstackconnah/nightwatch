@@ -1,5 +1,5 @@
 import { driveAlert, driveUnreadable, integrityAlert, smartStale, smartUnreadable, type AlertCopy } from "./attention-copy.ts";
-import { SMART_COLLECTOR_STALE_MS } from "./types/smart.ts";
+import { SMART_COLLECTOR_STALE_MS, SMART_JSON_MISSING } from "./types/smart.ts";
 import type { DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
 
 // Pure drive-verdict and attention rules. Split from smart.ts so tests can import them
@@ -81,22 +81,28 @@ export function computeDriveVerdict(d: DriveHealth): { verdict: HealthVerdict; r
 
 /** Reallocated (5), pending (197) or uncorrectable (198) sectors with a raw count above zero. 187 and 188 pack several counters into raw, so they stay out. */
 const SECTOR_IDS = new Set([5, 197, 198]);
+export function sectorCount(d: DriveHealth): number {
+  return d.ata.reduce((n, a) => (SECTOR_IDS.has(a.id) && a.rawValue > 0 ? n + a.rawValue : n), 0);
+}
 export function hasSectorTrouble(d: DriveHealth): boolean {
-  return d.ata.some((a) => SECTOR_IDS.has(a.id) && a.rawValue > 0);
+  return sectorCount(d) > 0;
 }
 
 export type SmartHit = { subject: string; severity: "warn" | "bad"; copy: AlertCopy };
 
 /**
  * The Home attention hits for one snapshot. Deliberately silent on ordinary "warn" verdicts
- * (wear, heat), with two exceptions: sector trouble, and a collector that is stale or unreadable
- * (every drive would otherwise stay "ok" forever). "unknown" only speaks after a drive was
+ * (wear, heat), with two exceptions: sector counts that grew since the last probe (the first
+ * sighting counts as growth; `sectors` holds the last count per drive), and a collector that is
+ * stale or unreadable (every drive would otherwise stay "ok" forever). A collector that was never
+ * installed (smart.json missing) raises nothing. "unknown" only speaks after a drive was
  * ok or warn and is not asleep; a sleeping disk reads unknown by design.
  * `ago` is the collector age as text ("3h ago"), null when there is no timestamp.
  */
-export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, ago: string | null): SmartHit[] {
+export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, ago: string | null, sectors: Map<string, number> = new Map()): SmartHit[] {
   const hits: SmartHit[] = [];
-  if (snapshot.error) hits.push({ subject: "smart-collector", severity: "warn", copy: smartUnreadable() });
+  if (snapshot.error === SMART_JSON_MISSING) { /* never installed: no card */ }
+  else if (snapshot.error) hits.push({ subject: "smart-collector", severity: "warn", copy: smartUnreadable() });
   else if (snapshot.collectorAgeMs != null && snapshot.collectorAgeMs > SMART_COLLECTOR_STALE_MS) {
     hits.push({ subject: "smart-collector", severity: "warn", copy: smartStale(ago) });
   }
@@ -109,12 +115,20 @@ export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthV
     else if (drive.verdict === "unknown") {
       const prev = verdicts.get(drive.device);
       if (!drive.standby && (prev === "ok" || prev === "warn")) hits.push({ subject, severity: "warn", copy: driveUnreadable(drive.name) });
-    } else if (hasSectorTrouble(drive)) hits.push({ subject, severity: "warn", copy: driveAlert(drive.name, drive.reasons) });
+    } else if (sectorCount(drive) > (sectors.get(drive.device) ?? 0)) hits.push({ subject, severity: "warn", copy: driveAlert(drive.name, drive.reasons) });
   }
   return hits;
 }
 
-/** Record each drive's verdict for the next probe. A sleeping drive keeps its last awake verdict so a later real loss still reports. */
-export function advanceBaseline(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>): void {
-  for (const drive of snapshot.drives) if (!drive.standby) verdicts.set(drive.device, drive.verdict);
+/**
+ * Record each drive's verdict and sector count for the next probe. A sleeping drive keeps its last awake
+ * verdict so a later real loss still reports; an awake drive that stopped reporting ("unknown") keeps its
+ * last ok/warn verdict and sector count, so the "stopped reporting" hit holds until it reports again.
+ */
+export function advanceBaseline(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, sectors: Map<string, number> = new Map()): void {
+  for (const drive of snapshot.drives) {
+    if (drive.standby || drive.verdict === "unknown") continue;
+    verdicts.set(drive.device, drive.verdict);
+    sectors.set(drive.device, sectorCount(drive));
+  }
 }

@@ -120,6 +120,7 @@ const GROWTH_HORIZON_DAYS = 30;
 const globalForAttention = globalThis as unknown as {
   __attentionRestartCounts?: Map<string, number>;
   __attentionDriveVerdicts?: Map<string, HealthVerdict>;
+  __attentionDriveSectors?: Map<string, number>;
 };
 
 function clip(s: string, max: number): string {
@@ -226,10 +227,13 @@ async function probeSmart(isLate: () => boolean): Promise<RawHit[]> {
   const verdicts = globalForAttention.__attentionDriveVerdicts ?? new Map<string, HealthVerdict>();
   globalForAttention.__attentionDriveVerdicts = verdicts;
 
+  const sectors = globalForAttention.__attentionDriveSectors ?? new Map<string, number>();
+  globalForAttention.__attentionDriveSectors = sectors;
+
   const ago = snapshot.collectorTs != null ? relativeTime(snapshot.collectorTs) : null;
-  const hits = smartHits(snapshot, verdicts, ago).map((h) => hit(h.subject, h.severity, h.copy));
+  const hits = smartHits(snapshot, verdicts, ago, sectors).map((h) => hit(h.subject, h.severity, h.copy));
   // A late probe is dropped by the report, so its baseline must not advance or the hit is lost for good.
-  if (!isLate()) advanceBaseline(snapshot, verdicts);
+  if (!isLate()) advanceBaseline(snapshot, verdicts, sectors);
   return hits;
 }
 

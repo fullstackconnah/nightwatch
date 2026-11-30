@@ -71,13 +71,16 @@ test("H208-2: a sleeping drive going unknown raises nothing and keeps its baseli
   const gone = snap({}, [drive({ verdict: "unknown", smartAvailable: false })]);
   assert.deepEqual(smartHits(gone, verdicts, null).map((h) => h.subject), ["drive:/dev/sda"]);
 });
-test("a drive that was ok and now reads unknown (not standby) reports, then the baseline advances", () => {
+test("H210-3: a lost awake drive is flagged on two probes in a row, until it reports again", () => {
   const verdicts = new Map<string, HealthVerdict>();
   const gone = snap({}, [drive({ verdict: "unknown", smartAvailable: false })]);
   advanceBaseline(snap({}, [drive()]), verdicts);
   assert.equal(smartHits(gone, verdicts, null).length, 1);
   advanceBaseline(gone, verdicts);
-  assert.equal(verdicts.get("/dev/sda"), "unknown");
+  assert.equal(verdicts.get("/dev/sda"), "ok");
+  assert.equal(smartHits(gone, verdicts, null).length, 1);
+  advanceBaseline(snap({}, [drive()]), verdicts);
+  assert.deepEqual(smartHits(snap({}, [drive()]), verdicts, null), []);
 });
 test("H208-4: a warn drive with pending sectors raises a warn hit; other warns stay silent", () => {
   const d = drive({ verdict: "warn", reasons: ["3 current pending sector"], ata: [attr(197, "Current_Pending_Sector", 3)] });
@@ -101,4 +104,40 @@ test("H208-fix1: a skewed or bad timestamp shows the no-reading copy, not 'ahead
 });
 test("H208-fix1: a missing collector age with no snapshot error raises no smart-collector hit", () => {
   assert.deepEqual(smartHits(snap({ collectorAgeMs: null, collectorTs: null }), new Map(), null).filter((h) => h.subject === "smart-collector"), []);
+});
+
+// --- H210 ---
+const MISSING = "smart.json is missing";
+test("H210-1: a missing smart.json raises no hit; an unreadable one still warns", () => {
+  const none = { collectorAgeMs: null, collectorTs: null };
+  assert.deepEqual(smartHits(snap({ ...none, error: MISSING }), new Map(), null), []);
+  assert.deepEqual(smartHits(snap({ ...none, error: "smart.json could not be read" }), new Map(), null).map((h) => h.subject), ["smart-collector"]);
+});
+test("H210-2: sector warnings fire on the first sighting and on growth, not on a steady count", () => {
+  const sectors = new Map<string, number>();
+  const at = (n: number) => snap({}, [drive({ verdict: "warn", reasons: [`${n} reallocated sector ct`], ata: [attr(5, "Reallocated_Sector_Ct", n)] })]);
+  const probe = (n: number) => { const s = at(n); const h = smartHits(s, new Map(), null, sectors); advanceBaseline(s, new Map(), sectors); return h.length; };
+  assert.equal(probe(0), 0);
+  assert.equal(probe(4), 1);
+  assert.equal(probe(4), 0);
+  assert.equal(probe(6), 1);
+  assert.equal(probe(6), 0);
+});
+test("H210-2: sectors sum across ids 5, 197 and 198, and a lost drive keeps its count", () => {
+  const sectors = new Map<string, number>();
+  const d = drive({ verdict: "warn", reasons: ["2 reallocated sector ct"], ata: [attr(5, "Reallocated_Sector_Ct", 2), attr(197, "Current_Pending_Sector", 1)] });
+  advanceBaseline(snap({}, [d]), new Map(), sectors);
+  assert.equal(sectors.get("/dev/sda"), 3);
+  assert.deepEqual(smartHits(snap({}, [d]), new Map(), null, sectors), []);
+  advanceBaseline(snap({}, [drive({ verdict: "unknown", smartAvailable: false })]), new Map(), sectors);
+  assert.equal(sectors.get("/dev/sda"), 3);
+});
+test("H210-3: standby keeps the baseline and raises nothing", () => {
+  const verdicts = new Map<string, HealthVerdict>([["/dev/sda", "warn"]]);
+  const sectors = new Map<string, number>([["/dev/sda", 3]]);
+  const asleep = snap({}, [drive({ verdict: "unknown", smartAvailable: false, standby: true })]);
+  assert.deepEqual(smartHits(asleep, verdicts, null, sectors), []);
+  advanceBaseline(asleep, verdicts, sectors);
+  assert.equal(verdicts.get("/dev/sda"), "warn");
+  assert.equal(sectors.get("/dev/sda"), 3);
 });
