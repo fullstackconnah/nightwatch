@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
 import { OIDC_FLOW_TTL_SECONDS, createOidcFlowToken, verifyOidcFlowToken, type OidcFlowClaims } from "@/lib/auth";
-import { configProblem, loadConfig, systemSetting } from "@/lib/config";
+import { configProblem, loadConfig, secretForSettingUrl, systemSetting } from "@/lib/config";
 import { KeyedMemo } from "@/lib/cache";
 import { readJsonCapped } from "@/lib/read-capped";
 import { fetchNoCrossOriginRedirect } from "@/lib/safe-fetch";
@@ -14,7 +14,7 @@ import { ALLOW_ENV_NAME, ALLOW_SETTING_KEY, allowListSetting, oidcAllowVerdict }
 // dependency. Every piece of server config comes from three optional
 // config-over-env values (see oidcConfig() — config.json's system.oidcIssuer/
 // oidcClientId/oidcClientSecret win over OIDC_ISSUER/OIDC_CLIENT_ID/
-// OIDC_CLIENT_SECRET, which remain the fallback); when any is absent the
+// OIDC_CLIENT_SECRET, which remain the fallback, and the env secret goes only to the env issuer's origin); when any is absent the
 // whole feature stays invisible: GET /api/auth/oidc/login 404s and the login
 // page renders unchanged.
 //
@@ -53,7 +53,7 @@ let warnedBadIssuer = false;
 export function oidcConfig(): OidcConfig | null {
   const issuer = systemSetting("oidcIssuer", "OIDC_ISSUER");
   const clientId = systemSetting("oidcClientId", "OIDC_CLIENT_ID");
-  const clientSecret = systemSetting("oidcClientSecret", "OIDC_CLIENT_SECRET");
+  const clientSecret = secretForSettingUrl("oidcIssuer", "OIDC_ISSUER", "oidcClientSecret", "OIDC_CLIENT_SECRET");
   if (!issuer || !clientId || !clientSecret) return null;
   // The env fallback skips the save-time check; a login, query or fragment must not reach the discovery URL.
   const checked = checkedIssuer(issuer);

@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 import { candidatePasswordHashes } from "@/lib/auth-server";
 import { checkCurrentPassword, currentPasswordLimiter, stepUpNeeded } from "@/lib/step-up";
 import { mergeOrchestraSettings } from "@/lib/orchestra-settings";
-import { loadConfigForSave, saveConfig, saveErrorText, syncHermesMcpToken, systemSetting, type AppConfig } from "@/lib/config";
+import { loadConfigForSave, saveConfig, saveErrorText, secretForSettingUrl, syncHermesMcpToken, systemSetting, type AppConfig } from "@/lib/config";
 import { httpUrlError, mcpTokenError } from "@/lib/settings-checks";
 import { secretForUrl } from "@/lib/settings/dash-put";
 import { hermesCredentials } from "@/lib/hermes-ctl";
@@ -281,7 +281,7 @@ export async function POST(req: NextRequest) {
       orchestraConfigured: orchestraCredentials() !== null,
       orchestraTokenSet: orchestraTokenSet(),
       outsideCheckConfigured: Boolean(systemSetting("outsideCheckHost", "OUTSIDE_CHECK_HOST")?.trim()),
-      oidcClientSecretConfigured: Boolean(systemSetting("oidcClientSecret", "OIDC_CLIENT_SECRET")),
+      oidcClientSecretConfigured: Boolean(secretForSettingUrl("oidcIssuer", "OIDC_ISSUER", "oidcClientSecret", "OIDC_CLIENT_SECRET")),
     },
   });
 }
