@@ -51,7 +51,7 @@ export default function HermesPage() {
       body: lead("runs", <RunsDetail run={run} enabled={write("test-alert").enabled} reason={reason} />),
     },
     ask: { body: lead("ask", <HermesAsk tier={ok.tier.tier} run={run} enabled={write("ask").enabled} reason={askReason} />) },
-    activity: { body: lead("activity", <HermesActivityFeed items={activity?.status === "ok" ? activity.items : []} />) },
+    activity: { body: lead("activity", <HermesActivityFeed items={activity?.status === "ok" ? activity.items : []} empty={model.activityEmpty} />) },
   };
   const strips: StripSpec[] = parts ? model.strips.map((s) => ({ ...s, ...parts[s.id] })) : [];
 

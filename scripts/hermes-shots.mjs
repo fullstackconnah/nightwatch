@@ -131,7 +131,7 @@ async function visit(s, key, { start = "ok", reduced = false } = {}) {
     if (start === "hold") return new Promise(() => {});
     return start === "conflict" ? json(route, { error: "Hermes is already running a job." }, 409) : json(route, { jobId: "job-1" });
   });
-  await page.route("**/api/hermes-ctl/jobs/*", (route) => json(route, fx.job ?? { ok: false, status: 404, detail: "gone" }));
+  await page.route("**/api/hermes-ctl/jobs/*", (route) => json(route, fx.job ?? { ok: false, status: 404, detail: "gone" }, fx.jobStatus ?? 200));
   await page.clock.install({ time: NOW });
   try {
     await page.goto(`${BASE_URL}/hermes`, { waitUntil: "domcontentloaded" });
@@ -316,6 +316,51 @@ for (const [key, name] of [["runDone", "run-done"], ["runFailed", "run-failed"]]
     await page.close();
   });
 }
+
+// Hunt 194: every job gets the 10-minute cap, Activity says when it could not be read, a lost job says so.
+// Crops are the one strip row, padded, named hermes-h194-<state>-<width>.png.
+const rowCrop = async (page, s, row, state) => {
+  const box = await page.locator(`[data-row-id="${row}"]`).boundingBox();
+  if (!box) return;
+  const pad = 16, x = Math.max(0, box.x - pad), y = Math.max(0, box.y - pad);
+  await page.screenshot({ path: join(OUT_DIR, `hermes-h194-${state}-${s.name}.png`), fullPage: true, clip: { x, y, width: Math.min(s.name === "390" ? 390 : 1440, box.width + 2 * pad), height: Math.min(box.height + 2 * pad, 1200) } });
+};
+stage = "h194-expired";
+await each(async (s) => {
+  const { page } = await visit(s, "jobRunning");
+  await page.locator('[data-row-id="runs"] .st-slot').getByRole("button", { name: /Run digest/ }).click();
+  await page.waitForTimeout(800);
+  await page.clock.fastForward(10 * 60_000 + 5_000);
+  await page.waitForTimeout(1_000);
+  const line = await text(page, '[data-row-id="runs"] .st-state');
+  record("H194-1 digest past the cap says not reported back", s.name, /Last run failed: Hermes hasn’t reported back in 10 minutes/.test(line) ? "ok" : line);
+  await openStrip(page, "runs");
+  record("H194-1 writes are back on", s.name, await page.locator('[data-row-id="runs"] .st-slot').getByRole("button", { name: /Run digest/ }).isEnabled());
+  record("H194-1 failed-run panel shows the copy", s.name, await detail(page).getByText(/you can start another job/).first().isVisible());
+  await rowCrop(page, s, "runs", "expired-digest");
+  await page.close();
+});
+stage = "h194-activity";
+await each(async (s) => {
+  const { page } = await visit(s, "activityUnreadable");
+  await openStrip(page, "activity");
+  const note = detail(page).getByText("Couldn’t read Hermes activity.", { exact: true });
+  record("H194-5 unreadable Activity says so", s.name, await note.isVisible());
+  record("H194-5 unreadable Activity never says quiet", s.name, !/Hermes has been quiet/.test(await page.locator("main").innerText()));
+  await rowCrop(page, s, "activity", "activity-unreadable");
+  await page.close();
+});
+stage = "h194-gone";
+await each(async (s) => {
+  const { page } = await visit(s, "jobGone");
+  await page.locator('[data-row-id="runs"] .st-slot').getByRole("button", { name: /Run digest/ }).click();
+  await page.waitForTimeout(1_500);
+  await openStrip(page, "runs");
+  const alert = detail(page).getByRole("alert").filter({ hasText: "Hermes no longer has this job. It may have restarted." });
+  record("H194-9 lost job says Hermes no longer has it", s.name, await alert.first().isVisible());
+  await rowCrop(page, s, "runs", "job-gone");
+  await page.close();
+});
 
 // Test alert: asks first (R15 "Yes, send", primary); Cancel closes it with no POST; Yes writes once. No auto-cancel by spec.
 stage = "test-alert-confirm";

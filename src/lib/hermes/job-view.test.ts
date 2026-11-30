@@ -54,7 +54,6 @@ test("no read at all after the cap is a timeout too", () => {
 });
 test("other kinds, no start time, and real answers or failures are never rewritten", () => {
   const late = T0 + ASK_DEADLINE_MS * 2;
-  assert.equal(askDeadline(running, "digest", T0, late), running);
   assert.equal(askDeadline(running, "ask", null, late), running);
   for (const r of [
     { ok: true, job: { state: "done", kind: "ask" } },
@@ -66,4 +65,11 @@ test("useHermesRun arms a timer for the ask deadline and polling stops once it f
   const src = readFileSync(fileURLToPath(new URL("../use-hermes.ts", import.meta.url)), "utf8");
   assert.match(src, /setTimeout\(\(\) => setExpiredFor/);
   assert.match(src, /refreshInterval: .*paused \? 0/);
+});
+
+test("a 404 read is filed as not-found so the page can say the job is gone", () => {
+  const r = jobView(undefined, new ApiError("HTTP 404", 404));
+  assert.ok(r && !r.ok && r.status === "not-found");
+  const e = jobView(undefined, new ApiError("HTTP 500", 500));
+  assert.ok(e && !e.ok && e.status === "error");
 });

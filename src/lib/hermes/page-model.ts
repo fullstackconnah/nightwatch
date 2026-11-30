@@ -51,6 +51,8 @@ export interface Model {
   writes: { id: WriteId; enabled: boolean; reason: string | null }[];
   /** The page shows old data: every write is off. */
   stale: boolean;
+  /** What the Activity body says when it has no rows: quiet (a good empty read), unread (the read failed), null (loading, or rows). */
+  activityEmpty: "quiet" | "unread" | null;
 }
 
 /** Status polls every 10 s, so three polls. */
@@ -77,13 +79,13 @@ export function jobFor(scope: "runs" | "ask", run: RunInput): { job: HermesJob |
   const job = run.job?.ok && inScope(scope, run.job.job.kind) ? run.job.job : null;
   let problem: string | null = null;
   if (scope === "ask" && run.kind === "ask" && run.startError) problem = run.startError;
-  else if (run.job && !run.job.ok && inScope(scope, run.kind)) problem = "Couldn’t read the job’s result.";
+  else if (run.job && !run.job.ok && inScope(scope, run.kind)) problem = run.job.status === "not-found" ? "Hermes no longer has this job. It may have restarted." : "Couldn’t read the job’s result.";
   return { job, problem };
 }
 
 const off = (): Model["writes"] => ALL_WRITES.map((id) => ({ id, enabled: false, reason: null }));
 const head = (c: ReturnType<typeof connectionHead>): Model => ({
-  chip: c.chip, answer: c.answer, evidence: c.evidence, notice: null, link: c.link, strips: [], autoTarget: c.autoTarget, detailLead: null, writes: off(), stale: false,
+  chip: c.chip, answer: c.answer, evidence: c.evidence, notice: null, link: c.link, strips: [], autoTarget: c.autoTarget, detailLead: null, writes: off(), stale: false, activityEmpty: null,
 });
 
 const nextText = (iso: string | null, now: number) => {
@@ -172,6 +174,7 @@ export function hermesModel(i: ModelInput): Model {
   const writes: Model["writes"] = ALL_WRITES.map((id) => ({ id, enabled: why === null, reason: why }));
   return {
     chip, answer, evidence, notice, link: null, strips, autoTarget, writes, stale,
+    activityEmpty: !i.activity ? null : !items ? "unread" : items.length === 0 ? "quiet" : null,
     detailLead: autoTarget === "loops" ? answer : null,
   };
 }

@@ -254,3 +254,37 @@ test("last run failed: the Runs strip redacts a credential in the error", () => 
   assert.ok(strip(m, "runs").state.startsWith("Last run failed: boom"));
   assert.ok(!strip(m, "runs").state.includes("hunter2"));
 });
+
+import { askDeadline, JOB_TIMEOUT_TEXT } from "./job-view.ts";
+
+test("H194-1: a digest or test-alert past the 10-minute cap frees the writes with the not-reported copy; within the cap it stays busy", () => {
+  const T0 = 1_000_000, CAP = 10 * 60_000;
+  for (const kind of ["digest", "alert-test"] as const) {
+    const running = job({ kind }) as { ok: true; job: HermesJob };
+    const within = hermesModel(input({ run: { ...idle, kind, jobId: "j", job: askDeadline(running, kind, T0, T0 + CAP - 1) } }));
+    assert.equal(w(within, "test-alert").reason, ONE);
+    const late = askDeadline(running, kind, T0, T0 + CAP);
+    assert.ok(late?.ok && late.job.state === "error" && late.job.kind === kind);
+    assert.equal(late.job.error, "Hermes hasn’t reported back in 10 minutes. It may still be running; you can start another job.");
+    assert.equal(JOB_TIMEOUT_TEXT, late.job.error);
+    const m = hermesModel(input({ run: { ...idle, kind, jobId: "j", job: late } }));
+    assert.deepEqual(enabled(m), ALL);
+    assert.match(strip(m, "runs").state, /^Last run failed: Hermes hasn’t reported back in 10 minutes/);
+  }
+});
+
+test("H194-5: the Activity body says quiet only for a good empty read", () => {
+  const e = (activity: HermesActivityResponse | undefined) => hermesModel(input({ activity })).activityEmpty;
+  assert.equal(e({ status: "ok", items: [] }), "quiet");
+  assert.equal(e(undefined), null);
+  assert.equal(e({ status: "unreachable", detail: "x" } as never), "unread");
+  assert.equal(e({ status: "unauthorized", detail: "x" } as never), "unread");
+  assert.equal(e(activityOk), null);
+});
+
+test("H194-9: a job Hermes no longer has says so; other failed reads keep the plain line", () => {
+  const lost: RunInput = { ...idle, kind: "digest", job: { ok: false, status: "not-found", detail: "Job j was not found." } };
+  assert.equal(jobFor("runs", lost).problem, "Hermes no longer has this job. It may have restarted.");
+  assert.equal(jobFor("ask", lost).problem, null);
+  assert.equal(jobFor("runs", { ...lost, job: { ok: false, status: "error", detail: "x" } }).problem, "Couldn’t read the job’s result.");
+});
