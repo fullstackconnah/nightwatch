@@ -2,6 +2,7 @@
    Rules R2 (order), R4 (held membership) and the honest states (C12) live here; the components only draw. */
 import { formatBytes } from "./format.ts";
 import { gate } from "./home.ts";
+import { MAX_PRUNE_NAMES } from "./orphan-volumes.ts";
 
 export interface ImageItem {
   id: string;
@@ -179,7 +180,8 @@ export function heldMembers(
 
 /** D-F1: Clear sends the rows the user can see: the held rows while the chore is open, the live list when closed. */
 export function pruneNames(isOpen: boolean, heldRows: readonly string[], live: readonly string[], gone: (id: string) => boolean): string[] {
-  return (isOpen ? heldRows : live).filter((id) => !gone(id));
+  // The prune route rejects more than MAX_PRUNE_NAMES, so send at most that; Clear again for the rest.
+  return (isOpen ? heldRows : live).filter((id) => !gone(id)).slice(0, MAX_PRUNE_NAMES);
 }
 
 /** R4: the owner's own write takes a fresh snapshot of the chore's members (never null, which would release the hold). */

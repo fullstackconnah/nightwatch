@@ -75,3 +75,8 @@ export function mapImages(images: ImageSummaryLike[], containers: ContainerOwner
     })
     .sort((a, b) => b.created - a.created);
 }
+
+/** What the delete confirm calls an image: removing it untags EVERY tag, so with several the copy says so. */
+export function imageDeleteTarget(label: string, tagCount: number): string {
+  return tagCount > 1 ? `${label} and ${tagCount - 1} other tag${tagCount > 2 ? "s" : ""}` : label;
+}

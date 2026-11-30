@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmFocus } from "@/components/use-confirm-focus";
 import { ApiError, redirectOn401 } from "@/lib/client";
 import { formatBytes } from "@/lib/format";
+import { imageDeleteTarget } from "@/lib/docker-images";
 import { cn } from "@/lib/utils";
 
 export interface ImageDeleteResult {
@@ -60,6 +61,7 @@ export function ImageInUseButton({
 export function ImageDeleteAction({
   imageId,
   label,
+  tagCount = 1,
   size,
   inUse,
   usedBy,
@@ -69,6 +71,8 @@ export function ImageDeleteAction({
   imageId: string;
   /** What the confirm/error copy calls this row — a tag ref or "<id> (untagged)". */
   label: string;
+  /** How many tags the image has; deleting it removes them all, and the confirm says so. */
+  tagCount?: number;
   size: number;
   inUse: boolean;
   usedBy: string[];
@@ -104,7 +108,7 @@ export function ImageDeleteAction({
     return (
       <div key="confirm" onKeyDown={onKeyDown} className="nw-confirm flex items-center gap-2 justify-end flex-wrap">
         <span className="text-[0.7rem] text-ink-dim">
-          Delete {label}? Frees up to <span className="font-mono">{formatBytes(size, 1)}</span>. Can&apos;t be undone.
+          Delete {imageDeleteTarget(label, tagCount)}? Frees up to <span className="font-mono">{formatBytes(size, 1)}</span>. Can&apos;t be undone.
         </span>
         <Button autoFocus size="sm" variant="ghost" className="h-11 md:h-7" onClick={cancel}>
           Cancel
