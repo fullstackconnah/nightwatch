@@ -7,6 +7,7 @@ import { loadBaseline, saveBaseline, serializeBaseline } from "@/lib/drive-basel
 import { advanceBaseline, smartHits, type SectorState } from "@/lib/smart-verdict";
 import { getHostVitals, HOST_ROOTFS, HOST_SYS, readHostMounts } from "@/lib/host-metrics";
 import { queryMountHistory } from "@/lib/metrics-history";
+import { forecastDays } from "@/lib/disk-forecast";
 import { formatUptime, relativeTime } from "@/lib/format";
 import { readBackupStatus } from "@/lib/backup-status-read";
 import { backupHeadline, drillPayload, summarizeBackup, type BackupStatus, type RestoreDrill } from "@/lib/backup-status";
@@ -111,12 +112,7 @@ const CACHE_TTL_MS = 30_000;
 const HEADLINE_MAX = 48;
 const DETAIL_MAX = 140;
 const ACTION_MAX = 70;
-/** Same floor disk-growth.tsx uses before it trusts a first-vs-last delta as a
- *  real trend rather than noise — a window under a day is too short to call
- *  honestly, so a projection is skipped (never faked) below that. */
-const THIN_HISTORY_MS = 24 * 60 * 60 * 1000;
 const DISK_WARN_PCT = 85;
-const GROWTH_HORIZON_DAYS = 30;
 
 const globalForAttention = globalThis as unknown as {
   __attentionRestartCounts?: Map<string, number>;
@@ -321,29 +317,16 @@ async function probeMountReadable(): Promise<RawHit[]> {
 // --- (d) disk / volume capacity ---------------------------------------------
 
 /**
- * Mirrors the "fastest growing" math disk-growth.tsx already does client-side
- * (first-vs-last real sample, requiring >=24h of recorded history before it's
- * trusted) rather than inventing a second formula — same THIN_HISTORY_MS
- * floor, same "need at least 2 real points" gate. Returns null (no opinion)
- * whenever the data doesn't support an honest projection, including a mount
- * that's shrinking or flat (nothing to project toward "full").
+ * Days until full from the usage trend since the mount's last clean-up (see
+ * forecastDays); already rounded and capped at the 30-day horizon. Null means
+ * no honest projection (thin history, just cleaned up, flat or shrinking).
  */
 async function estimateDaysToFull(mount: string, remainingBytes: number): Promise<number | null> {
   const { recordingSince, mounts } = await queryMountHistory("14d", [mount]);
-  if (recordingSince == null || Date.now() - recordingSince < THIN_HISTORY_MS) return null;
-
   const points = (mounts[mount] ?? []).filter(
     (p): p is { t: number; usedBytes: number } => p.usedBytes != null,
   );
-  if (points.length < 2) return null;
-
-  const first = points[0];
-  const last = points[points.length - 1];
-  const deltaDays = Math.max(1 / 24, (last.t - first.t) / 86_400_000);
-  const deltaPerDay = (last.usedBytes - first.usedBytes) / deltaDays;
-  if (deltaPerDay <= 0) return null;
-
-  return remainingBytes / deltaPerDay;
+  return forecastDays(points, remainingBytes, recordingSince, Date.now());
 }
 
 /**
@@ -361,21 +344,20 @@ async function probeDiskCapacity(): Promise<RawHit[]> {
     const percent = Math.round(group.percent);
     const remaining = Math.max(0, group.total - group.used);
 
-    let daysToFull: number | null = null;
+    let days: number | null = null;
     try {
-      daysToFull = await estimateDaysToFull(group.mount, remaining);
+      days = await estimateDaysToFull(group.mount, remaining);
     } catch {
-      daysToFull = null; // history unreadable — this mount just loses the trend context, not the whole probe
+      days = null; // history unreadable — this mount just loses the trend context, not the whole probe
     }
 
     // The trend branch also requires the disk to already be ≥75% full: a
     // half-empty disk "trending full in 30 days" is a projection artifact
-    // (one heavy day skews the 24h delta — observed live when a build-storm
+    // (one heavy day skews a short trend — observed live when a build-storm
     // spike kept this firing at 70% right after 24GB was reclaimed), not a
     // thing that needs a wall alert. Absolute >85% fires regardless.
-    const trendingFull = daysToFull != null && daysToFull <= GROWTH_HORIZON_DAYS && percent >= 75;
+    const trendingFull = days != null && percent >= 75;
     if (percent > DISK_WARN_PCT || trendingFull) {
-      const days = daysToFull != null ? Math.max(1, Math.round(daysToFull)) : null;
       hits.push(hit(`disk:${group.mount}`, "warn", diskFull(group.mount, percent, days)));
     }
   }
