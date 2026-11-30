@@ -20,7 +20,8 @@ test("oidc.ts uses sameIssuer for the discovery check and keeps the id token iss
   // oidc.ts imports through the @/ alias, which node:test cannot load: scan the source.
   const src = readFileSync(new URL("./oidc.ts", import.meta.url), "utf8");
   assert.match(src, /^\s*if \(!sameIssuer\(doc\.issuer, issuer\)\) \{/m);
-  assert.match(src, /^\s*issuer: doc\.issuer,/m);
+  // The id token's iss is checked against the discovery document's own issuer, inside oidc-claims.ts.
+  assert.match(src, /checkIdToken\(idToken, jwks, doc\.issuer, cfg\.clientId/);
 });
 
 test("oidcConfig runs the saved-issuer URL check on the env fallback too and turns SSO off on an error", () => {

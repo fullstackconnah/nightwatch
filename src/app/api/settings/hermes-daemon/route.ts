@@ -3,9 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { contentLengthError } from "@/lib/upload-limit";
 import { candidatePasswordHashes } from "@/lib/auth-server";
-import { checkCurrentPassword, currentPasswordLimiter } from "@/lib/step-up";
+import { SESSION_COOKIE, sessionIsFresh } from "@/lib/auth";
+import { REAUTH_REFUSAL, checkCurrentPassword, currentPasswordLimiter } from "@/lib/step-up";
 import { discordStepUpNeeded } from "@/lib/discord-step-up";
-import { HERMES_SETTINGS_UNREADABLE, readHermesSettingsFileForSave, writeHermesSettingsFile, type HermesSettingsFile } from "@/lib/config";
+import { HERMES_SETTINGS_UNREADABLE, readHermesSettingsFileForSave, sessionEpoch, writeHermesSettingsFile, type HermesSettingsFile } from "@/lib/config";
 import { budgetChangeError, discordChannelIdError, discordUserIdsError, modelNameError, webhookError } from "@/lib/settings-checks";
 
 export const dynamic = "force-dynamic";
@@ -163,6 +164,8 @@ export async function POST(req: NextRequest) {
     if (check === "missing") return NextResponse.json({ error: "Enter your current password to change this.", stepUp: "missing" }, { status: 400 });
     if (check === "limited") return NextResponse.json({ error: "Too many attempts. Wait a minute and try again.", stepUp: "limited" }, { status: 429 });
     if (check === "wrong") return NextResponse.json({ error: "Current password is incorrect.", stepUp: "wrong" }, { status: 403 });
+    // No password to ask for: a recent sign-in is the step-up (hunt 186 F1).
+    if (check === "none" && !(await sessionIsFresh(req.cookies.get(SESSION_COOKIE)?.value, sessionEpoch()))) return NextResponse.json(REAUTH_REFUSAL, { status: 403 });
     // The check awaited bcrypt; another save may have landed meanwhile. Nothing above wrote, so refuse rather than
     // overwrite it with values built from the first read. No await from here to the write.
     let fresh: HermesSettingsFile | null;

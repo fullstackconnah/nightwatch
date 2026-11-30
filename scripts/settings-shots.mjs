@@ -1080,6 +1080,21 @@ await guarded("stepup-discord", () =>
       await cropEl(page, s, c, "stepup-discord-no-password", false);
       await page.close();
     }
+    {
+      // Hunt 186 F1: no password and a stale sign-in. The route answers stepUp "reauth": the footer error and a Sign in again button, still no field.
+      const { page, c } = await open("noPassword");
+      await page.route("**/api/settings/hermes-daemon", (route) =>
+        route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Sign in again to change this. Sign-in settings need a sign-in from the last 10 minutes.", stepUp: "reauth" }) }),
+      );
+      await c.waitFor({ timeout: SLOW });
+      await field(c, "Allowed user IDs (comma-separated)").pressSequentially(", 201");
+      await c.getByRole("button", { name: "Save", exact: true }).click();
+      const again = c.getByRole("button", { name: "Sign in again", exact: true });
+      await again.waitFor({ timeout: SLOW });
+      su("P186A reauth link shown", (await c.locator(".text-bad").innerText()).includes("Sign in again to change this") && (await pw(c).count()) === 0 && (await again.evaluate((e) => e.getBoundingClientRect().height)) >= 28);
+      await cropEl(page, s, c, "stepup-discord-reauth", false);
+      await page.close();
+    }
   }),
 );
 

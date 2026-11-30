@@ -33,7 +33,20 @@ import { ClearAction, SecretField, type SettingsFullResponse } from "@/component
 type Data = SettingsFullResponse | undefined;
 type Mutate = () => Promise<unknown>;
 
-export const NO_PASSWORD_WARNING = "No admin password is set, so changes here don't ask for one. Set ADMIN_PASSWORD_HASH to protect them.";
+export const NO_PASSWORD_WARNING = "No admin password is set, so changes here need a sign-in from the last 10 minutes. Set ADMIN_PASSWORD_HASH to ask for a password instead.";
+
+/** Beside a `stepUp: "reauth"` error: ends this session (as the side nav does) and goes to the login page. */
+export function SignInAgain() {
+  const [failed, setFailed] = useState(false);
+  async function signOut() {
+    setFailed(false);
+    // Redirect only on success: after a failed call the session cookie is still valid. An expired session (401) is already signed out.
+    const ok = await fetch("/api/auth/logout", { method: "POST" }).then((r) => r.ok || r.status === 401).catch(() => false);
+    if (ok) window.location.href = "/login";
+    else setFailed(true);
+  }
+  return <Button size="sm" variant="outline" onClick={signOut}>{failed ? "Sign-out failed, try again" : "Sign in again"}</Button>;
+}
 
 /** The current password a save of sign-in settings must carry; the hint is the same line the Generate button points at. */
 export function StepUpField({ value, onChange, inputRef, hint, hintId }: { value: string; onChange: (v: string) => void; inputRef: React.RefObject<HTMLInputElement | null>; hint: string; hintId: string }) {
@@ -175,6 +188,7 @@ function SystemConfigCard({ data, mutate }: { data: Data; mutate: Mutate }) {
   const [saveVersion, setSaveVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reauthMsg, setReauthMsg] = useState<string | null>(null);
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
   const [syncFailed, setSyncFailed] = useState(false);
   const authConfigured = data?.meta.authConfigured ?? false;
@@ -185,6 +199,7 @@ function SystemConfigCard({ data, mutate }: { data: Data; mutate: Mutate }) {
   /** A wrong password clears the field and puts the cursor back in it; a missing or rate-limited refusal keeps the text. */
   function stepUpFailed(e: ApiError) {
     setError(plainReason(e.message));
+    if (e.stepUp === "reauth") setReauthMsg(plainReason(e.message));
     if (e.stepUp === "wrong") {
       setPassword("");
       passwordRef.current?.focus();
@@ -342,6 +357,7 @@ function SystemConfigCard({ data, mutate }: { data: Data; mutate: Mutate }) {
 
       <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
         {error && <span role="alert" className="text-[0.7rem] text-bad">{error}</span>}
+        {error && error === reauthMsg && <SignInAgain />}
         <Button size="sm" disabled={saving || (!mcpDraft.trim() && !pinDraft.trim()) || (authConfigured && !password)} onClick={handleSave}>
           <Save size={13} /> Save
         </Button>
@@ -571,6 +587,7 @@ function SsoCard({ data, mutate }: { data: Data; mutate: Mutate }) {
   const [saveVersion, setSaveVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reauthMsg, setReauthMsg] = useState<string | null>(null);
   const authConfigured = data?.meta.authConfigured ?? false;
   const [password, setPassword] = useState("");
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -603,6 +620,7 @@ function SsoCard({ data, mutate }: { data: Data; mutate: Mutate }) {
       setSaveVersion((v) => v + 1);
     } catch (e) {
       setError(e instanceof Error && e.message ? plainReason(e.message) : "save failed");
+      if (isStepUpRefusal(e) && e.stepUp === "reauth") setReauthMsg(plainReason(e.message));
       if (isStepUpRefusal(e) && e.stepUp === "wrong") {
         setPassword("");
         passwordRef.current?.focus();
@@ -638,6 +656,7 @@ function SsoCard({ data, mutate }: { data: Data; mutate: Mutate }) {
       {data && !authConfigured && <p className="text-[0.7rem] text-warn/80">{NO_PASSWORD_WARNING}</p>}
       <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
         {error && <span role="alert" className="text-[0.7rem] text-bad">{error}</span>}
+        {error && error === reauthMsg && <SignInAgain />}
         <Button size="sm" disabled={saving || (askPassword && !password)} onClick={handleSave}>
           <Save size={13} /> Save
         </Button>

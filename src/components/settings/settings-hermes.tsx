@@ -25,7 +25,7 @@ import { formatNumber, relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BUDGET_HINT, budgetFieldError } from "@/lib/settings-field-checks";
 import { SecretField, useSettingsFull } from "@/components/settings/settings-integrations";
-import { NO_PASSWORD_WARNING, StepUpField } from "@/components/settings/settings-access";
+import { NO_PASSWORD_WARNING, SignInAgain, StepUpField } from "@/components/settings/settings-access";
 import { isStepUpRefusal } from "@/lib/api-error";
 import { discordStepUpNeeded, splitUserIds, stepUpAsked } from "@/lib/discord-step-up";
 
@@ -307,6 +307,7 @@ function HermesDaemonCard() {
   const [saved, flashSaved] = useSavedFlash();
   const [password, setPassword] = useState("");
   const [askedAt, setAskedAt] = useState<string | null>(null);
+  const [reauthMsg, setReauthMsg] = useState<string | null>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const d = daemon;
   const authConfigured = data?.meta.authConfigured ?? false;
@@ -390,7 +391,8 @@ function HermesDaemonCard() {
       flashSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "save failed");
-      if (isStepUpRefusal(e)) {
+      if (isStepUpRefusal(e) && e.stepUp === "reauth") setReauthMsg(e.message); // no password field to show
+      else if (isStepUpRefusal(e)) {
         setAskedAt(draftKey);
         if (e.stepUp === "wrong") {
           setPassword("");
@@ -539,6 +541,7 @@ function HermesDaemonCard() {
 
               <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
                 {error && <span role="alert" className="text-[0.7rem] text-bad">{error}</span>}
+                {error && error === reauthMsg && <SignInAgain />}
                 <Button size="sm" disabled={saving || (askPassword && !password)} onClick={handleSave}>
                   <Save size={13} /> Save
                 </Button>

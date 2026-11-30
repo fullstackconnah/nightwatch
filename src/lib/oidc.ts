@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
+import { createRemoteJWKSet, type JWTPayload, type JWTVerifyGetKey } from "jose";
+import { checkIdToken } from "@/lib/oidc-claims";
 import { OIDC_FLOW_TTL_SECONDS, createOidcFlowToken, verifyOidcFlowToken, type OidcFlowClaims } from "@/lib/auth";
 import { configProblem, loadConfig, secretForSettingUrl, systemSetting } from "@/lib/config";
 import { KeyedMemo } from "@/lib/cache";
@@ -262,25 +263,11 @@ export async function verifyIdToken(idToken: string, expectedNonce: string): Pro
   const doc = await discover(cfg.issuer);
   const jwks = getJwks(doc.jwks_uri);
 
-  let payload: JWTPayload;
   try {
-    // jwtVerify checks `exp` (and `iat`/`nbf` when present) automatically;
-    // `issuer`/`audience` options add the iss/aud checks. Only nonce needs a
-    // manual comparison below — jose has no built-in option for it.
-    const result = await jwtVerify(idToken, jwks, {
-      issuer: doc.issuer,
-      audience: cfg.clientId,
-    });
-    payload = result.payload;
+    return await checkIdToken(idToken, jwks, doc.issuer, cfg.clientId, expectedNonce);
   } catch (err) {
     throw new OidcError("verify_failed", err instanceof Error ? err.message : "id_token verification failed");
   }
-
-  if (typeof payload.nonce !== "string" || payload.nonce !== expectedNonce) {
-    throw new OidcError("verify_failed", "nonce mismatch");
-  }
-
-  return payload;
 }
 
 // --- transient flow cookie ---------------------------------------------------
