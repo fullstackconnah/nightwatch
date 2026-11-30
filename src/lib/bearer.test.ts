@@ -11,8 +11,12 @@ test("missing header fails", () => {
   assert.equal(bearerMatches("", T), false);
 });
 test("no Bearer prefix fails", () => assert.equal(bearerMatches(T, T), false));
-test("lowercase bearer fails", () => assert.equal(bearerMatches(`bearer ${T}`, T), false));
-test("empty token after the prefix fails", () => {
+test("the scheme is case-insensitive", () => {
+  for (const scheme of ["bearer", "BEARER", "BeArEr"]) assert.equal(bearerMatches(`${scheme} ${T}`, T), true, scheme);
+});
+test("empty or whitespace-only token after the prefix fails", () => {
+  assert.equal(bearerMatches("Bearer   ", T), false);
+  assert.equal(bearerMatches("Basic " + T, T), false);
   assert.equal(bearerMatches("Bearer ", T), false);
   assert.equal(bearerMatches("Bearer", T), false);
 });

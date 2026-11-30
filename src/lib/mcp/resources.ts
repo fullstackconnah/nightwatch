@@ -2,7 +2,7 @@ import { containerLogs, listContainers } from "@/lib/docker";
 import { getHostVitals } from "@/lib/host-metrics";
 import { redactLogText, tailLogBytes } from "@/lib/redact";
 import { getSmartSnapshot } from "@/lib/smart";
-import { JSON_RPC_ERROR_CODES, McpError } from "./errors";
+import { clip, JSON_RPC_ERROR_CODES, McpError } from "./errors";
 
 /**
  * Read-only MCP resources over nightwatch's existing server libs. Every
@@ -111,19 +111,19 @@ export async function readResource(uri: string): Promise<McpResourceContent> {
     try {
       name = decodeURIComponent(uri.slice(LOGS_PREFIX.length));
     } catch {
-      throw new McpError(JSON_RPC_ERROR_CODES.INVALID_PARAMS, `Malformed logs URI: "${uri}".`);
+      throw new McpError(JSON_RPC_ERROR_CODES.INVALID_PARAMS, `Malformed logs URI: "${clip(uri)}".`);
     }
     if (!name) {
-      throw new McpError(JSON_RPC_ERROR_CODES.INVALID_PARAMS, `Malformed logs URI: "${uri}".`);
+      throw new McpError(JSON_RPC_ERROR_CODES.INVALID_PARAMS, `Malformed logs URI: "${clip(uri)}".`);
     }
     const containers = await listContainers();
     const container = containers.find((c) => c.name === name);
     if (!container) {
-      throw new McpError(JSON_RPC_ERROR_CODES.RESOURCE_NOT_FOUND, `No container named "${name}".`);
+      throw new McpError(JSON_RPC_ERROR_CODES.RESOURCE_NOT_FOUND, `No container named "${clip(name)}".`);
     }
     const text = redactLogText(tailLogBytes(await containerLogs(container.id, 200)));
     return { uri, mimeType: "text/plain", text };
   }
 
-  throw new McpError(JSON_RPC_ERROR_CODES.RESOURCE_NOT_FOUND, `Unknown resource: "${uri}".`);
+  throw new McpError(JSON_RPC_ERROR_CODES.RESOURCE_NOT_FOUND, `Unknown resource: "${clip(uri)}".`);
 }
