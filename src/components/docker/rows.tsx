@@ -159,6 +159,7 @@ export function ImageRow({
         <ImageDeleteAction
           imageId={i.id}
           label={imageName(i)}
+          tagCount={i.tags.length}
           size={i.size}
           inUse={i.inUse}
           usedBy={i.usedBy}

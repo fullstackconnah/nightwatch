@@ -76,6 +76,7 @@ const globalForGpu = globalThis as unknown as {
   __gpuUnavailableCache?: UnavailableCacheEntry;
   __gpuTempMaxC?: number | null;
   __gpuTempMaxFailedAt?: number;
+  __gpuAppsSkipUntil?: number;
 };
 
 // The telemetry loop ticks every second. When the host is in a driver-mismatch
@@ -298,16 +299,19 @@ export async function getGpuSnapshot(): Promise<GpuSnapshot> {
   // this tick.
   let processRows: string[][] = [];
   let processesOk = true;
-  try {
+  // A compute-apps timeout backs off like a device timeout: a hung nvidia-smi ignores SIGTERM and would stack every tick.
+  if ((globalForGpu.__gpuAppsSkipUntil ?? 0) > Date.now()) processesOk = false;
+  else try {
     const result = await execFile(
       "nvidia-smi",
       [`--query-compute-apps=${PROCESS_QUERY}`, "--format=csv,noheader,nounits"],
       { timeout: NVIDIA_SMI_TIMEOUT_MS, windowsHide: true },
     );
     processRows = splitNonEmptyLines(result.stdout).map((l) => rejoinProcessRow(parseCsvLine(l)));
-  } catch {
+  } catch (err) {
     processRows = [];
     processesOk = false;
+    if (isTimeout(err)) globalForGpu.__gpuAppsSkipUntil = Date.now() + unavailableBackoffMs("error", true);
   }
 
   const processes = await buildProcesses(processRows);

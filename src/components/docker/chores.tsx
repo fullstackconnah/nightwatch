@@ -26,6 +26,7 @@ import {
 import type { PruneResult } from "@/lib/docker";
 import type { TiledContainer } from "@/lib/client";
 import { cn } from "@/lib/utils";
+import { MAX_PRUNE_NAMES } from "@/lib/orphan-volumes";
 import { ContainerRow, FoldList, ImageRow, Size, VolumeRow, imageName } from "./rows";
 import { useCountTo, useFlip } from "./motion";
 
@@ -236,11 +237,11 @@ export function Chores(p: ChoresProps) {
                   )}
                 </div>
                 <div className="dk-chore-act">
-                  {prune && c.count > 0 && (
+                  {prune && c.count > 0 && !(isOpen && names.length === 0) && (
                     <PruneAction
                       target={prune.target}
                       itemLabel={prune.label}
-                      count={isOpen ? names.length : c.count}
+                      count={isOpen ? names.length : Math.min(c.count, MAX_PRUNE_NAMES)}
                       names={names}
                       bytes={c.bytes}
                       onStart={() => setDoneNote((s) => ({ ...s, [c.id]: undefined }))}

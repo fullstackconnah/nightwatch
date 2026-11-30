@@ -24,7 +24,7 @@ test("H203-3: gpu.ts passes the timeout verdict into the cache", () => {
 
 test("H203-2: a failed compute-apps query sets processesOk false; the view says so", () => {
   const g = src("./gpu.ts");
-  assert.match(g, /catch \{\s*processRows = \[\];\s*processesOk = false;/);
+  assert.match(g, /catch \(err\) \{\s*processRows = \[\];\s*processesOk = false;/);
   assert.match(g, /rows\[0\]\.device\.processesOk = processesOk/);
   const v = src("../components/resources/gpu-view.tsx");
   assert.match(v, /device\.processesOk === false/);
@@ -43,7 +43,7 @@ test("D-F1: Clear sends the held rows while open, the live list when closed", ()
   assert.deepEqual(pruneNames(true, ["a", "b"], ["a", "b", "c"], () => false), ["a", "b"]);
   assert.deepEqual(pruneNames(false, ["a", "b"], ["a", "b", "c"], () => false), ["a", "b", "c"]);
   assert.deepEqual(pruneNames(true, ["a", "b"], ["a", "b"], (id) => id === "a"), ["b"]);
-  assert.match(src("../components/docker/chores.tsx"), /count=\{isOpen \? names\.length : c\.count\}/);
+  assert.match(src("../components/docker/chores.tsx"), /count=\{isOpen \? names\.length : Math\.min\(c\.count, MAX_PRUNE_NAMES\)\}/);
 });
 
 test("H203-5: the prune route validates names; the client sends the shown names", () => {
