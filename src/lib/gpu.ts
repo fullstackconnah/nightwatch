@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { listContainers, type ContainerSummary } from "@/lib/docker";
 import { HOST_PROC } from "@/lib/host-metrics";
 import { cell, cellNumber, mibToBytes, parseTempMaxC, rejoinProcessRow, tempMaxRetryDue } from "@/lib/gpu-parse";
-import { classifyFailure } from "@/lib/gpu-failure";
+import { classifyFailure, isTimeout, unavailableBackoffMs } from "@/lib/gpu-failure";
 import type { GpuDevice, GpuProcess, GpuSnapshot, GpuUnavailable, GpuUnavailableReason } from "@/lib/types/gpu";
 
 /**
@@ -59,6 +59,7 @@ interface UnavailableCacheEntry {
   reason: GpuUnavailableReason;
   detail: string;
   ts: number;
+  timedOut: boolean;
 }
 
 // Mirrors docker.ts's globalForDocker pattern: state on globalThis survives Next
@@ -82,12 +83,9 @@ const globalForGpu = globalThis as unknown as {
 // nvidia-smi process — 60 wasted spawns a minute. Cache the unavailable verdict
 // for a minute instead. A SUCCESSFUL snapshot is deliberately never cached here;
 // it must be fresh every tick.
-const UNAVAILABLE_BACKOFF_MS = 60_000;
-// "error" covers a wedged nvidia-smi too, so it backs off briefly instead of costing a full timeout every tick.
-const UNAVAILABLE_ERROR_BACKOFF_MS = 10_000;
-
-function cacheUnavailable(result: { reason: GpuUnavailableReason; detail: string }): GpuUnavailable {
-  globalForGpu.__gpuUnavailableCache = { ...result, ts: Date.now() };
+// A non-timeout "error" backs off 10 s, a timeout 60 s (see unavailableBackoffMs in gpu-failure.ts).
+function cacheUnavailable(result: { reason: GpuUnavailableReason; detail: string }, timedOut = false): GpuUnavailable {
+  globalForGpu.__gpuUnavailableCache = { ...result, ts: Date.now(), timedOut };
   return { ok: false, ...result };
 }
 
@@ -157,6 +155,7 @@ function parseDeviceRows(stdout: string): ParsedDeviceRow[] {
       encoderAvgFps: cellNumber(get(c, "encoder.stats.averageFps")),
       encoderAvgLatencyUs: cellNumber(get(c, "encoder.stats.averageLatency")),
       processes: [], // filled in by getGpuSnapshot after the compute-apps query
+      processesOk: true,
     };
     rows.push({ device, driverVersion: cell(get(c, "driver_version")) ?? "" });
   }
@@ -268,7 +267,7 @@ async function getTempMaxC(): Promise<number | null> {
 
 export async function getGpuSnapshot(): Promise<GpuSnapshot> {
   const cached = globalForGpu.__gpuUnavailableCache;
-  if (cached && Date.now() - cached.ts < (cached.reason === "error" ? UNAVAILABLE_ERROR_BACKOFF_MS : UNAVAILABLE_BACKOFF_MS)) {
+  if (cached && Date.now() - cached.ts < unavailableBackoffMs(cached.reason, cached.timedOut)) {
     return { ok: false, reason: cached.reason, detail: cached.detail };
   }
 
@@ -281,7 +280,7 @@ export async function getGpuSnapshot(): Promise<GpuSnapshot> {
     );
     deviceStdout = result.stdout;
   } catch (err) {
-    return cacheUnavailable(classifyFailure(err));
+    return cacheUnavailable(classifyFailure(err), isTimeout(err));
   }
 
   const rows = parseDeviceRows(deviceStdout);
@@ -298,6 +297,7 @@ export async function getGpuSnapshot(): Promise<GpuSnapshot> {
   // device data that already succeeded - it just means no process attribution
   // this tick.
   let processRows: string[][] = [];
+  let processesOk = true;
   try {
     const result = await execFile(
       "nvidia-smi",
@@ -307,6 +307,7 @@ export async function getGpuSnapshot(): Promise<GpuSnapshot> {
     processRows = splitNonEmptyLines(result.stdout).map((l) => rejoinProcessRow(parseCsvLine(l)));
   } catch {
     processRows = [];
+    processesOk = false;
   }
 
   const processes = await buildProcesses(processRows);
@@ -315,6 +316,7 @@ export async function getGpuSnapshot(): Promise<GpuSnapshot> {
   // the full list to device 0, which is correct for the common single-GPU host.
   // A multi-GPU host would need gpu_uuid added to PROCESS_QUERY to split this.
   rows[0].device.processes = processes;
+  rows[0].device.processesOk = processesOk;
 
   const tempMaxC = await tempMaxCPromise;
   for (const row of rows) row.device.tempMaxC = tempMaxC;

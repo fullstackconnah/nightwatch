@@ -92,3 +92,20 @@ export function orphanVolumeNames(
   const used = usedVolumeNames(containers);
   return (volumes ?? []).filter((v) => isOrphanVolume(v, used)).map((v) => v.Name);
 }
+
+// Docker's own volume-name rule; also keeps odd strings out of the remove call.
+const VOLUME_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+export const MAX_PRUNE_NAMES = 500;
+
+/** The names the panel sent, or null when the body is not a non-empty list of valid volume names. */
+export function parseVolumeNames(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > MAX_PRUNE_NAMES) return null;
+  return v.every((n) => typeof n === "string" && VOLUME_NAME_RE.test(n)) ? (v as string[]) : null;
+}
+
+/** Prune scope: only names the user was shown AND that are still orphans. A shown name that stopped
+ *  being an orphan is skipped; an orphan that was never sent is never touched. */
+export function volumesToPrune(sent: readonly string[], freshOrphans: readonly string[]): { remove: string[]; skipped: string[] } {
+  const fresh = new Set(freshOrphans);
+  return { remove: sent.filter((n) => fresh.has(n)), skipped: sent.filter((n) => !fresh.has(n)) };
+}

@@ -323,6 +323,7 @@ export function GpuView({ samples, status }: { samples: TelemetrySample[]; statu
           {/* d2. per-process VRAM — precision beside the bar's proportion. Quieter than
               the transcode table below: this is supporting detail, not the payoff. Renders
               nothing when there is nothing itemized — no empty-state panel, no zero row. */}
+          {device.processesOk === false && <div className="text-xs text-ink-dim">Process list unavailable.</div>}
           {device.processes.length > 0 && (
             <div className="space-y-1.5">
               <div className="panel overflow-x-auto hidden md:block">

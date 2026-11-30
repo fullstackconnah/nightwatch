@@ -44,3 +44,15 @@ export function classifyFailure(err: unknown): { reason: GpuUnavailableReason; d
   // (it names the offending field).
   return { reason: "error", detail };
 }
+
+/** execFile's timeout kills the child with SIGTERM and sets killed. */
+export function isTimeout(err: unknown): boolean {
+  const e = err as { killed?: boolean; signal?: string } | null;
+  return e?.killed === true || e?.signal === "SIGTERM";
+}
+
+/** How long an unavailable verdict is reused. A timeout backs off longest: a hung (D-state)
+ *  nvidia-smi ignores SIGTERM, so a short retry would stack another stuck process every few seconds. */
+export function unavailableBackoffMs(reason: GpuUnavailableReason, timedOut: boolean): number {
+  return reason === "error" && !timedOut ? 10_000 : 60_000;
+}

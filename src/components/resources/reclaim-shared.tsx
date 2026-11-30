@@ -22,8 +22,8 @@ export function useDiskReclaim(refreshMs = 30000) {
   });
 }
 
-async function prune(target: PruneTarget): Promise<PruneResult> {
-  return (await postJson("/api/docker/prune", { target })) as PruneResult;
+async function prune(target: PruneTarget, names: readonly string[]): Promise<PruneResult> {
+  return (await postJson("/api/docker/prune", { target, names })) as PruneResult;
 }
 
 type PruneStep = "idle" | "confirm" | "busy";
@@ -39,6 +39,7 @@ export function PruneAction({
   target,
   itemLabel,
   count,
+  names,
   bytes,
   onPruned,
   onFailed,
@@ -47,6 +48,8 @@ export function PruneAction({
   target: PruneTarget;
   itemLabel: string;
   count: number;
+  /** The exact rows the panel shows; a volume prune removes only these, and only if still orphaned. */
+  names: readonly string[];
   bytes: number | null;
   onPruned: (result: PruneResult) => void;
   /** A prune that failed part-way still removed some rows: the caller refreshes its list. */
@@ -63,7 +66,7 @@ export function PruneAction({
     setError(null);
     onStart?.();
     try {
-      const result = await prune(target);
+      const result = await prune(target, names);
       setStep("idle");
       onPruned(result);
     } catch (e) {

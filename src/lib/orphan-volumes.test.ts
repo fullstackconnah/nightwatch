@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ANONYMOUS_LABEL, isOrphanVolume, orphanVolumeNames, pruneFailure, removeVolumes, usedVolumeNames, VolumePruneError } from "./orphan-volumes.ts";
+import { ANONYMOUS_LABEL, isOrphanVolume, orphanVolumeNames, parseVolumeNames, pruneFailure, removeVolumes, volumesToPrune, usedVolumeNames, VolumePruneError } from "./orphan-volumes.ts";
 
 const anon = { Name: "a1", Labels: { [ANONYMOUS_LABEL]: "" } };
 const named = { Name: "pgdata", Labels: {} };
@@ -87,4 +87,22 @@ test("H191: a deadline stops the loop; one removed then the deadline reports bot
 test("H191: a deadline on the first remove with none removed throws the deadline error itself", async () => {
   const dl = Object.assign(new Error("aborted"), { code: "ABORT_ERR" });
   assert.equal(pruneFailure(await removeVolumes(["a", "b"], async () => { throw dl; }), 2), dl);
+});
+
+test("H203-5: only names both shown and still orphaned go; an unsent orphan is never touched", () => {
+  const r = volumesToPrune(["a", "b", "gone"], ["a", "b", "unsent"]);
+  assert.deepEqual(r, { remove: ["a", "b"], skipped: ["gone"] });
+  assert.ok(!r.remove.includes("unsent"));
+});
+
+test("H203-5: an empty sent list removes nothing", () => {
+  assert.deepEqual(volumesToPrune([], ["a"]), { remove: [], skipped: [] });
+});
+
+test("H203-5: parseVolumeNames accepts docker names and rejects the rest", () => {
+  assert.deepEqual(parseVolumeNames(["a1", "my_vol.2-x"]), ["a1", "my_vol.2-x"]);
+  for (const bad of [undefined, null, "a", [], [1], ["-lead"], ["a/b"], ["a b"], [""], ["a", "a"].concat(["../x"]), Array.from({ length: 501 }, (_, i) => `v${i}`)]) {
+    assert.equal(parseVolumeNames(bad), null, JSON.stringify(bad)?.slice(0, 40));
+  }
+  assert.equal(parseVolumeNames(Array.from({ length: 500 }, (_, i) => `v${i}`))?.length, 500);
 });

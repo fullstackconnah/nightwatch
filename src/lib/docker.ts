@@ -5,7 +5,7 @@ import { Memo } from "@/lib/cache";
 import { createInspectCache, hasLiveStats, type InspectKey } from "@/lib/inspect-cache";
 import { REMOVE_OPTIONS } from "@/lib/container-remove";
 import { classifyImages } from "@/lib/image-reclaim";
-import { isOrphanVolume, orphanVolumeNames, pruneFailure, removeVolumes, usedVolumeNames } from "@/lib/orphan-volumes";
+import { isOrphanVolume, orphanVolumeNames, pruneFailure, removeVolumes, usedVolumeNames, volumesToPrune } from "@/lib/orphan-volumes";
 import { createSwr, mapWithin, withTimeout, type Swr } from "@/lib/single-flight";
 import { buildMounts, buildPortBindings, checkCreateSpecHost, createNetwork, validateCreateSpec } from "@/lib/create-spec";
 import { guardPullIdle, PULL_IDLE_MS } from "@/lib/pull-idle";
@@ -572,18 +572,21 @@ export type PruneTarget = (typeof PRUNE_TARGETS)[number];
 export interface PruneResult {
   reclaimedBytes: number;
   deleted: string[];
+  /** Volumes not removed because they stopped being orphans or Docker refused as in use. */
+  skipped?: string[];
 }
 
 /**
- * Prunes exactly the scope the Reclaimable panel showed — dangling (untagged)
- * images, or volumes with zero container references — never Docker's broader
- * defaults. Container pruning and build-cache pruning are both out of scope
+ * Prunes the scope the Reclaimable panel showed — dangling (untagged) images,
+ * or the volumes the caller names that are STILL orphans (zero container
+ * references) now — never Docker's broader defaults. A name that was never sent
+ * is never removed; a sent name that stopped being an orphan is skipped. Container pruning and build-cache pruning are both out of scope
  * for this app (BUILD=0 on the socket-proxy makes the latter impossible
  * without a new, deliberate scope grant — see DiskReclaimSnapshot's own doc
  * above). The df cache is dropped afterwards so the next read reflects
  * reality instead of a stale minute-old snapshot.
  */
-export async function pruneReclaimable(target: PruneTarget): Promise<PruneResult> {
+export async function pruneReclaimable(target: PruneTarget, shown: readonly string[] = []): Promise<PruneResult> {
   if (target === "images") {
     const result = await docker.pruneImages({ filters: { dangling: ["true"] }, abortSignal: AbortSignal.timeout(DOCKER_ACTION_MS) });
     dfSwr.clear();
@@ -598,13 +601,13 @@ export async function pruneReclaimable(target: PruneTarget): Promise<PruneResult
   const [volumeList, containers] = await Promise.all([docker.listVolumes({ abortSignal: AbortSignal.timeout(DOCKER_CALL_MS) }), docker.listContainers({ all: true, abortSignal: AbortSignal.timeout(DOCKER_CALL_MS) })]).catch((e) => {
     throw Object.assign(e as object, { phase: "list" }); // tells the route nothing was removed yet
   });
-  const names = orphanVolumeNames(volumeList.Volumes, containers);
+  const { remove: names, skipped } = volumesToPrune(shown, orphanVolumeNames(volumeList.Volumes, containers));
   const res = await removeVolumes(names, (name) => docker.getVolume(name).remove({ abortSignal: AbortSignal.timeout(DOCKER_ACTION_MS) }));
   const { removed } = res;
   dfSwr.clear();
   if (res.failed.length > 0) throw pruneFailure(res, names.length);
   // shortcut: sizes come from df, which Clear no longer waits on, so reclaimedBytes is 0 (no UI reads it); upgrade if one needs it.
-  return { reclaimedBytes: 0, deleted: removed };
+  return { reclaimedBytes: 0, deleted: removed, skipped: [...skipped, ...res.skipped] };
 }
 
 export interface ImageRemoveResult {

@@ -32,6 +32,9 @@ export async function GET() {
     });
   } catch (e) {
     console.error("docker volumes failed", e);
+    if ((e as { statusCode?: number }).statusCode === 403) {
+      return NextResponse.json({ error: "The socket proxy refused to list volumes. It needs VOLUMES=1 to allow this." }, { status: 403 });
+    }
     return NextResponse.json({ error: "Docker unreachable." }, { status: 502 });
   }
 }

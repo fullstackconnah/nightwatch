@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PRUNE_TARGETS, pruneReclaimable, type PruneTarget } from "@/lib/docker";
 import { PRUNE_NOT_STARTED_MESSAGE, PRUNE_TIMEOUT_MESSAGE, isDeadlineError } from "@/lib/docker-deadline";
-import { VolumePruneError } from "@/lib/orphan-volumes";
+import { VolumePruneError, parseVolumeNames } from "@/lib/orphan-volumes";
 
 export const dynamic = "force-dynamic";
 
@@ -38,15 +38,23 @@ function explain(e: unknown, target: PruneTarget): string {
 }
 
 export async function POST(req: NextRequest) {
-  const { target } = ((await req.json().catch(() => null)) ?? {}) as { target?: unknown };
+  const { target, names } = ((await req.json().catch(() => null)) ?? {}) as { target?: unknown; names?: unknown };
   if (!isPruneTarget(target)) {
     return NextResponse.json(
       { error: `target must be one of ${PRUNE_TARGETS.join("|")}` },
       { status: 400 },
     );
   }
+  // Trust boundary: Clear deletes data, so it removes only the volume names the panel showed.
+  const shown = target === "volumes" ? parseVolumeNames(names) : [];
+  if (!shown) {
+    return NextResponse.json(
+      { error: "names must list 1 to 500 volume names (letters, digits, _ . -). Nothing was removed." },
+      { status: 400 },
+    );
+  }
   try {
-    const result = await pruneReclaimable(target);
+    const result = await pruneReclaimable(target, shown);
     return NextResponse.json(result);
   } catch (e) {
     const status = (e as { statusCode?: number }).statusCode;

@@ -239,6 +239,7 @@ export function Chores(p: ChoresProps) {
                       target={prune.target}
                       itemLabel={prune.label}
                       count={c.count}
+                      names={c.memberIds}
                       bytes={c.bytes}
                       onStart={() => setDoneNote((s) => ({ ...s, [c.id]: undefined }))}
                       onPruned={(r) => pruned(c.id, r)}
