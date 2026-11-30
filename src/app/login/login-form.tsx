@@ -35,6 +35,7 @@ export function LoginForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     let res: Response;
@@ -97,7 +98,9 @@ export function LoginForm({
             <Label htmlFor="password">Admin password</Label>
             <Input
               id="password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               autoFocus={!ssoConfigured}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
