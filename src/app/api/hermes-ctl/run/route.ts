@@ -73,6 +73,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Same process-wide cap as the kiosk assistant route; a signed-in dashboard session is not limited.
+  let release: (() => void) | undefined;
   if (!hasSession && body.kind === "ask") {
     const gate = allowAsk();
     if (!gate.ok) {
@@ -80,10 +81,12 @@ export async function POST(req: NextRequest) {
         gate.reason === "daily" ? "That's all the questions I can take today." : "One question at a time. Try again in a few seconds.";
       return NextResponse.json({ error }, { status: 429 });
     }
+    release = gate.release;
   }
 
   const result = await runHermesJob(body.kind, body.kind === "ask" ? body.question!.trim() : undefined);
   if (result.ok) return NextResponse.json({ jobId: result.jobId }, { status: 202 });
+  release?.(); // no job started, so the ask does not count
 
   return NextResponse.json({ error: result.detail }, { status: statusCodeFor(result.status) });
 }

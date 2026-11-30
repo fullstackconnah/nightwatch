@@ -7,7 +7,7 @@ import type {
   HermesStatusResponse,
 } from "@/lib/types/hermes";
 import { secretForSettingUrl, systemSetting, unconfiguredDetail } from "@/lib/config";
-import { JOB_ID_RE, mapJobBody } from "@/lib/hermes-job-map";
+import { JOB_ID_RE, errorText, mapJobBody } from "@/lib/hermes-job-map";
 import { readCapped } from "@/lib/read-capped";
 import { isTimeout } from "@/lib/integration-client";
 import { redactLogText } from "@/lib/redact";
@@ -136,12 +136,12 @@ function mapStatusBody(raw: unknown): HermesStatusOk {
       collect: {
         lastRunAt: str(collect.lastRunAt),
         lastOk: boolOrNull(collect.lastOk),
-        lastError: str(collect.lastError),
+        lastError: errorText(collect.lastError),
       },
       digest: {
         lastRunAt: str(digest.lastRunAt),
         lastOk: boolOrNull(digest.lastOk),
-        lastError: str(digest.lastError),
+        lastError: errorText(digest.lastError),
         nextRunAt: str(digest.nextRunAt),
       },
       alert: {
@@ -168,8 +168,8 @@ function mapActivityItem(raw: unknown): HermesActivityItem | null {
   return {
     at,
     kind: validKind ? (kind as HermesActivityItem["kind"]) : "digest",
-    title: str(r.title) ?? "",
-    body: str(r.body) ?? "",
+    title: (str(r.title) ?? "").slice(0, 200),
+    body: (str(r.body) ?? "").slice(0, 4000),
   };
 }
 
