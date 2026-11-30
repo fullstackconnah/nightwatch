@@ -10,6 +10,7 @@ import { KioskPortal } from "@/components/kiosk/kiosk-overlay-host";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { HaClimate } from "@/lib/types/ha";
+import { tempStep } from "@/lib/ha-facts";
 import { cn } from "@/lib/utils";
 import { KioskDigitReel } from "@/components/kiosk/kiosk-digits";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
@@ -20,7 +21,7 @@ import {
   containerExpand,
   prefersReducedMotion,
 } from "@/lib/kiosk-motion";
-import { NUDGE_STEP, type TargetControl } from "@/lib/kiosk/climate-controls";
+import { type TargetControl } from "@/lib/kiosk/climate-controls";
 import { HVAC_LABEL, formatTemp, titleCase } from "@/components/kiosk/kiosk-climate-shared";
 
 /** The visible heading every control group in the modal now carries, plus its
@@ -602,7 +603,7 @@ export function KioskClimateModal({
               type="button"
               aria-label={`Lower target temperature for ${climate.name}`}
               disabled={pending || (!dualSetpoint && targetControl.lowerDisabled)}
-              onClick={() => (dualSetpoint ? onNudge(-NUDGE_STEP) : targetControl.bump(-1))}
+              onClick={() => (dualSetpoint ? onNudge(-tempStep(climate.targetTempStep, climate.unit)) : targetControl.bump(-1))}
               className="sr-btn sr-btn-nudge sr-btn-lg kiosk-press flex h-[72px] w-[72px] items-center justify-center rounded-tile font-mono text-2xl text-ink-dim outline-none ring-1 ring-transparent transition hover:ring-line-bright hover:text-ink focus-visible:ring-1 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
             >
               −
@@ -611,7 +612,7 @@ export function KioskClimateModal({
               type="button"
               aria-label={`Raise target temperature for ${climate.name}`}
               disabled={pending || (!dualSetpoint && targetControl.raiseDisabled)}
-              onClick={() => (dualSetpoint ? onNudge(NUDGE_STEP) : targetControl.bump(1))}
+              onClick={() => (dualSetpoint ? onNudge(tempStep(climate.targetTempStep, climate.unit)) : targetControl.bump(1))}
               className="sr-btn sr-btn-nudge sr-btn-lg kiosk-press flex h-[72px] w-[72px] items-center justify-center rounded-tile font-mono text-2xl text-ink-dim outline-none ring-1 ring-transparent transition hover:ring-line-bright hover:text-ink focus-visible:ring-1 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
             >
               +

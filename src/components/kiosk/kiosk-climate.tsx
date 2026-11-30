@@ -31,11 +31,11 @@ import { Power, SlidersHorizontal } from "lucide-react";
 import type { HaClimate, HaEntities } from "@/lib/types/ha";
 import type { UseKioskHaResult } from "@/components/kiosk/kiosk-hub";
 import { cn } from "@/lib/utils";
+import { nudgedRange, tempStep } from "@/lib/ha-facts";
 import { KioskDigitReel } from "@/components/kiosk/kiosk-digits";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { aimCatch, SunCatch } from "@/components/kiosk/kiosk-sun-catch";
 import {
-  NUDGE_STEP,
   preferredOnMode,
   readLastModes,
   writeLastMode,
@@ -191,6 +191,7 @@ export function KioskClimateTile({
     });
   };
 
+  const step = tempStep(climate.targetTempStep, climate.unit); // the step the server moves a range by
   const nudge = (delta: number) => {
     const next: HaEntities = {
       ...entities,
@@ -199,8 +200,7 @@ export function KioskClimateTile({
         if (dualSetpoint) {
           return {
             ...c,
-            targetTempLow: c.targetTempLow != null ? c.targetTempLow + delta : c.targetTempLow,
-            targetTempHigh: c.targetTempHigh != null ? c.targetTempHigh + delta : c.targetTempHigh,
+            ...(c.targetTempLow != null && c.targetTempHigh != null ? (({ low, high }) => ({ targetTempLow: low, targetTempHigh: high }))(nudgedRange(c.targetTempLow, c.targetTempHigh, delta, c)) : {}),
           };
         }
         return { ...c, targetTemp: c.targetTemp != null ? c.targetTemp + delta : c.targetTemp };
@@ -373,10 +373,10 @@ export function KioskClimateTile({
             type="button"
             aria-label={`Lower target temperature for ${climate.name}`}
             // Single-setpoint tiles disable at the entity's own minTemp (once
-            // useTargetControl knows it); dual-setpoint keeps the old
-            // unbounded relative nudge unchanged.
+            // useTargetControl knows it); dual-setpoint sends the entity's step
+            // and shows the shared range nudge (never half a range).
             disabled={pending || (!dualSetpoint && targetControl.lowerDisabled)}
-            onClick={() => (dualSetpoint ? nudge(-NUDGE_STEP) : targetControl.bump(-1))}
+            onClick={() => (dualSetpoint ? nudge(-step) : targetControl.bump(-1))}
             className={NUDGE_BUTTON}
           >
             −
@@ -431,7 +431,7 @@ export function KioskClimateTile({
             type="button"
             aria-label={`Raise target temperature for ${climate.name}`}
             disabled={pending || (!dualSetpoint && targetControl.raiseDisabled)}
-            onClick={() => (dualSetpoint ? nudge(NUDGE_STEP) : targetControl.bump(1))}
+            onClick={() => (dualSetpoint ? nudge(step) : targetControl.bump(1))}
             className={NUDGE_BUTTON}
           >
             +

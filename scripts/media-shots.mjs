@@ -381,6 +381,8 @@ async function main() {
           const strip = (await stripByName(page, "Compress queue").innerText()).replace(/\s+/g, " ");
           record(`${unreadable ? "H183" : "H182"} ${unreadable ? "state-unreadable" : "save-failed"} chip label`, `${name}@${s.name}`, chip === wantChip ? "ok" : `wrong: ${chip}`);
           record(`${unreadable ? "H183" : "H182"} ${unreadable ? "state-unreadable" : "save-failed"} strip text`, `${name}@${s.name}`, strip.includes(want) ? "ok" : `wrong: ${strip.slice(0, 120)}`);
+          const warn = await stripByName(page, "Compress queue").locator(".st-state[data-tone=warn]").count();
+          record(`P184 ${unreadable ? "state-unreadable" : "save-failed"} strip warn tone`, `${name}@${s.name}`, warn === 1 ? "ok" : `wrong: ${warn} warn states`);
           // F1: the head chip and the strip in one frame, page scrolled to the top.
           await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({ path: join(OUT_DIR, `${name}-top-${s.name}.png`), fullPage: true });

@@ -302,6 +302,7 @@ for (const [key, chip, phrase, open] of STATES) {
       const raise = page.getByRole("button", { name: /^Raise target temperature for Lounge AC$/ });
       const lower = page.getByRole("button", { name: /^Lower target temperature for Lounge AC$/ });
       record("CLX at max: Raise is off, Lower is on", s.name, { raiseDisabled: await raise.isDisabled(), lowerEnabled: await lower.isEnabled() });
+      record("P184 at max: the disabled Raise says why", s.name, (await raise.getAttribute("title")) === "At maximum" ? "ok" : `wrong: ${await raise.getAttribute("title")}`);
     }
     const a = await perState(page, name, s.name);
     if (key === "calm") record("C15 calm paint (no bad or warn)", s.name, a.painted ? { n: a.painted, sample: a.paintedSample } : 0);
