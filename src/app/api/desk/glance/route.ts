@@ -21,6 +21,7 @@ export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const EXTRA_MS = 1500;
+const REPORT_MS = 8000; // the attention report and host vitals; the desk client gives up at 10 s
 
 async function cameraAvailable(): Promise<boolean> {
   return loadConfig().system?.deskCamera === true && doorCameraEntity(await getDoorbellSnapshot()) !== null;
@@ -51,10 +52,16 @@ async function buildReport() {
   const ha = () => (haP ??= getHaStates());
   const media = glanceMediaExtras(() => pickNowPlaying(ha, getJellyfinNowPlaying), getKioskDownloads, EXTRA_MS);
   const home = glanceHomeExtras(ha, getHiddenSettingsIds, () => collectCounts(listContainers), EXTRA_MS);
-  const report = await getAttentionReport(null);
+  // Both start now and share one 8 s window, under the client's 10 s, so the worst case is one window, not two.
+  const reportP = within(getAttentionReport(null), REPORT_MS, null);
+  const hostP = within(getHostVitals(), REPORT_MS, null);
+  const report = await reportP;
+  // No report means no honest answer (an empty one would read "all clear"): throw, so the response is a 502 the widget shows as Failed.
+  if (!report) throw new Error("attention report timed out");
   let vitals = null;
   try {
-    vitals = kioskVitals(await getHostVitals());
+    const host = await hostP;
+    if (host) vitals = kioskVitals(host);
   } catch {
     // vitals stay null: the widget shows no vitals line rather than zeros
   }

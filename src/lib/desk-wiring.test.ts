@@ -32,7 +32,15 @@ test("route reads both settings per request and hands the check order to deskGla
 });
 
 test("route falls back to null vitals on failure", () => {
-  assert.match(route, /try \{[^}]*kioskVitals\(await getHostVitals\(\)\)[^}]*\} catch/);
+  assert.match(route, /try \{[^}]*kioskVitals\(host\)[^}]*\} catch/);
+});
+
+test("route gives the attention report and host vitals one shared 8 s deadline, started together", () => {
+  assert.match(route, /^const REPORT_MS = 8000;/m);
+  assert.match(route, /const reportP = within\(getAttentionReport\(null\), REPORT_MS, null\);/);
+  assert.match(route, /const hostP = within\(getHostVitals\(\), REPORT_MS, null\);/);
+  assert.ok(route.indexOf("hostP = within(") < route.indexOf("await reportP"));
+  assert.match(route, /if \(!report\) throw new Error/);
 });
 
 test("middleware: exact path check before the cross-site and public-path checks, not in PUBLIC_PATHS", () => {

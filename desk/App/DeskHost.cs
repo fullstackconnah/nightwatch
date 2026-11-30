@@ -213,7 +213,11 @@ internal sealed class DeskHost
     void OnPower(object? s, PowerModeChangedEventArgs e)
     {
         if (e.Mode is PowerModes.Suspend or PowerModes.Resume)
-            Application.Current?.Dispatcher.BeginInvoke((Action)(() => feed.Suspended = e.Mode == PowerModes.Suspend));
+            Application.Current?.Dispatcher.BeginInvoke((Action)(() =>
+            {
+                feed.Suspended = e.Mode == PowerModes.Suspend;
+                if (e.Mode == PowerModes.Resume) _ = PollAsync(); // the `polling` guard stops a second poll
+            }));
     }
 
     void OpenHref(string href) => OpenUrl((cfg?.BaseUrl ?? "") + (href.StartsWith('/') ? href : "/"));

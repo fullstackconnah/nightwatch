@@ -51,6 +51,17 @@ public class GlanceTests
     }
 
     [Fact]
+    public void A_bad_weather_field_never_fails_the_glance()
+    {
+        var json = Fixture().Replace("\"tempC\": ", "\"tempC\": \"n/a\", \"x\": ");
+        Assert.NotEqual(Fixture(), json);
+        var g = Assert.IsType<Outcome.Ok>(GlanceParser.Parse(json)).Glance;
+        Assert.Null(g.Weather);
+        Assert.Equal(new Probes(5, 1, 1), g.Probes);
+        Assert.Equal(new Vitals(12, 34, 71), g.Vitals);
+    }
+
+    [Fact]
     public void Old_bodies_without_a_forecast_still_parse_with_Forecast_null()
     {
         Assert.Null(Golden().Forecast);
