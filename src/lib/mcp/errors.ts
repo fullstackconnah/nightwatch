@@ -29,3 +29,8 @@ export class McpError extends Error {
     this.data = data;
   }
 }
+
+/** Caller-supplied text echoed into an error message is cut to 100 characters. */
+export function clip(s: string, max = 100): string {
+  return s.length > max ? s.slice(0, max) + "…" : s;
+}

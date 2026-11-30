@@ -1,5 +1,6 @@
 import { systemSetting } from "@/lib/config";
 import { bearerMatches } from "@/lib/bearer";
+import { warnIfShortToken } from "./token-warning";
 
 /**
  * Bearer-token auth for /api/mcp, entirely separate from the cookie-session
@@ -14,11 +15,17 @@ import { bearerMatches } from "@/lib/bearer";
  * mcpEnabled() first and return 503 before ever calling isAuthorized().
  */
 
+function mcpToken(): string | undefined {
+  const token = systemSetting("mcpToken", "MCP_TOKEN");
+  warnIfShortToken(token);
+  return token;
+}
+
 export function mcpEnabled(): boolean {
-  return !!systemSetting("mcpToken", "MCP_TOKEN");
+  return !!mcpToken();
 }
 
 /** Constant-time bearer-token check (see bearerMatches); false for a disabled server. */
 export function isAuthorized(authorizationHeader: string | null): boolean {
-  return bearerMatches(authorizationHeader, systemSetting("mcpToken", "MCP_TOKEN"));
+  return bearerMatches(authorizationHeader, mcpToken());
 }

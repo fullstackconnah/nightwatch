@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 
-const BEARER_PREFIX = "Bearer ";
+// RFC 9110: the auth scheme is case-insensitive; the token after it is compared exactly (no trimming).
+const BEARER_PREFIX = "bearer ";
 
 /**
  * Constant-time bearer-token check shared by /api/mcp and /api/desk/glance.
@@ -12,7 +13,7 @@ const BEARER_PREFIX = "Bearer ";
  */
 export function bearerMatches(authorizationHeader: string | null | undefined, token: string | undefined): boolean {
   if (!token) return false;
-  if (!authorizationHeader || !authorizationHeader.startsWith(BEARER_PREFIX)) return false;
+  if (!authorizationHeader || authorizationHeader.slice(0, BEARER_PREFIX.length).toLowerCase() !== BEARER_PREFIX) return false;
 
   const provided = Buffer.from(authorizationHeader.slice(BEARER_PREFIX.length), "utf8");
   const expected = Buffer.from(token, "utf8");

@@ -1,4 +1,4 @@
-import { JSON_RPC_ERROR_CODES, McpError } from "./errors";
+import { clip, JSON_RPC_ERROR_CODES, McpError } from "./errors";
 import { LOG_RESOURCE_TEMPLATE, listResources, readResource } from "./resources";
 import { TOOLS, callTool } from "./tools";
 
@@ -63,6 +63,10 @@ export function parseJsonRpcRequest(raw: unknown): JsonRpcRequestBody {
   if (typeof body.method !== "string" || body.method.length === 0) {
     throw new McpError(JSON_RPC_ERROR_CODES.INVALID_REQUEST, '"method" must be a non-empty string.');
   }
+  const id: unknown = body.id;
+  if (id !== undefined && id !== null && typeof id !== "string" && typeof id !== "number") {
+    throw new McpError(JSON_RPC_ERROR_CODES.INVALID_REQUEST, '"id" must be a string, number or null.');
+  }
   return body;
 }
 
@@ -105,7 +109,7 @@ export async function handleJsonRpcRequest(body: JsonRpcRequestBody): Promise<Js
       case "tools/call":
         return resultBody(id, await handleToolsCall(params));
       default:
-        throw new McpError(JSON_RPC_ERROR_CODES.METHOD_NOT_FOUND, `Method not found: "${method}".`);
+        throw new McpError(JSON_RPC_ERROR_CODES.METHOD_NOT_FOUND, `Method not found: "${clip(method)}".`);
     }
   } catch (e) {
     if (e instanceof McpError) return errorBody(id, e.code, e.message, e.data);
