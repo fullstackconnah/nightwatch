@@ -256,6 +256,7 @@ async function tick(feedRing: boolean): Promise<void> {
     const out: Record<string, { rxRate: number; txRate: number }> = {};
     for (const [name, curr] of Object.entries(ifaceCounters)) {
       const p = prevIfaces[name];
+      if (!p) continue; // no previous known counter (new, or unreadable last tick): no rate rather than a 0 or a spike
       out[name] = {
         rxRate: rate(curr.rxBytes, p?.rxBytes, elapsedSeconds),
         txRate: rate(curr.txBytes, p?.txBytes, elapsedSeconds),

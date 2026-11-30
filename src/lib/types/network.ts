@@ -68,8 +68,9 @@ export interface NetInterface {
   /** The bond or bridge this interface belongs to, if any. */
   master: string | null;
   /** Cumulative since boot. Rates are derived by the telemetry loop, not here. */
-  rxBytes: number;
-  txBytes: number;
+  /** null = the kernel counter was unreadable (unknown), shown as an em dash. */
+  rxBytes: number | null;
+  txBytes: number | null;
   rxPackets: number;
   txPackets: number;
   /**

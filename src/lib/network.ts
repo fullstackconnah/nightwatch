@@ -81,11 +81,11 @@ function warn(warnings: string[], phrase: string, err: unknown): void {
 // --- /proc/net/dev (interface byte/packet/error counters) -------------------
 
 interface NetDevFullCounters {
-  rxBytes: number;
+  rxBytes: number | null;
   rxPackets: number;
   rxErrors: number;
   rxDropped: number;
-  txBytes: number;
+  txBytes: number | null;
   txPackets: number;
   txErrors: number;
   txDropped: number;
@@ -109,13 +109,12 @@ function parseNetDevFull(content: string): Map<string, NetDevFullCounters> {
     const cols = rest.trim().split(/\s+/);
     const rxBytes = Number(cols[0]);
     const txBytes = Number(cols[8]);
-    if (!Number.isFinite(rxBytes) || !Number.isFinite(txBytes)) continue; // unreadable counters are unknown, not 0 B
     out.set(iface, {
-      rxBytes,
+      rxBytes: Number.isFinite(rxBytes) ? rxBytes : null, // unreadable counters are unknown, not 0 B
       rxPackets: Number(cols[1]) || 0,
       rxErrors: Number(cols[2]) || 0,
       rxDropped: Number(cols[3]) || 0,
-      txBytes,
+      txBytes: Number.isFinite(txBytes) ? txBytes : null,
       txPackets: Number(cols[9]) || 0,
       txErrors: Number(cols[10]) || 0,
       txDropped: Number(cols[11]) || 0,
@@ -532,8 +531,8 @@ async function buildInterface(name: string, ctx: BuildContext): Promise<NetInter
     speedMbps,
     members,
     master: masterName,
-    rxBytes: counters?.rxBytes ?? 0,
-    txBytes: counters?.txBytes ?? 0,
+    rxBytes: counters?.rxBytes ?? null,
+    txBytes: counters?.txBytes ?? null,
     rxPackets: counters?.rxPackets ?? 0,
     txPackets: counters?.txPackets ?? 0,
     rxErrors: counters?.rxErrors ?? 0,
