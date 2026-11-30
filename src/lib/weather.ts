@@ -3,6 +3,7 @@ import { loadConfig, unconfiguredDetail } from "./config.ts";
 import { cachedByKey } from "./weather-cache.ts";
 import { readJsonCapped } from "./read-capped.ts";
 import { isTimeout } from "./integration-client.ts";
+import { localDateString } from "./local-time.ts";
 
 /**
  * Server-only Open-Meteo client for the public /kiosk weather card.
@@ -550,11 +551,14 @@ export async function getWeather(): Promise<WeatherResponse> {
 function staleForecast(cfg: DisplayConfig, last: NonNullable<typeof lastForecast>): WeatherOk {
   const elapsedMs = clock() - last.at;
   const elapsedMin = elapsedMs / 60000;
-  const points = last.points.filter((p) => p.minutesFromNow >= elapsedMin).map((p) => ({ ...p, minutesFromNow: Math.round(p.minutesFromNow - elapsedMin) }));
+  // A 15-min bucket stays while it still covers now; it re-bases to 0 like the fresh path's current bucket.
+  const points = last.points.filter((p) => p.minutesFromNow + 15 > elapsedMin).map((p) => ({ ...p, minutesFromNow: Math.max(0, Math.round(p.minutesFromNow - elapsedMin)) }));
   const { w } = last;
+  const today = localDateString(cfg.timezone, new Date(clock()));
+  const day = w.days.find((d) => d.date === today) ?? w.days[0]; // days[0] is yesterday after midnight
   return {
     ...w,
-    sun: buildSun(cfg, last.nowIso, w.days[0]?.sunrise ?? null, w.days[0]?.sunset ?? null, new Date(clock()), elapsedMs),
+    sun: buildSun(cfg, last.nowIso, day?.sunrise ?? null, day?.sunset ?? null, new Date(clock()), elapsedMs),
     rain: { ...w.rain, nowcast: points.map(({ minutesFromNow, precipMmHr }) => ({ minutesFromNow, precipMmHr })), summary: buildRainSummary(points) },
     stale: true,
   };

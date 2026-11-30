@@ -14,6 +14,7 @@ import { kioskVitals } from "@/lib/kiosk-vitals-view";
 import { pickNowPlaying } from "@/lib/now-playing";
 import type { HaStatesResponse } from "@/lib/types/ha";
 import { getWeather } from "@/lib/weather";
+import { displayTimeZone } from "@/app/kiosk/api/list/tz";
 import { getKioskDownloads } from "@/lib/widgets/builtins";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
 
 async function buildReport() {
   // Each extra degrades to null/false: a slow or down upstream must not slow or fail the poll.
-  const wx = glanceWeatherExtras(getWeather, EXTRA_MS);
+  const wx = glanceWeatherExtras(getWeather, EXTRA_MS, displayTimeZone());
   const camera = within(cameraAvailable(), EXTRA_MS, false);
   // One HA states call per request, shared by now playing and HOME; lazy, and never kept across requests.
   let haP: Promise<HaStatesResponse> | undefined;

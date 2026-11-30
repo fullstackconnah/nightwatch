@@ -9,6 +9,9 @@ import { getWeather, setWeatherClock, type WeatherOk } from "./weather.ts";
 const realFetch = globalThis.fetch;
 let dir = "";
 let forecastDown = false;
+const baseDaily = { time: ["2026-11-15"], sunrise: ["2026-11-15T05:55"], sunset: ["2026-11-15T19:25"] };
+let fixtureDaily: object = baseDaily;
+let fixtureNow = "2026-11-15T18:30";
 
 before(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-fc-stale-"));
@@ -17,7 +20,7 @@ before(() => {
   globalThis.fetch = (async (input: unknown) => {
     if (String(input).startsWith("https://air-quality-api.open-meteo.com/")) return new Response("{}", { status: 500 });
     if (forecastDown) return new Response("nope", { status: 503 });
-    return new Response(JSON.stringify({ current: { time: "2026-11-15T18:30", temperature_2m: 18 }, daily: { time: ["2026-11-15"], sunrise: ["2026-11-15T05:55"], sunset: ["2026-11-15T19:25"] }, minutely_15: { time: ["2026-11-15T18:30", "2026-11-15T18:45", "2026-11-15T19:00", "2026-11-15T19:15", "2026-11-15T19:30"], precipitation: [0.5, 0.5, 0, 0, 0.3] }, hourly: {} }));
+    return new Response(JSON.stringify({ current: { time: fixtureNow, temperature_2m: 18 }, daily: fixtureDaily, minutely_15: { time: ["2026-11-15T18:30", "2026-11-15T18:45", "2026-11-15T19:00", "2026-11-15T19:15", "2026-11-15T19:30"], precipitation: [0.5, 0.5, 0, 0, 0.3] }, hourly: {} }));
   }) as typeof fetch;
 });
 after(() => {
@@ -88,5 +91,26 @@ it("a stale serve 20 min on keeps the buckets still ahead, re-based to now", asy
   t += 20 * 60_000;
   const stale = (await getWeather()) as WeatherOk;
   assert.equal(stale.stale, true);
-  assert.deepEqual(stale.rain.nowcast.map((n) => n.minutesFromNow), [10, 25, 40]);
+  assert.deepEqual(stale.rain.nowcast.map((n) => n.minutesFromNow), [0, 10, 25, 40]); // the 18:45 bucket still covers 18:50, so it stays as 0 (the fresh path does the same)
+  assert.ok(stale.rain.nowcast[0].precipMmHr > 0);
+});
+
+// H205 fix 1: after midnight the stale sun uses the day dated today, not days[0] (yesterday).
+it("a stale serve past midnight rebuilds the sun from the new day", async () => {
+  forecastDown = false;
+  fixtureNow = "2026-11-17T23:50";
+  fixtureDaily = { time: ["2026-11-17", "2026-11-18"], sunrise: ["2026-11-17T05:55", "2026-11-18T05:54"], sunset: ["2026-11-17T19:25", "2026-11-18T19:26"] };
+  let t = Date.UTC(2026, 10, 17, 12, 50); // 23:50 AEDT on the 17th
+  setWeatherClock(() => t);
+  try {
+    await getWeather();
+    forecastDown = true;
+    t += 30 * 60_000; // 00:20 on the 18th
+    const stale = (await getWeather()) as WeatherOk;
+    assert.equal(stale.stale, true);
+    assert.equal(stale.sun.progress01, 0); // the 18th's sunrise is still ahead; yesterday's sunset would clamp this to 1
+  } finally {
+    fixtureNow = "2026-11-15T18:30";
+    fixtureDaily = baseDaily;
+  }
 });

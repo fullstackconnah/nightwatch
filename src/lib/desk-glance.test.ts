@@ -192,6 +192,12 @@ test("a stale payload across midnight starts the forecast after the entry dated 
   assert.deepEqual(f.map((d) => d.day), days6.slice(2, 6).map((d) => d.date));
 });
 
+test("a stale payload takes today from the given zone, not Sydney", () => {
+  const stale = wx({ stale: true, days: days6 });
+  const now = new Date("2026-01-02T05:00:00Z"); // the 2nd in Sydney, still the 1st in Los Angeles
+  assert.deepEqual(glanceForecast(stale, now, "America/Los_Angeles")!.map((d) => d.day), days6.slice(1, 5).map((d) => d.date));
+});
+
 test("glanceWeatherExtras calls weather once and fills both fields", { timeout: 5000 }, async () => {
   let calls = 0;
   const r = await glanceWeatherExtras(async () => (calls++, wx({ days: days6 })), 50);

@@ -179,17 +179,17 @@ export function glanceWeather(w: WeatherResponse): GlanceWeather | null {
   };
 }
 
-/** Allowlist: the 4 days after today, each copied field by field. `[]` when only today came back. A stale payload may begin yesterday, so the slice starts after the entry dated today in the owner's zone. */
-export function glanceForecast(w: WeatherResponse, now: Date = new Date()): GlanceForecastDay[] | null {
+/** Allowlist: the 4 days after today, each copied field by field. `[]` when only today came back. A stale payload may begin yesterday, so the slice starts after the entry dated today in `timezone` (the zone the weather was fetched in). */
+export function glanceForecast(w: WeatherResponse, now: Date = new Date(), timezone?: string): GlanceForecastDay[] | null {
   if (w.status !== "ok") return null;
-  const today = localDateString(undefined, now) /* shortcut: the owner's default zone, not the configured display zone (the config alias does not load in lib tests); upgrade if the display zone moves */;
+  const today = localDateString(timezone, now);
   const i = w.stale ? w.days.findIndex((d) => d.date === today) : -1;
   return w.days.slice(i < 0 ? 1 : i + 1, (i < 0 ? 1 : i + 1) + 4).map((d) => ({ day: d.date, icon: d.code ?? null, highC: d.maxC ?? null, lowC: d.minC ?? null, rainPct: d.rainPct ?? null }));
 }
 
 /** The route's one weather fetch feeds both fields; null for both when it is slow, down or unconfigured. */
-export function glanceWeatherExtras(get: () => Promise<WeatherResponse>, ms: number): Promise<Pick<GlanceExtras, "weather" | "forecast">> {
-  return within(get().then((w) => ({ weather: glanceWeather(w), forecast: glanceForecast(w) })), ms, { weather: null, forecast: null });
+export function glanceWeatherExtras(get: () => Promise<WeatherResponse>, ms: number, timezone?: string): Promise<Pick<GlanceExtras, "weather" | "forecast">> {
+  return within(get().then((w) => ({ weather: glanceWeather(w), forecast: glanceForecast(w, new Date(), timezone) })), ms, { weather: null, forecast: null });
 }
 
 // Mirrors the widget's Copy.Trim: UTF-16 length, `n-1` units plus an ellipsis, never splitting a surrogate pair.
