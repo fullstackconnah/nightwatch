@@ -96,8 +96,8 @@ test("a bad array integrity raises the array hit", () => {
 });
 
 test("H208-fix1: a skewed or bad timestamp shows the no-reading copy, not 'ahead' text", () => {
-  for (const ago of ["ahead of this server", "—"]) assert.match(smartStale(ago).detail, /^No reading has come in./);
-  assert.match(smartStale("3h ago").detail, /^The last reading was 3h ago./);
+  for (const ago of ["ahead of this server", "—"]) assert.match(smartStale(ago).detail ?? "", /^No reading has come in./);
+  assert.match(smartStale("3h ago").detail ?? "", /^The last reading was 3h ago./);
 });
 test("H208-fix1: a missing collector age with no snapshot error raises no smart-collector hit", () => {
   assert.deepEqual(smartHits(snap({ collectorAgeMs: null, collectorTs: null }), new Map(), null).filter((h) => h.subject === "smart-collector"), []);
