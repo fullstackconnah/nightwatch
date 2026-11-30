@@ -14,7 +14,7 @@ const OUT_DIR = process.env.OUT_DIR ?? "shots";
 const ONLY = process.env.SHOTS_ONLY || process.env.ONLY || "voice-h197";
 const AUTH_COPY = "Sign in again to use voice.";
 const KIOSK_COPY = "The kiosk is locked: enter the PIN again.";
-const TIMEOUT_COPY = "Could not reach the transcription service.";
+const TIMEOUT_COPY = "The transcription service took too long. Try again.";
 const WIDTHS = [
   { name: "1440", viewport: { width: 1440, height: 900 }, extra: {} },
   { name: "390", viewport: { width: 390, height: 844 }, extra: { hasTouch: true, isMobile: true } },

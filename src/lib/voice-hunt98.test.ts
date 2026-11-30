@@ -50,7 +50,7 @@ test("a refused play() says so, but only when this audio is still the current on
     body,
     /audio\.play\(\)\.catch\(\(\) => \{\s*\n(?:\s*\/\/[^\n]*\n)?\s+if \(audioRef\.current === audio\) setPipelineError\("Could not play the answer aloud\."\);\s*\n\s+cleanup\(\);/,
   );
-  assert.match(body, /setPipelineError\(afterBlob \? "Could not play the answer aloud\." : "Could not reach the speech service\."\)/); // outer catch: unreachable text kept for a pre-blob throw
+  assert.match(body, /setPipelineError\(afterBlob \? "Could not play the answer aloud\." : unreachableCopy\(e, "speech"\)\)/); // outer catch: unreachable text kept for a pre-blob throw
 });
 
 test("polish7: a failed current speak stops the older answer; a stale one touches nothing", () => {
@@ -62,7 +62,7 @@ test("polish7: a failed current speak stops the older answer; a stale one touche
   assert.ok(stopNotOk > body.indexOf("res.json()") && stopNotOk < notOk && notOk < blob, "stopPlayback() before the !res.ok error");
   assert.ok(body.lastIndexOf("seq !== speakSeqRef.current", notOk) > body.indexOf("res.json()"));
   // outer catch: only the current call, stopPlayback() then the error
-  assert.match(body, /catch \{\s*\n\s+if \(seq === speakSeqRef\.current\) \{\s*\n(?:\s*\/\/[^\n]*\n)?\s+stopPlayback\(\);[^\n]*\n\s+setPipelineError\(afterBlob/);
+  assert.match(body, /catch \(e\) \{\s*\n\s+if \(seq === speakSeqRef\.current\) \{\s*\n(?:\s*\/\/[^\n]*\n)?\s+stopPlayback\(\);[^\n]*\n\s+setPipelineError\(afterBlob/);
 });
 
 test("polish7: the object url is stored before new Audio() so a throwing constructor cannot leak it", () => {

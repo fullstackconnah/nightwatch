@@ -49,3 +49,11 @@ test("the mic keeps a changing label without aria-pressed, and a focusable aria-
   assert.match(mic, /aria-describedby=\{reasonId\}/);
   assert.doesNotMatch(mic.split("const recording")[0], /^\s+disabled$/m);
 });
+
+test("a timeout says the service took too long, any other failure says it was not reached", () => {
+  assert.match(hook, /e instanceof Error && e\.name === "TimeoutError"/);
+  assert.ok(hook.includes('"The transcription service took too long. Try again."'));
+  assert.ok(hook.includes('"The speech service took too long. Try again."'));
+  assert.match(hook, /setError\(unreachableCopy\(e, "transcription"\)\)/);
+  assert.match(hook, /setPipelineError\(afterBlob \? "Could not play the answer aloud\." : unreachableCopy\(e, "speech"\)\)/);
+});

@@ -59,6 +59,13 @@ function voiceAuthError(status: number, surface: VoiceSurface): string | null {
   return surface === "kiosk" ? "The kiosk is locked: enter the PIN again." : "Sign in again to use voice.";
 }
 
+/** A timeout means the service was reached but did not answer in time; any other failure means it was not reached. */
+function unreachableCopy(e: unknown, service: "transcription" | "speech"): string {
+  return e instanceof Error && e.name === "TimeoutError"
+    ? service === "speech" ? "The speech service took too long. Try again." : "The transcription service took too long. Try again."
+    : service === "speech" ? "Could not reach the speech service." : "Could not reach the transcription service.";
+}
+
 /** A timed-out or aborted body read must reach the caller's outer catch, not look like an empty body. */
 function rethrowAbort(e: unknown): never | void {
   if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw e;
@@ -227,8 +234,8 @@ export function useVoiceRecorder(onTranscript: (text: string) => void, surface: 
       setState("idle");
       if (!mountedRef.current) return; // the panel closed mid-transcribe: no ask
       onTranscriptRef.current(text);
-    } catch {
-      setError("Could not reach the transcription service.");
+    } catch (e) {
+      setError(unreachableCopy(e, "transcription"));
       setState("idle");
     }
   }, [teardownStream, surface]);
@@ -429,10 +436,10 @@ export function useVoicePipeline(surface: VoiceSurface = "dashboard"): UseVoiceP
         if (audioRef.current === audio) setPipelineError("Could not play the answer aloud.");
         cleanup();
       });
-    } catch {
+    } catch (e) {
       if (seq === speakSeqRef.current) {
         stopPlayback(); // pre-blob: the older answer stops; post-blob: revokes the url set before new Audio
-        setPipelineError(afterBlob ? "Could not play the answer aloud." : "Could not reach the speech service.");
+        setPipelineError(afterBlob ? "Could not play the answer aloud." : unreachableCopy(e, "speech"));
       }
     }
   }, [stopPlayback, surface]);
