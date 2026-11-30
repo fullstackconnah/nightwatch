@@ -64,4 +64,7 @@ export const FIXTURES = {
   runFailed: { status: status(), activity: ACTIVITY, job: JOBS.failed },
   askDone: { status: status(), activity: ACTIVITY, job: { ok: true, job: { ...JOBS.done.job, kind: "ask", result: { title: "Answer", body: "The last backup finished two hours ago." } } } },
   noActivity: { status: status(), activity: { status: "ok", items: [] } },
+  // hunt 194: Activity read fails; the job answers 404 (daemon restarted).
+  activityUnreadable: { status: status(), activity: { status: "unreachable", detail: "not answering" } },
+  jobGone: { status: status(), activity: ACTIVITY, jobStatus: 404, job: { ok: false, status: "not-found", detail: "Job job-1 was not found." } },
 };

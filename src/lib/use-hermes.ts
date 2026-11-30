@@ -93,7 +93,7 @@ export function useHermesRun(): UseHermesRunResult {
   const settled = data?.ok === true && data.job.state !== "running";
 
   useEffect(() => {
-    if (!jobId || jobKind !== "ask" || startedAt === null || settled) return;
+    if (!jobId || !jobKind || startedAt === null || settled) return;
     const t = setTimeout(() => setExpiredFor(jobId), Math.max(0, startedAt + ASK_DEADLINE_MS - Date.now()));
     return () => clearTimeout(t);
   }, [jobId, jobKind, startedAt, settled]);

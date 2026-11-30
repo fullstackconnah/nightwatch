@@ -95,13 +95,14 @@ function withIds(items: HermesActivityItem[]) {
 }
 
 /** Activity rows (30 s poll). While the strips are held (pointer or focus inside) rows stay put and new ones wait behind "N new · show" (R5). */
-export function HermesActivityFeed({ items }: { items: HermesActivityItem[] }) {
+export function HermesActivityFeed({ items, empty }: { items: HermesActivityItem[]; empty: "quiet" | "unread" | null }) {
   const live = withIds(items);
   const h = useHeldList(live.map((x) => x.id));
   const known = useRef(new Map<string, HermesActivityItem>());
   for (const x of live) known.current.set(x.id, x.item);
   if (items.length === 0 && h.rows.length === 0) {
-    return <p className="st-note">Nothing recorded yet. Hermes has been quiet.</p>;
+    if (!empty) return null; // loading: the strip header already says so
+    return <p className="st-note">{empty === "quiet" ? "Nothing recorded yet. Hermes has been quiet." : "Couldn’t read Hermes activity."}</p>;
   }
   return (
     <div>
