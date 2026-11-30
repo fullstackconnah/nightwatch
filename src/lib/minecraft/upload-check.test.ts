@@ -5,8 +5,8 @@ import { PACK_MAX_BYTES, uploadFileError } from "./upload-check.ts";
 const TYPE = "Choose a .zip modpack file.";
 const SIZE = "This file is over the 2 GB limit.";
 
-test("size: 0 bytes and exactly the limit pass, limit + 1 does not", () => {
-  assert.equal(uploadFileError({ name: "a.zip", size: 0 }), null);
+test("size: 0 bytes is empty; exactly the limit passes, limit + 1 does not", () => {
+  assert.equal(uploadFileError({ name: "a.zip", size: 0 }), "This file is empty.");
   assert.equal(uploadFileError({ name: "a.zip", size: PACK_MAX_BYTES }), null);
   assert.equal(uploadFileError({ name: "a.zip", size: PACK_MAX_BYTES + 1 }), SIZE);
 });

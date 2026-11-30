@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rconCommand } from "@/lib/minecraft/rcon";
+import { rconCommandError } from "@/lib/minecraft/rcon-check";
 import { rconErrorCopy } from "@/lib/minecraft/rcon-error";
 import { loadConfig } from "@/lib/config";
 
@@ -12,10 +13,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "command is required" }, { status: 400 });
   }
 
-  // The cap is also in bytes: 1000 four-byte characters would overrun the RCON packet.
-  if (command.length > 1000 || Buffer.byteLength(command, "utf8") > 1400) {
-    return NextResponse.json({ error: "command too long" }, { status: 400 });
-  }
+  const tooLong = rconCommandError(command);
+  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
 
   const mc = loadConfig().minecraft;
   if (!mc?.rconHost || !mc?.rconPassword) {

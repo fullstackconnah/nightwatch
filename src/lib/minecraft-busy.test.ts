@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { busyMessage, guardsMinecraftStart, isBusy, isGuardedAction, tryBegin } from "./minecraft-busy.ts";
+import { busyMessage, guardsMinecraftStart, isBusy, hhmm, isGuardedAction, tryBegin } from "./minecraft-busy.ts";
+
+test("hhmm shows Sydney time whatever the process time zone", () => {
+  assert.equal(hhmm(Date.UTC(2026, 11, 1, 3, 30)), "14:30");
+});
 
 test("only start and restart on the minecraft container are guarded", () => {
   assert.equal(guardsMinecraftStart("start", "minecraft"), true);

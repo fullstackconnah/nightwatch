@@ -3,6 +3,8 @@
  * lives outside this repo, so the dashboard refuses overlap itself. Stop and restart are
  * never guarded. State is on globalThis so every route bundle shares one flag.
  */
+import { DEFAULT_TZ } from "./kiosk-list.ts";
+
 export type McJob = "restore" | "run" | "activate" | "start" | "install" | "upload" | "delete";
 
 /** Actions that can start the minecraft container: a restart of a stopped container starts it. Stop is never guarded. */
@@ -25,10 +27,9 @@ export function tryBegin(kind: McJob): (() => void) | null {
 
 export const isBusy = () => !!g.__mcBusy;
 
-const hhmm = (ms: number) => {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
+/** Dashboard time, not the container's UTC. */
+export const hhmm = (ms: number) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: DEFAULT_TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ms);
 
 export const busyMessage = () =>
   g.__mcBusy?.heldUntil

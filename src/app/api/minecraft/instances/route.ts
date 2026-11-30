@@ -37,8 +37,9 @@ export async function POST(req: NextRequest) {
 
   const rawSlug = typeof slugOverride === "string" && slugOverride.trim() ? slugOverride : pack.slug;
   const slug = sanitizeSlug(rawSlug);
-  const memoryGb = typeof memoryGbRaw === "number" && Number.isFinite(memoryGbRaw) ? memoryGbRaw : undefined;
-  if (memoryGb !== undefined && !memoryGbInRange(memoryGb)) {
+  const memoryGb = memoryGbRaw == null ? undefined : memoryGbRaw;
+  // Present but not a number in range is a 400, never a silent fall back to the default.
+  if (memoryGb !== undefined && !(typeof memoryGb === "number" && memoryGbInRange(memoryGb))) {
     return NextResponse.json({ error: `memoryGb must be above 0 and at most ${MAX_MEMORY_GB}` }, { status: 400 });
   }
 
