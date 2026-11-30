@@ -85,7 +85,7 @@ export interface LibraryResponse {
   scan: ScanState;
   scannedAt: string | null;
   totals: { bytes: number; files: number; titles: number; compressible: number; estSavingBytes: number };
-  disk: { sizeBytes: number; freeBytes: number; heldBytes: number };
+  disk: { sizeBytes: number; freeBytes: number; heldBytes: number | null };
   titles: TitleSummary[];
 }
 

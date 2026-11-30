@@ -48,13 +48,19 @@ export function publicJob(r: JobRecord): Job {
 /** H7: superseded finished records kept across a boot (the snapshot shows 50). */
 export const KEEP_FINISHED = 200;
 const PRUNABLE = new Set(["failed", "cancelled", "undone", "purged"]);
+/** A hold is only trusted in the shape the worker writes (toISOString); Date.parse alone accepts "1" or "2026". */
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+const isoHold = (v: unknown): v is string => typeof v === "string" && ISO_UTC.test(v) && Number.isFinite(Date.parse(v));
+/** Sort key that survives a hand-edited record: the first string among finishedAt, createdAt. */
+const sortKey = (r: { finishedAt?: unknown; createdAt?: unknown }): string => [r.finishedAt, r.createdAt].find((v): v is string => typeof v === "string") ?? "";
+
 /** Drops the oldest superseded finished records. B5: a `keepHold` record is never auto-purged, since the hold file may be the only copy. The newest record of a path (what jobFor shows, and the dashboard's
  *  "don't offer again" memory), `done` (hold and Undo) and a failed swap that kept its hold are never dropped. */
 export function pruneFinished(all: JobRecord[]): JobRecord[] {
   const lastIdx = new Map<string, number>();
   all.forEach((j, i) => lastIdx.set(j.path, i));
   const drop = new Set(all.filter((j, i) => PRUNABLE.has(j.state) && !j.keepHold && lastIdx.get(j.path) !== i)
-    .sort((a, b) => (b.finishedAt ?? b.createdAt ?? "").localeCompare(a.finishedAt ?? a.createdAt ?? "")).slice(KEEP_FINISHED));
+    .sort((a, b) => sortKey(b).localeCompare(sortKey(a))).slice(KEEP_FINISHED));
   return drop.size ? all.filter((j) => !drop.has(j)) : all;
 }
 
@@ -146,8 +152,9 @@ export function createQueue(opts: QueueOpts) {
   };
 
   const heldJobs = () => jobs.filter((j) => j.state === "done" && j.heldUntil);
-  const heldBytes = () => heldJobs().reduce((n, j) => n + j.sourceBytes, 0);
-  const earliestHeld = () => heldJobs().map((j) => j.heldUntil as string).sort()[0] ?? null;
+  // null = the job store is unreadable, so held folders may exist that no record accounts for
+  const heldBytes = () => unreadable ? null : heldJobs().reduce((n, j) => n + j.sourceBytes, 0);
+  const earliestHeld = () => heldJobs().map((j) => j.heldUntil as string).filter(isoHold).sort()[0] ?? null;
 
   function pump(): void {
     if (closed || running) return;
@@ -261,8 +268,8 @@ export function createQueue(opts: QueueOpts) {
     if (!opts.ready().ready) return 0; // F5: with the drive gone the delete would fail quietly and the job read as purged
     let n = 0;
     for (const r of heldJobs()) {
-      const t = Date.parse(r.heldUntil as string);
-      if (!(Number.isFinite(t) && t < now().getTime())) continue; // an unparsable hold is never due
+      if (!isoHold(r.heldUntil) || Date.parse(r.heldUntil) >= now().getTime()) continue; // a hold that is not the worker's own ISO stamp is never due
+      if (!opts.ready().ready) break; // fix 1: the drive dropped mid-run; ENOENT would read as deleted, so leave the rest done for the next run
       try {
         purgeHold(opts.guard, plan(r));
         patch(r.id, { state: "purged" });
@@ -339,7 +346,7 @@ export function createQueue(opts: QueueOpts) {
     snapshot(compress: { enabled: boolean; ready: boolean; reason?: string }): JobsResponse {
       const current = jobs.find((j) => j.state === "encoding" || j.state === "verifying" || j.state === "swapping") ?? null;
       const recent = jobs.filter((j) => !ACTIVE.has(j.state))
-        .sort((a, b) => (b.finishedAt ?? b.createdAt ?? "").localeCompare(a.finishedAt ?? a.createdAt ?? "")).slice(0, 50);
+        .sort((a, b) => sortKey(b).localeCompare(sortKey(a))).slice(0, 50);
       return {
         compressEnabled: compress.enabled, compressReady: compress.ready, ...(compress.reason ? { reason: compress.reason } : {}), ...(unreadable ? { stateUnreadable: true } : {}), ...(stateSaveFailed ? { stateSaveFailed: true } : {}),
         current: current ? publicJob(current) : null,

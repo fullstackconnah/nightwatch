@@ -339,3 +339,12 @@ test("skipped: worker down keeps PAUSED", () => {
   const m = model({ body: { worker: "unreachable" }, last: { data: withScan({ skipped: 2 }), at: NOW - 2 * HOUR } });
   assert.equal(m.notice, PAUSED);
 });
+
+test("an unreadable job store says held space is unknown; an older worker's number still works [pol186]", () => {
+  const unknown = lib({ disk: { sizeBytes: 8 * 1024 ** 4, freeBytes: 3 * 1024 ** 4, heldBytes: null } });
+  assert.equal(model(body(unknown)).disk, "Disk: 3.00 TB free of 8.00 TB · held for Undo: unknown");
+  const none = lib({ disk: { sizeBytes: 8 * 1024 ** 4, freeBytes: 3 * 1024 ** 4, heldBytes: 0 } });
+  assert.equal(model(body(none)).disk, "Disk: 3.00 TB free of 8.00 TB");
+  const size0 = lib({ disk: { sizeBytes: 0, freeBytes: 0, heldBytes: null } });
+  assert.equal(model(body(size0)).disk, "Disk: free space unknown");
+});
