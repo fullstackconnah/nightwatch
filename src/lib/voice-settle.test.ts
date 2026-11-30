@@ -28,7 +28,7 @@ test("a running job waits", () => {
   assert.deepEqual(settleExchange({ ok: true, job: { state: "running" } }), { kind: "wait" });
 });
 
-test("the ask cap follows the job's own kind, set only once the POST succeeds", () => {
+test("every job kind gets the 10-minute cap, with the kind set only once the POST succeeds", () => {
   const src = read("./use-hermes.ts");
   const set = src.indexOf("setJobKind(kind)");
   assert.ok(set > src.indexOf("await postJson(") && set < src.indexOf("} catch"));
