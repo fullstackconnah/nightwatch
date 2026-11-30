@@ -179,11 +179,12 @@ export function glanceWeather(w: WeatherResponse): GlanceWeather | null {
   };
 }
 
-/** Allowlist: the 4 days after today, each copied field by field. `[]` when only today came back. A stale payload may begin yesterday, so the slice starts after the entry dated today in `timezone` (the zone the weather was fetched in). */
+/** Allowlist: the 4 days after today, each copied field by field. `[]` when only today came back. A stale payload may begin yesterday, so the slice starts after the entry dated today in `timezone` (the zone the weather was fetched in); a stale payload with no entry dated today is `[]`, never old days shown as the next four. */
 export function glanceForecast(w: WeatherResponse, now: Date = new Date(), timezone?: string): GlanceForecastDay[] | null {
   if (w.status !== "ok") return null;
   const today = localDateString(timezone, now);
   const i = w.stale ? w.days.findIndex((d) => d.date === today) : -1;
+  if (w.stale && i < 0) return [];
   return w.days.slice(i < 0 ? 1 : i + 1, (i < 0 ? 1 : i + 1) + 4).map((d) => ({ day: d.date, icon: d.code ?? null, highC: d.maxC ?? null, lowC: d.minC ?? null, rainPct: d.rainPct ?? null }));
 }
 

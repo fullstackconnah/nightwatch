@@ -209,7 +209,12 @@ test("glanceWeatherExtras calls weather once and fills both fields", { timeout: 
 });
 
 test("a stale forecast gives no current weather on the desk, but the forecast days stay", () => {
-  const stale = wx({ stale: true, days: [{ date: "d0", maxC: 1, minC: 0 }, { date: "d1", code: "rain", maxC: 20, minC: 10, rainPct: 5 }] });
+  const stale = wx({ stale: true, days: [{ date: "2026-01-01", maxC: 1, minC: 0 }, { date: "2026-01-02", code: "rain", maxC: 20, minC: 10, rainPct: 5 }] });
   assert.equal(glanceWeather(stale), null);
-  assert.equal(glanceForecast(stale)?.length, 1);
+  assert.equal(glanceForecast(stale, new Date("2026-01-01T02:00:00Z"))?.length, 1);
+});
+
+test("a stale forecast with no entry dated today is empty, not old days as the next four", () => {
+  const stale = wx({ stale: true, days: days6 }); // days6 starts 2026-01-01
+  assert.deepEqual(glanceForecast(stale, new Date("2026-03-01T00:00:00Z")), []);
 });

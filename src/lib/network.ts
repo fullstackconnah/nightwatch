@@ -107,12 +107,15 @@ function parseNetDevFull(content: string): Map<string, NetDevFullCounters> {
     if (!rest) continue;
     const iface = ifacePart.trim();
     const cols = rest.trim().split(/\s+/);
+    const rxBytes = Number(cols[0]);
+    const txBytes = Number(cols[8]);
+    if (!Number.isFinite(rxBytes) || !Number.isFinite(txBytes)) continue; // unreadable counters are unknown, not 0 B
     out.set(iface, {
-      rxBytes: Number(cols[0]) || 0,
+      rxBytes,
       rxPackets: Number(cols[1]) || 0,
       rxErrors: Number(cols[2]) || 0,
       rxDropped: Number(cols[3]) || 0,
-      txBytes: Number(cols[8]) || 0,
+      txBytes,
       txPackets: Number(cols[9]) || 0,
       txErrors: Number(cols[10]) || 0,
       txDropped: Number(cols[11]) || 0,
