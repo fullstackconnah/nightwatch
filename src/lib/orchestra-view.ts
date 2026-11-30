@@ -259,11 +259,11 @@ export function laneSentence(list: OrchestratorSummary[], { stale }: { stale: bo
 }
 
 /** The lane's attention line. `who` is the one agent the component sets in ink 600; it is never warn. */
-export function laneAttention(l: OrchestratorSummary, stale: boolean): { text: string; who: string | null; tone: "ink" | "dim" } {
+export function laneAttention(l: OrchestratorSummary, stale: boolean, canControl = false): { text: string; who: string | null; tone: "ink" | "dim" } {
   const dim = (text: string) => ({ text, who: null, tone: "dim" as const });
   if (stale) return dim("Live state unknown while Orchestra is not answering.");
   if (l.state === "unknown") return dim("Orchestra could not read this lane.");
-  if (l.state === "stopped") return dim("Stopped. Start it from the PC.");
+  if (l.state === "stopped") return dim(canControl ? "Stopped." : "Stopped. Start it from the PC.");
   const need = needing(l);
   const waiting = need.filter((a) => a.waiting).sort((a, b) => (b.waiting?.sinceMin ?? 0) - (a.waiting?.sinceMin ?? 0))[0];
   if (waiting?.waiting) {

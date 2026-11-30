@@ -15,6 +15,11 @@ export function resetOrchestraStatus() {
   void mutate(STATUS_KEY, undefined, { revalidate: false });
 }
 
+/** Re-reads the status now (a write just ran) and returns the fresh snapshot. */
+export function refreshOrchestraStatus(): Promise<OrchestraSnapshot | undefined> {
+  return mutate<OrchestraSnapshot>(STATUS_KEY);
+}
+
 /** Polls every 10 s. SWR's default refreshWhenHidden=false pauses it in a hidden tab; deliberately not overridden. */
 export function useOrchestraStatus() {
   const r = useSWR<OrchestraSnapshot>(STATUS_KEY, fetcher, { refreshInterval: 10000, keepPreviousData: true });

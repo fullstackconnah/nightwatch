@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 const SRC = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const read = (rel: string) => readFileSync(join(SRC, rel), "utf8");
 const NEW_FILES = ["components/integrations/lane-strip.tsx", "app/(dash)/orchestrators/page.tsx", "components/integrations/orchestra-band.tsx", "components/integrations/orchestra-status.tsx", "lib/orchestra-view.ts"];
+const CONTROLS = "components/integrations/lane-controls.tsx";
 const strip = read("components/integrations/lane-strip.tsx");
 const css = read("app/globals.css");
 const block = css.slice(css.indexOf("/* AI lanes */"), css.indexOf("/* end AI lanes */"));
@@ -61,13 +62,70 @@ describe("the CSS block", () => {
 });
 
 describe("the components", () => {
-  it("R1: .ol-ctrl is an empty aria-hidden div; no write verb or proposed tag anywhere", () => {
-    assert.match(strip, /<div className="ol-ctrl" aria-hidden="true" \/>/);
-    for (const f of NEW_FILES) {
+  it("R1: with control off .ol-ctrl is the empty aria-hidden div; no write verb in the strip files, no proposed tag anywhere", () => {
+    assert.match(strip, /control === "off" \? <div className="ol-ctrl" aria-hidden="true" \/> : <LaneControls/);
+    for (const f of [...NEW_FILES, CONTROLS]) {
       const t = read(f);
-      assert.ok(!/>\s*(Start|Stop|Restart)\s*</.test(t), `${f}: write button`);
+      if (f !== CONTROLS) assert.ok(!/>\s*(Start|Stop|Restart)\s*</.test(t), `${f}: write button`);
       assert.ok(!/proposed/i.test(t), `${f}: proposed`);
+      assert.ok(!/\bcost|not reported/i.test(t), `${f}: cost`);
     }
+  });
+
+  it("B2: controls render only for a full session with a write token (live), or its stale snapshot (frozen)", () => {
+    const page = read("app/(dash)/orchestrators/page.tsx");
+    assert.match(page, /!stale && data\?\.status === "ok" && data\.canControl === true \? "live"/);
+    assert.match(page, /stale && lastOk\?\.canControl === true \? "frozen" : "off"/);
+    assert.match(page, /control=\{control\}/);
+    assert.match(strip, /data-ctrl=\{control === "off" \? undefined : ""\}/);
+  });
+
+  it("B2/S12: frozen disables the triggers and points them at the one guard line", () => {
+    const c = read(CONTROLS);
+    assert.match(c, /disabled=\{control === "frozen"\}/);
+    assert.match(c, /describedBy="ol-guard"/);
+    const page = read("app/(dash)/orchestrators/page.tsx");
+    assert.equal(page.split("Orchestra is not answering, so nothing can start or stop.").length - 1, 1);
+    assert.match(page, /control === "frozen" && \(\s*<p id="ol-guard"/);
+  });
+
+  it("B2/S4: Stop and Restart ask first (no confirm={false}); only Start goes straight to flight", () => {
+    const c = read(CONTROLS);
+    assert.match(c, /confirm=\{a !== "start"\}/);
+    assert.ok(!/confirm=\{false\}/.test(c));
+    assert.match(c, /yes=\{`Yes, \$\{a\}`\}/);
+    assert.match(c, /\bdanger\b/);
+  });
+
+  it("B2/A1: the button set is held from the frame opening, and the sibling-hide flag clears with the frame", () => {
+    const c = read(CONTROLS);
+    assert.match(c, /laneButtons\(busy\?\.state \?\? o\.state\)/);
+    assert.match(c, /busy && busy\.action !== a \? null/);
+    assert.match(c, /p\?\.action === a \? null : p/);
+  });
+
+  it("B2/S7/A3: the flight strings use the ellipsis character; the write timeout is 55 s", () => {
+    assert.match(read("lib/lane-action.ts"), /Stopping….*Starting….*Restarting… up to 15 seconds\./);
+    assert.match(read(CONTROLS), /WRITE_TIMEOUT_MS = 55_000/);
+  });
+
+  it("B2/s5.2: Start sends no force; Stop and Restart send it from forceFor", () => {
+    const c = read(CONTROLS);
+    assert.match(c, /action === "start" \? \{ action \} : \{ action, force \}/);
+    assert.match(c, /forceFor\(names\.length, retried\.current\[a\] === true\)/);
+  });
+
+  it("B2: the result is spoken by an always-present status region; the visible note is aria-hidden and absent when empty", () => {
+    const c = read(CONTROLS);
+    assert.match(c, /<span className="sr-only" role="status">/);
+    assert.match(c, /note\?\.visible && \(\s*<p className="ol-ctrl-note" aria-hidden="true">/);
+  });
+
+  it("B2/A4: the frame rules sit at md and up; below md the strip with controls gets its own row", () => {
+    assert.match(block, /@media \(max-width: 767px\)\s*\{\s*\.ol-page \.ol-strip\[data-ctrl\]\s*\{\s*grid-template-areas:\s*"main foot" "att att" "slots slots" "ctrl ctrl" "disc disc"/);
+    assert.match(block, /min-height:\s*2\.75rem/);
+    assert.match(block, /@media \(min-width: 48rem\)\s*\{\s*\.ol-page \.ol-strip\[data-ctrl\] \.ol-ctrl[\s\S]*\.ol-page \.ol-ctrl \.st-frame[\s\S]*\.ol-page \.ol-ctrl \.st-acts/);
+    assert.match(block, /--nw-confirm-origin:\s*left top/);
   });
 
   it("C1/R2: in the strip, every warn or bad class sits on an element that also carries data-mark", () => {

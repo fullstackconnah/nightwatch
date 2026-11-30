@@ -20,6 +20,8 @@ export default function OrchestratorsPage() {
   // Unreachable, or a failed poll, with a snapshot from earlier in this tab: show it, marked stale.
   const { stale, connected } = pageFreshness({ status: data?.status, hasError: Boolean(error), hasLastOk: lastOk !== null });
   const lanes = data?.status === "ok" ? data.orchestrators : stale ? (lastOk?.orchestrators ?? []) : [];
+  // SWR keeps the last ok data through a failed poll, so "live" needs !stale; B1 sends canControl false on every non-ok snapshot, so a stale view reads lastOk.
+  const control: "off" | "live" | "frozen" = !stale && data?.status === "ok" && data.canControl === true ? "live" : stale && lastOk?.canControl === true ? "frozen" : "off";
   const sentence = kind === "band" && data?.status === "ok" ? laneSentence(lanes, { stale }) : null;
   const segments = connected ? tallySegments(laneTally(lanes)) : [];
 
@@ -49,6 +51,11 @@ export default function OrchestratorsPage() {
           <div className="mb-4 empty:hidden">
             <OrchestraBand snap={data} lastAge={stale ? relativeTime(lastOk?.fetchedAt ?? "") : undefined} />
           </div>
+          {control === "frozen" && (
+            <p id="ol-guard" className="ol-guard">
+              Orchestra is not answering, so nothing can start or stop.
+            </p>
+          )}
           {segments.length > 0 && (
             <p className="ol-tally">
               {segments.map((s) => (
@@ -66,7 +73,7 @@ export default function OrchestratorsPage() {
           {lanes.length > 0 && (
             <ul className="ol-board">
               {lanes.map((o) => (
-                <LaneStrip key={o.name} o={o} stale={stale} />
+                <LaneStrip key={o.name} o={o} stale={stale} control={control} />
               ))}
             </ul>
           )}
