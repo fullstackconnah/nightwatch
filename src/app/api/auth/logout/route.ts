@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { bumpSessionEpoch } from "@/lib/config";
+import { isJsonMedia } from "@/lib/json-media";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   let everywhere = false;
   try {
-    everywhere = (await req.json())?.everywhere === true;
+    // Only a JSON body can ask for it; a text/plain or untyped body is a plain sign-out.
+    if (isJsonMedia(req.headers.get("content-type"))) everywhere = (await req.json())?.everywhere === true;
   } catch {
     /* no body or not JSON: a plain logout */
   }

@@ -734,7 +734,9 @@ export function bumpSessionEpoch(extra: { adminPasswordHash?: string } = {}): Ep
     return { ok: false, error: saveErrorText(e) };
   }
   try {
-    saveConfig({ ...current, system: { ...current.system, ...extra, sessionEpoch: nextEpoch, updatedAt: now } });
+    // Sign out everywhere (no `extra`) is not a settings change, so Settings keeps the old System save time.
+    const stamp = "adminPasswordHash" in extra ? { updatedAt: now } : {};
+    saveConfig({ ...current, system: { ...current.system, ...extra, sessionEpoch: nextEpoch, ...stamp } });
   } catch (e) {
     console.error("session epoch mirror to config failed", e);
   }

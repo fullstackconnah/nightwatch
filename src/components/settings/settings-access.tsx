@@ -40,6 +40,7 @@ export function SignInAgain() {
   const [failed, setFailed] = useState(false);
   async function signOut() {
     setFailed(false);
+    // The log archive is kept on purpose (no clearArchive): the person signs straight back in; the side-nav sign-out clears it because they are leaving.
     // Redirect only on success: after a failed call the session cookie is still valid. An expired session (401) is already signed out.
     const ok = await fetch("/api/auth/logout", { method: "POST" }).then((r) => r.ok || r.status === 401).catch(() => false);
     if (ok) window.location.href = "/login";
