@@ -667,3 +667,36 @@ describe("the snapshot says when jobs.json can't be saved [hunt182]", () => {
     assert.deepEqual(started, ["ssf-3"]);
   });
 });
+
+describe("an unreadable jobs.json pauses Compress and is never overwritten [hunt183]", () => {
+  const off = { enabled: true, ready: true };
+  const BAD = "{ not json, but may hold held-original records";
+  function damaged() {
+    const dir = tempDir("mw-jobs-bad-");
+    writeFileSync(join(dir, "jobs.json"), BAD);
+    const logs: string[] = [];
+    const { q, started } = make({ stateDir: dir, log: (l) => logs.push(l) });
+    return { q, dir, logs, started };
+  }
+  it("createQueue does not throw, logs one line, and the snapshot says stateUnreadable with no jobs", () => {
+    const { q, logs } = damaged();
+    const s = q.snapshot(off);
+    assert.equal(s.stateUnreadable, true);
+    assert.deepEqual([s.current, s.queue, s.recent], [null, [], []]);
+    assert.equal(logs.filter((l) => l.startsWith("jobs.json can't be read, Compress paused until it is fixed: ")).length, 1);
+  });
+  it("a readable or missing jobs.json has no stateUnreadable", () => {
+    assert.equal("stateUnreadable" in make().q.snapshot(off), false);
+  });
+  it("enqueue answers 503 state-unreadable and nothing touches the damaged file", () => {
+    const { q, dir, started } = damaged();
+    assert.throws(() => q.enqueueOne("movies/a.mkv"), (e: unknown) => e instanceof JobError && e.status === 503 && e.message === "state-unreadable");
+    assert.throws(() => q.enqueueBatch(["movies/a.mkv"]), (e: unknown) => e instanceof JobError && e.status === 503);
+    q.pump(); q.recoverOnce(); q.recover(); q.purgeDue();
+    assert.throws(() => q.cancel("x"), (e: unknown) => e instanceof JobError && e.status === 404);
+    assert.throws(() => q.dismiss("x"), (e: unknown) => e instanceof JobError && e.status === 404);
+    assert.equal(readFileSync(join(dir, "jobs.json"), "utf8"), BAD);
+    assert.deepEqual(started, []);
+    assert.equal(existsSync(join(dir, "jobs.json.tmp")), false);
+  });
+});

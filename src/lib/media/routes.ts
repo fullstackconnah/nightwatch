@@ -58,11 +58,15 @@ const JOB_FALLBACK: Record<number, string> = {
 /** The worker's body code for a failed jobs.json write: the one 500 where nothing changed. */
 const SAVE_FAILED = /HTTP 500: \{"error":"save-failed"\}$/;
 const SAVE_FAILED_SENTENCE = "The media worker couldn’t save the change, so nothing changed. Try again in a minute.";
+/** The worker's body code when jobs.json is corrupt: Compress is paused until the owner fixes it. */
+const UNREADABLE = /HTTP 503: {"error":"state-unreadable"}$/;
+const UNREADABLE_SENTENCE = "The media worker can’t read its job list, so Compress is paused. Fix or move jobs.json on the server, then restart the worker.";
 const COMPRESS_FALLBACK = { ...JOB_FALLBACK, 409: "it can't be compressed right now" };
 
 function jobFailure(p: ProbeFail, fallback: Record<number, string> = JOB_FALLBACK): Response {
   const { httpStatus: s, detail } = p; // detail only ever leaves through safeReason; a 500 body is the worker's own internal error, never shown
   if (s === 500 && SAVE_FAILED.test(detail)) return json({ error: SAVE_FAILED_SENTENCE, worker: p.status }, s);
+  if (s === 503 && UNREADABLE.test(detail)) return json({ error: UNREADABLE_SENTENCE, worker: p.status }, s);
   if (s !== undefined && fallback[s]) return json({ error: (s === 500 ? null : safeReason(detail)) ?? fallback[s], worker: p.status }, s);
   return failure(p, {});
 }

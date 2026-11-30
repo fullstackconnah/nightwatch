@@ -185,6 +185,7 @@ export const JOB_FIXTURES = {
   notReady: withJobFiles([], { ...idle, compressReady: false, reason: "Hold folder missing or not writable" }),
   saveFailedQueued: withJobFiles([job(1, P.alien, "queued"), job(2, P.psycho, "queued")], { ...idle, queue: [job(1, P.alien, "queued"), job(2, P.psycho, "queued")], stateSaveFailed: true }),
   saveFailedIdle: withJobFiles([], { ...idle, stateSaveFailed: true }),
+  stateUnreadableIdle: withJobFiles([], { ...idle, stateUnreadable: true }),
   compressConfirm: withJobFiles([]),
   queued: withJobFiles([job(1, P.alien, "queued")], { ...idle, queue: [job(1, P.alien, "queued")] }),
   encoding: withJobFiles([running("encoding", 42)], { ...idle, current: running("encoding", 42) }),
