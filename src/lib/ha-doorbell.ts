@@ -41,6 +41,8 @@ const TIMEOUT_MS = 8000;
  *  doorbell and pulls a fresh frame from the vendor cloud, which measured
  *  0.7-0.9s warm on this setup and is documented to be much worse cold. */
 const SNAPSHOT_TIMEOUT_MS = 15_000;
+/** Stream headers deadline: a little over the kiosk's STREAM_FIRST_FRAME_MS (12 s in kiosk-doorbell.tsx), which gives up on the stream first. */
+export const STREAM_CONNECT_MS = 15_000;
 
 /** Several tablets (and the modal's own poll) hitting this at once shouldn't
  *  multiply the load on HA. Short enough that a ding is still detected within
@@ -424,21 +426,27 @@ export async function openCamera(
   entityId: string,
   mode: CameraMode,
   signal: AbortSignal,
+  connectMs: number = STREAM_CONNECT_MS,
 ): Promise<Response | { error: string; status: number }> {
   const creds = haCredentials();
   if (!creds) return { error: "Home Assistant is not configured.", status: 409 };
 
   const path = mode === "stream" ? "camera_proxy_stream" : "camera_proxy";
   let res: Response;
+  // Stream: a deadline only until the headers arrive (cleared below), never over the running picture.
+  const connect = new AbortController();
+  const timer = mode === "stream" ? setTimeout(() => connect.abort(), connectMs) : undefined;
   try {
     res = await fetch(`${creds.url}/api/${path}/${encodeURIComponent(entityId)}`, {
       headers: { Authorization: `Bearer ${creds.token}` },
-      // Snapshot gets a deadline; stream gets only the client's own lifetime.
-      signal: mode === "stream" ? signal : AbortSignal.any([signal, AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS)]),
+      // Snapshot gets a deadline for the whole fetch; stream gets the client's lifetime plus the connect deadline.
+      signal: mode === "stream" ? AbortSignal.any([signal, connect.signal]) : AbortSignal.any([signal, AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS)]),
       cache: "no-store",
     });
   } catch {
     return { error: `Home Assistant did not return a picture for ${entityId}.`, status: 502 };
+  } finally {
+    clearTimeout(timer);
   }
 
   if (res.status === 401 || res.status === 403) {

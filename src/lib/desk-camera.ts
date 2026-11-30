@@ -3,6 +3,7 @@
  * glance's own body) and no upstream error text is ever read. */
 import { bearerMatches } from "./bearer.ts";
 import { deskAccess } from "./desk-auth.ts";
+import { readBytesCapped } from "./read-capped.ts";
 
 export const FRAME_CAP = 1.5 * 1024 * 1024;
 const FRAME_TTL_MS = 1_000; // the widget's Live view polls once a second; single-flight still shares a burst
@@ -18,25 +19,12 @@ export type UpstreamFetch = (entity: string, signal: AbortSignal) => Promise<Res
 /** Reads at most FRAME_CAP bytes while streaming; null for anything that is not a small jpeg or png. */
 async function readFrame(res: Response): Promise<Frame | null> {
   const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  const declared = Number(res.headers.get("content-length"));
-  if (!TYPES.has(type) || !res.body || declared > FRAME_CAP) {
+  if (!TYPES.has(type)) {
     await res.body?.cancel().catch(() => {});
     return null;
   }
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.length;
-    if (total > FRAME_CAP) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
-  }
-  return { bytes: Buffer.concat(chunks), type };
+  const bytes = await readBytesCapped(res, FRAME_CAP);
+  return bytes && { bytes, type };
 }
 
 /**

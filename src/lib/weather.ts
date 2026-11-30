@@ -110,6 +110,8 @@ export interface WeatherOk {
   /** Optional: a payload cached before these fields existed lacks them (null and undefined mean the same). */
   uv?: WeatherUv | null;
   air?: WeatherAir | null;
+  /** True when a failed refresh is covered by the last good forecast (under 2 h old). */
+  stale?: true;
 }
 
 export interface WeatherProblem {
@@ -196,10 +198,12 @@ let clock = Date.now;
 export function setWeatherClock(fn: () => number) {
   clock = fn;
 }
-const cachedWeather = cachedByKey<WeatherResponse>((w) => (w.status === "ok" ? CACHE_MS : 30_000), () => clock());
+// A stale stand-in retries after 30 s like a failure, not after the full TTL.
+const cachedWeather = cachedByKey<WeatherResponse>((w) => (w.status === "ok" && !w.stale ? CACHE_MS : 30_000), () => clock());
 const cachedAir = cachedByKey<WeatherAir | null>((a) => (a ? CACHE_MS : 30_000), () => clock());
 const AIR_STALE_MS = 2 * 3_600_000;
 let lastAir: { key: string; at: number; air: WeatherAir } | null = null;
+let lastForecast: { key: string; at: number; w: WeatherOk } | null = null;
 
 interface RawCurrent {
   time?: unknown;
@@ -533,7 +537,12 @@ export async function getWeather(): Promise<WeatherResponse> {
   });
   // A good air value under 2 h old stands in for a failed refresh and spares the request the air wait (the refresh runs on, one at a time, in cachedAir).
   const good = lastAir && lastAir.key === key && clock() - lastAir.at < AIR_STALE_MS ? lastAir.air : null;
-  const [w, air] = await Promise.all([cachedWeather(key, () => fetchWeather(cfg)), good ?? airP]);
+  const [w, air] = await Promise.all([cachedWeather(key, async () => {
+    const f = await fetchWeather(cfg);
+    if (f.status === "ok") lastForecast = { key, at: clock(), w: f };
+    else if (lastForecast && lastForecast.key === key && clock() - lastForecast.at < AIR_STALE_MS) return { ...lastForecast.w, stale: true as const };
+    return f;
+  }), good ?? airP]);
   return w.status === "ok" ? { ...w, air } : w;
 }
 
