@@ -133,14 +133,17 @@ export function groupListeningSockets(
     for (const s of g.scopes) if (SOCKET_SCOPE_RANK[s] > SOCKET_SCOPE_RANK[widest]) widest = s;
 
     const [firstUid, ...restUids] = g.uids;
-    const others = restUids.filter((u) => u >= 0).map((u) => uidToUser.get(u) ?? `uid ${u}`);
+    const owner = attributeOwner(g.protocol, g.port, firstUid, portOwner, uidToUser);
+    const primary = owner?.kind === "container" ? owner.container : owner ? (owner.user ?? `uid ${owner.uid}`) : null;
+    // Two uids can share a user name; "+N" counts distinct names other than the one shown.
+    const others = [...new Set(restUids.filter((u) => u >= 0).map((u) => uidToUser.get(u) ?? `uid ${u}`))].filter((n) => n !== primary);
     sockets.push({
       protocol: g.protocol,
       port: g.port,
       addresses: [...g.addresses],
       scope: widest,
       families: [...g.families],
-      owner: attributeOwner(g.protocol, g.port, firstUid, portOwner, uidToUser),
+      owner,
       ...(others.length ? { otherOwners: others } : {}),
     });
   }

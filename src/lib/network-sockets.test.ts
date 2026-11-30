@@ -47,6 +47,12 @@ describe("groupListeningSockets", () => {
     assert.deepEqual(s.owner, { kind: "host", uid: 1000, user: "connah" });
     assert.deepEqual(s.otherOwners, ["root", "uid 4242"]);
   });
+  it("otherOwners are de-duplicated and never repeat the primary owner's name", () => {
+    const u = new Map([[1000, "connah"], [1001, "connah"], [1002, "postgres"]]);
+    const [s] = groupListeningSockets(rows([1000, 1001, 1002]), new Map(), u);
+    assert.deepEqual(s.owner, { kind: "host", uid: 1000, user: "connah" });
+    assert.deepEqual(s.otherOwners, ["postgres"]);
+  });
   it("a docker-published port still wins as owner", () => {
     const [s] = groupListeningSockets(rows([0, 1000]), new Map([["tcp:8080", { container: "web", containerPort: 80 }]]), users);
     assert.deepEqual(s.owner, { kind: "container", container: "web", containerPort: 80 });
@@ -68,6 +74,20 @@ describe("partial snapshot when /sys/class/net cannot be listed", () => {
     const m = src.match(/names = await listInterfaceNames[\s\S]*?\n\s{4}}\r?\n/);
     assert.ok(m, "listInterfaceNames call with its catch");
     assert.doesNotMatch(m[0], /return\s*\{/);
+    assert.doesNotMatch(m[0], /\breturn\b/);
     assert.match(m[0], /Could not list the network interfaces/);
+  });
+});
+
+describe("OwnerCell source", () => {
+  const src = fs.readFileSync(new URL("../components/resources/listening-ports.tsx", import.meta.url), "utf8");
+  const cell = src.slice(src.indexOf("function OwnerCell"), src.indexOf("function PortRow"));
+  it("+N is hidden from the accessibility tree and replaced by sr-only text", () => {
+    assert.match(cell, /aria-hidden="true"[^>]*title=/);
+    assert.match(cell, /className="sr-only">, also held by/);
+  });
+  it("the unattributed branch keeps +N, and no branch uses inline-flex", () => {
+    assert.match(cell, /unattributed<\/span>\s*\{more\}/);
+    assert.doesNotMatch(cell, /inline-flex/);
   });
 });

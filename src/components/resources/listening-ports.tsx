@@ -33,19 +33,30 @@ function ownerName(owner: SocketOwner | null): string {
 function OwnerCell({ owner, others }: { owner: SocketOwner | null; others?: string[] }) {
   // More than one host user holds this port: the first owns the row, the rest ride along as "+N".
   const more = others?.length ? (
-    <span className="font-mono text-[0.65rem] text-ink-faint whitespace-nowrap" title={others.join(", ")}>
-      +{others.length}
-    </span>
+    <>
+      <span aria-hidden="true" className="font-mono text-[0.65rem] text-ink-faint whitespace-nowrap" title={others.join(", ")}>
+        +{others.length}
+      </span>
+      <span className="sr-only">, also held by {others.join(", ")}</span>
+    </>
   ) : null;
+  // Block-level flex on purpose: an inline-level flex box keeps its max-content width
+  // (nowrap text has a full min-content), so a long name never shrank to truncate.
+  const wrap = "flex items-baseline gap-1.5 min-w-0 max-w-full";
   if (!owner) {
     // Never guessed from a well-known-ports table: the host's socket tables give a
     // uid and an inode, and mapping inode → process needs /proc/<pid>/fd, which the
     // dashboard cannot read. "Unattributed" is the true answer.
-    return <span className="text-xs text-ink-faint italic">unattributed</span>;
+    return (
+      <span className={wrap}>
+        <span className="text-xs text-ink-faint italic">unattributed</span>
+        {more}
+      </span>
+    );
   }
   if (owner.kind === "container") {
     return (
-      <span className="inline-flex items-baseline gap-1.5 min-w-0">
+      <span className={wrap}>
         <span className="font-mono text-xs text-accent truncate">{owner.container}</span>
         <span className="font-mono text-[0.65rem] text-ink-faint whitespace-nowrap">
           →&nbsp;{owner.containerPort}
@@ -55,7 +66,7 @@ function OwnerCell({ owner, others }: { owner: SocketOwner | null; others?: stri
     );
   }
   return (
-    <span className="inline-flex items-baseline gap-1.5 min-w-0">
+    <span className={wrap}>
       <span className="font-mono text-xs text-ink-dim truncate" title={owner.user ?? undefined}>
         {owner.user ?? "unknown user"}
       </span>
