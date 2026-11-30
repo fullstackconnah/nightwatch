@@ -9,11 +9,10 @@ test("a provider issuer with a trailing slash matches the saved one, slash or no
   assert.equal(sameIssuer("https://idp.example/application/o/app/", "https://idp.example/application/o/app/"), true);
 });
 
-test("a different host, path, scheme or case is still a mismatch", () => {
+test("a different host, path or scheme is still a mismatch", () => {
   assert.equal(sameIssuer("https://evil.example/application/o/app/", "https://idp.example/application/o/app"), false);
   assert.equal(sameIssuer("https://idp.example/application/o/other/", "https://idp.example/application/o/app"), false);
   assert.equal(sameIssuer("http://idp.example/application/o/app", "https://idp.example/application/o/app"), false);
-  assert.equal(sameIssuer("https://IDP.example/application/o/app", "https://idp.example/application/o/app"), false);
 });
 
 test("oidc.ts uses sameIssuer for the discovery check and keeps the id token iss strict", () => {
@@ -47,4 +46,16 @@ test("checkedIssuer strips trailing slashes and keeps port and path", () => {
 test("oidcConfig calls checkedIssuer", () => {
   const src = readFileSync(new URL("./oidc.ts", import.meta.url), "utf8");
   assert.match(src, /^\s*const checked = checkedIssuer\(issuer\);/m);
+});
+
+test("pol187: scheme and host case, default ports and trailing slashes are equal; path case, other ports and unparsable input are exact", () => {
+  assert.equal(sameIssuer("https://IDP.Example/app/", "https://idp.example/app"), true);
+  assert.equal(sameIssuer("https://idp.example:443/app", "https://idp.example/app"), true);
+  assert.equal(sameIssuer("http://idp.example:80/app", "http://idp.example/app/"), true);
+  assert.equal(sameIssuer("HTTPS://idp.example/app", "https://idp.example/app"), true);
+  assert.equal(sameIssuer("https://idp.example/App", "https://idp.example/app"), false);
+  assert.equal(sameIssuer("https://idp.example:8443/app", "https://idp.example/app"), false);
+  assert.equal(sameIssuer("https://idp.example/app?x=1", "https://idp.example/app"), false);
+  assert.equal(sameIssuer("not a url/", "not a url"), true);
+  assert.equal(sameIssuer("not a url", "other"), false);
 });

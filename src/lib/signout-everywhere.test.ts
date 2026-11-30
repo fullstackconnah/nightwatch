@@ -48,6 +48,18 @@ describe("bumpSessionEpoch", () => {
     assert.equal(await verifySessionToken(await createSessionToken(6), sessionEpoch()), true);
   });
 
+  it("pol187: sign out everywhere keeps config system.updatedAt; a password change sets it", () => {
+    saveConfig({ ...loadConfig(), system: { sessionEpoch: 1, updatedAt: "2020-01-01T00:00:00.000Z" } });
+    saveAuthState({ v: 2, sessionEpoch: 1 });
+    const r = bumpSessionEpoch();
+    assert.equal(r.ok, true);
+    assert.equal(loadConfig().system?.updatedAt, "2020-01-01T00:00:00.000Z");
+    assert.equal(loadConfig().system?.sessionEpoch, 2);
+    assert.notEqual(loadAuthState().updatedAt, "2020-01-01T00:00:00.000Z");
+    const p = bumpSessionEpoch({ adminPasswordHash: "h" });
+    assert.equal(p.ok, true);
+    assert.notEqual(loadConfig().system?.updatedAt, "2020-01-01T00:00:00.000Z");
+  });
   it("a stale config copy cannot hand out an epoch an old session already holds", () => {
     saveConfig({ ...loadConfig(), system: { sessionEpoch: 9 } });
     saveAuthState({ v: 2, sessionEpoch: 2 });
