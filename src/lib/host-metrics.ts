@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import si from "systeminformation";
 import { Memo } from "@/lib/cache";
+import { shareInflight } from "./single-flight.ts";
 import { sumHostNetCounters, createNetRateReader, withVitalsDeadline, statfsUsage, groupPercent, maxThermalC, isPartitionName } from "./host-metrics-pure.ts";
 import { statfsWithDeadline } from "./host-statfs.ts";
 
@@ -408,12 +409,20 @@ async function getStaticInfo() {
   return staticInfo;
 }
 
+// Shared raw reads: a hung si call is reused by later polls instead of piling up another set (they clear on settle).
+// At most one fresh read per minute while a read hangs.
+const SHARE_MAX_AGE_MS = 60_000;
+const readCore = shareInflight(() => Promise.all([si.currentLoad(), si.mem(), Promise.resolve(si.time()), getStaticInfo()]), SHARE_MAX_AGE_MS);
+const readFsSize = shareInflight(() => si.fsSize(), SHARE_MAX_AGE_MS);
+const readNetStats = shareInflight(() => si.networkStats(), SHARE_MAX_AGE_MS);
+const readCpuTemp = shareInflight(() => si.cpuTemperature(), SHARE_MAX_AGE_MS);
+
 // --- main -------------------------------------------------------------------
 
 async function collectHostVitals(): Promise<HostVitals> {
   const inContainer = hostProcAvailable();
   const [load, mem, time, statics] = await withVitalsDeadline(
-    Promise.all([si.currentLoad(), si.mem(), Promise.resolve(si.time()), getStaticInfo()]),
+    readCore(),
   );
 
   // Disk: enumerate all real block-device mounts from host PID 1's mount
@@ -459,7 +468,7 @@ async function collectHostVitals(): Promise<HostVitals> {
     }
   } else {
     // A hung or failed read leaves disks empty (unknown) instead of failing the whole read.
-    const fsSizes = await withVitalsDeadline(si.fsSize()).catch(() => []);
+    const fsSizes = await withVitalsDeadline(readFsSize()).catch(() => []);
     disks = fsSizes
       .filter((f) => f.size > 5 * 1024 ** 3)
       .slice(0, 4)
@@ -471,7 +480,7 @@ async function collectHostVitals(): Promise<HostVitals> {
   let network: HostVitals["network"] = hostNet ? hostNet.rate : null;
   if (!hostNet) {
     try {
-      const nets = await withVitalsDeadline(si.networkStats());
+      const nets = await withVitalsDeadline(readNetStats());
       // si reports a null or negative rate on its own first call: unmeasured, not 0.
       const ok = nets.length > 0 && nets.every((n) => n.rx_sec != null && n.tx_sec != null && n.rx_sec >= 0 && n.tx_sec >= 0);
       if (ok) {
@@ -488,7 +497,7 @@ async function collectHostVitals(): Promise<HostVitals> {
   let tempC = readTemp();
   if (tempC == null) {
     try {
-      const t = await withVitalsDeadline(si.cpuTemperature());
+      const t = await withVitalsDeadline(readCpuTemp());
       tempC = t.main > 0 ? t.main : null;
     } catch {
       tempC = null;
