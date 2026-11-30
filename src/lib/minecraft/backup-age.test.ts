@@ -140,3 +140,18 @@ test("a createdAt in the future gets no grace, so a world that never backs up re
   const future = new Date(NOW + DAY).toISOString();
   assert.deepEqual(backupVerdict([inst("a", future)], [], NOW), { kind: "never" });
 });
+
+test("a backup dated in the future is ignored, so it cannot make the world read as backed up today [hunt181]", () => {
+  const future = { ...bk("a", -3), file: "future.tgz" };
+  assert.deepEqual(backupVerdict([inst("a")], [future, bk("a", 20)], NOW), { kind: "stale", days: 20 });
+  assert.deepEqual(backupVerdict([inst("a")], [future], NOW), { kind: "never" });
+  assert.deepEqual(backupVerdict([inst("a", ago(5))], [future], NOW), { kind: "never" });
+  assert.deepEqual(backupVerdict([inst("a", ago(1))], [future], NOW), { kind: "ok" }); // grace still applies
+});
+
+test("two minutes of clock skew still counts as a backup; ten does not [hunt181]", () => {
+  const skew = (min: number) => ({ ...bk("a", 0), modifiedAt: new Date(NOW + min * 60_000).toISOString() });
+  assert.deepEqual(backupVerdict([inst("a")], [skew(2), bk("a", 20)], NOW), { kind: "ok" });
+  assert.deepEqual(backupVerdict([inst("a")], [skew(2)], NOW), { kind: "ok" }); // a future-dated newest backup has age 0, not negative
+  assert.deepEqual(backupVerdict([inst("a")], [skew(10), bk("a", 20)], NOW), { kind: "stale", days: 20 });
+});

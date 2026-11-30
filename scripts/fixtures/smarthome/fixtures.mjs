@@ -35,6 +35,8 @@ export const FIXTURES = {
   unreachable: { ha: { status: "unreachable", detail: "connect ECONNREFUSED 10.0.0.5:8123" }, autoOff: AUTO_OFF },
   empty: { ha: ok({ lights: [], switches: [], climates: [], locks: [], sensors: [] }), autoOff: AUTO_OFF },
   calm: { ha: ok(), autoOff: AUTO_OFF },
+  // The lounge AC's single target sits on its max_temp (30), so Raise is off and Lower is on.
+  climateAtMax: { ha: ok({ climates: [{ ...ac("lounge", "Lounge AC", "cool", 30), targetTempStep: 0.5, minTemp: 16, maxTemp: 30 }, ac("bed", "Bedroom AC", "off", 22), ac("study", "Study AC", "off", 22), ac("guest", "Guest AC", "off", 22)] }), autoOff: AUTO_OFF },
   acOff: { ha: ok({ climates: [ac("lounge", "Lounge AC", "off", 23), ac("bed", "Bedroom AC", "off", 22), ac("study", "Study AC", "off", 22), ac("guest", "Guest AC", "off", 22)] }), autoOff: AUTO_OFF },
   lockDown: { ha: ok({ locks: [lock("unavailable")] }), autoOff: AUTO_OFF },
   jammed: { ha: ok({ locks: [lock("jammed")] }), autoOff: AUTO_OFF },

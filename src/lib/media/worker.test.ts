@@ -246,12 +246,21 @@ describe("jobs routes (B9)", () => {
   });
 
   it("a worker that can't save answers 500: the page gets one plain sentence, not the worker's text or 'didn't answer'", async () => {
-    const cantSave = { status: "unreachable", detail: 'HTTP 500: {"error":"internal error"}', httpStatus: 500 };
+    const cantSave = { status: "unreachable", detail: 'HTTP 500: {"error":"save-failed"}', httpStatus: 500 };
     const broken = { cancel: async () => cantSave, enqueue: async () => cantSave } as unknown as MediaWorkerClient;
     const sentence = "The media worker couldn’t save the change, so nothing changed. Try again in a minute.";
     for (const r of [await cancelResponse(JOB, broken), await enqueueResponse({ path: "movies/a.mkv" }, broken)]) {
       assert.equal(r.status, 500);
       assert.equal((await r.json()).error, sentence);
+    }
+  });
+
+  it("any other worker 500 does not claim nothing changed [hunt181]", async () => {
+    const other = { status: "unreachable", detail: 'HTTP 500: {"error":"internal error"}', httpStatus: 500 };
+    const broken = { cancel: async () => other, enqueue: async () => other } as unknown as MediaWorkerClient;
+    for (const r of [await cancelResponse(JOB, broken), await enqueueResponse({ path: "movies/a.mkv" }, broken)]) {
+      assert.equal(r.status, 500);
+      assert.equal((await r.json()).error, "The media worker hit an error. Check the file before trying again.");
     }
   });
 

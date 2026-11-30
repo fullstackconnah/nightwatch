@@ -19,6 +19,9 @@ export class JobError extends Error {
   }
 }
 
+/** A failed jobs.json write: HTTP 500 with the body code "save-failed", so the dashboard can say nothing changed (any other 500 is an unknown error). */
+export const saveFailed = () => new JobError(500, "save-failed");
+
 /** What jobs.json holds: the public Job plus journal fields that never leave the worker. */
 export interface JobRecord extends Job {
   abs: string;
@@ -111,7 +114,8 @@ export function createQueue(opts: QueueOpts) {
     } catch (e) {
       // Memory never claims what jobs.json may lack: put every touched key back, then fail the caller.
       for (const [k, had, v] of before) { if (had) rec[k] = v; else delete rec[k]; }
-      throw e;
+      opts.log?.(`jobs.json not saved: ${(e as Error).message}`);
+      throw saveFailed();
     }
     return r;
   };
@@ -207,7 +211,8 @@ export function createQueue(opts: QueueOpts) {
     } catch (e) {
       jobs = jobs.filter((j) => !made.includes(j)); // nothing half-queued: a retry must not hit "Already queued"
       try { save(); } catch { /* still unwritable: the next save writes it */ } // the rename may have landed before the fsync threw
-      throw e;
+      opts.log?.(`jobs.json not saved: ${(e as Error).message}`);
+      throw saveFailed();
     }
     pump();
     const out = made.map(publicJob);

@@ -521,6 +521,22 @@ describe("a failed jobs.json write (H177)", () => {
     assert.equal(q.enqueueOne("movies/a.mkv").state, "queued");
   });
 
+  const saveFailed = (e: unknown) => e instanceof JobError && e.status === 500 && e.message === "save-failed";
+
+  it("a failed save on a state change answers 500 with the distinct body code save-failed [hunt181]", () => {
+    const { q } = make();
+    seed(q, "sf-1", "queued");
+    breakWrite();
+    assert.throws(() => q.patch("sf-1", { state: "failed" }), saveFailed);
+  });
+
+  it("a failed save on enqueue answers 500 save-failed too [hunt181]", { skip: SKIP_OFF_LINUX }, () => {
+    const { q } = make();
+    q.recoverOnce();
+    breakWrite();
+    assert.throws(() => q.enqueueOne("movies/a.mkv"), saveFailed);
+  });
+
   it("recovery holds the queue when the save after the requeue fails, and the next working enqueue starts it", { skip: SKIP_OFF_LINUX }, async () => {
     const first = make();
     seed(first.q, "enc-1", "encoding");

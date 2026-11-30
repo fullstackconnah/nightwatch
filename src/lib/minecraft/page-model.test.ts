@@ -276,3 +276,8 @@ test("noPackNote: only when mc-manager answered and listed no active pack", () =
 test("a last answer in the future (clock skew) reads 0 s, never a negative age", () => {
   assert.doesNotMatch(JSON.stringify(minecraftModel(input({ lastOkAt: NOW + 5000 }))), /-\d+ s/);
 });
+
+test("a backup a minute in the future reads as just now, never a negative age [hunt181]", () => {
+  const state = minecraftModel(input({ backups: [backup(-1 / 60)] })).strips[3].state;
+  assert.doesNotMatch(state, /-/);
+});

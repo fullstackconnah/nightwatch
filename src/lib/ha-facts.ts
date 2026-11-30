@@ -1,11 +1,43 @@
 // Pure Home Assistant rules shared by the server client (ha.ts, ha-doorbell.ts) and the client UI.
 import type { HaLockState } from "./types/ha.ts";
 
-/** Nearest half-degree: HA climate entities routinely reject arbitrary float precision. */
-export const roundHalf = (n: number): number => Math.round(n * 2) / 2;
+/** One tap's size: the entity's own target_temp_step when it is a positive number, else 0.5 for °C and 1 for °F. */
+export const tempStep = (step: number | null | undefined, unit: string | null | undefined): number =>
+  step != null && step > 0 ? step : /f/i.test(unit ?? "") ? 1 : 0.5;
 
-/** The optimistic target after a nudge, on the same half-degree grid the server writes. */
-export const nudgedTemp = (target: number, delta: number): number => roundHalf(target + delta);
+/** What nudgedTemp reads from a climate: its step, limits and unit (HaClimate fits). */
+export interface TempLimits {
+  minTemp?: number | null;
+  maxTemp?: number | null;
+  targetTempStep?: number | null;
+  unit?: string | null;
+}
+
+/**
+ * The target after a nudge, shared by the server write and the optimistic display: snapped to the entity's
+ * step (a smaller delta counts as one step), then held inside min_temp/max_temp.
+ */
+export function nudgedTemp(target: number, delta: number, lim: TempLimits = {}): number {
+  const step = tempStep(lim.targetTempStep, lim.unit);
+  const move = Math.sign(delta) * Math.max(Math.abs(delta), step); // a half-degree tap on a whole-degree entity is one step, not a no-op
+  return clampTemp(Math.round(Math.round((target + move) / step) * step * 1000) / 1000, lim);
+}
+
+/**
+ * A range nudge: both ends move by the same amount, capped so neither passes min/max (the band keeps its width).
+ * A capped move of 0 returns the range unchanged.
+ */
+export function nudgedRange(low: number, high: number, delta: number, lim: TempLimits = {}): { low: number; high: number } {
+  const step = tempStep(lim.targetTempStep, lim.unit);
+  let move = Math.sign(delta) * Math.max(Math.abs(delta), step);
+  if (move > 0) move = Math.min(move, Math.max(0, (lim.maxTemp ?? Infinity) - high));
+  else move = Math.max(move, Math.min(0, (lim.minTemp ?? -Infinity) - low));
+  if (move === 0) return { low, high };
+  const snap = (n: number) => clampTemp(Math.round(Math.round((n + move) / step) * step * 1000) / 1000, lim);
+  return { low: snap(low), high: snap(high) };
+}
+
+const clampTemp = (n: number, { minTemp, maxTemp }: TempLimits): number => Math.min(maxTemp ?? Infinity, Math.max(minTemp ?? -Infinity, n));
 
 export const isUnavailable = (state: string): boolean => state === "unavailable" || state === "unknown";
 
