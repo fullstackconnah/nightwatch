@@ -127,13 +127,15 @@ test("health unknown on some: Up, not All up; all unknown claims nothing", () =>
   const m = proxyModel(input({ data: ok({ routes: withRoutes(12, { 3: { health: "unknown" }, 4: { health: "unknown", kind: "redirection" } }) }) }));
   assert.deepEqual(m.chip, { tone: "ok", label: "Up" });
   assert.equal(m.answer, "10 routes are up; 1 has no health result yet.", "a redirection is never probed, so it is not pending");
-  assert.equal(strip(m, "routes").state, "10 up · 2 unknown");
+  assert.equal(strip(m, "routes").state, "10 up · 1 unknown · 1 not checked");
   assert.equal(m.autoTarget, null);
   const one = proxyModel(input({ data: ok({ routes: [route(1), route(2, { health: "unknown" })] }) }));
   assert.equal(one.answer, "1 route is up; 1 has no health result yet.");
   const none = proxyModel(input({ data: ok({ routes: withRoutes(2, { 1: { health: "unknown" }, 2: { health: "unknown" } }) }) }));
   assert.deepEqual(none.chip, { tone: "neutral", label: "No health" });
   assert.equal(none.answer, "None of the 2 checked routes has a health result yet.");
+  const solo = proxyModel(input({ data: ok({ routes: [route(1, { health: "unknown" })] }) }));
+  assert.equal(solo.answer, "The checked route has no health result yet.");
   const unprobed = proxyModel(input({ data: ok({ routes: [route(1, { kind: "redirection", health: "unknown" }), route(2, { enabled: false, health: "unknown" })] }) }));
   assert.deepEqual(unprobed.chip, { tone: "neutral", label: "No health" });
   assert.equal(unprobed.answer, "Redirections and disabled routes are not health-checked.");
