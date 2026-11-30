@@ -12,6 +12,7 @@ import {
   MIN_LIVE_MS,
   SETTLED_MS,
   UNKNOWN_CONTAINER,
+  streamFailDetail,
 } from "./log-reconnect.ts";
 
 test("delay doubles from 1s and caps at 30s", () => {
@@ -96,4 +97,12 @@ test("afterClosedProbe signs out on 401 and otherwise reopens with the backoff",
       assert.deepEqual(afterClosedProbe(status, attempt), { kind: "reopen", delayMs: reconnectDelay(attempt) });
     }
   }
+});
+
+test("an unknown-container attach failure sends the retryable detail, any other failure the fixed line", () => {
+  assert.equal(streamFailDetail(new Error(UNKNOWN_CONTAINER)), UNKNOWN_CONTAINER);
+  assert.equal(shouldRetry("error", streamFailDetail(new Error(UNKNOWN_CONTAINER)), 0, null), false);
+  assert.equal(shouldRetry("error", streamFailDetail(new Error(UNKNOWN_CONTAINER)), 1, null), true);
+  assert.equal(streamFailDetail(new Error("socket hang up")), "Log stream failed.");
+  assert.equal(streamFailDetail("unknown container"), "Log stream failed.");
 });
