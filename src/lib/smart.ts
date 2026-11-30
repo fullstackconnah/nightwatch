@@ -2,6 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { HOST_PROC, HOST_ROOTFS, HOST_SYS } from "@/lib/host-metrics";
 import { computeDriveVerdict } from "@/lib/smart-verdict";
+import { SMART_JSON_MISSING } from "@/lib/types/smart";
 import type {
   ArrayIntegrity,
   AtaAttribute,
@@ -735,8 +736,11 @@ export async function getSmartSnapshot(): Promise<SmartSnapshot> {
       const content = await fsp.readFile(SMART_JSON_PATH, "utf8");
       raw = JSON.parse(content) as SmartFileShape;
     } catch (err) {
-      console.error("smart.json read failed", err);
-      readError = "smart.json could not be read";
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") readError = SMART_JSON_MISSING;
+      else {
+        console.error("smart.json read failed", err);
+        readError = "smart.json could not be read";
+      }
     }
 
     if (!raw) return emptySnapshot(ts, integrity, readError);

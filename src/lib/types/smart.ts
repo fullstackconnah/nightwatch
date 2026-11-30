@@ -13,6 +13,8 @@
 
 /** The collector republishes every 5 minutes; past this the timer is dead. Shared by the Home card and the drive panel. */
 export const SMART_COLLECTOR_STALE_MS = 20 * 60 * 1000;
+/** Snapshot error for a smart.json that does not exist (collector never installed): the panel says so, Home raises no card. */
+export const SMART_JSON_MISSING = "smart.json is missing";
 
 export type HealthVerdict = "ok" | "warn" | "bad" | "unknown";
 

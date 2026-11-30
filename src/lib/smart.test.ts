@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceBaseline, computeDriveVerdict, hasSectorTrouble, smartHits } from "./smart-verdict.ts";
+import { type SectorState, advanceBaseline, computeDriveVerdict, sectorCount, smartHits } from "./smart-verdict.ts";
 import { smartStale } from "./attention-copy.ts";
 import { SMART_COLLECTOR_STALE_MS } from "./types/smart.ts";
 import type { AtaAttribute, DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
@@ -37,14 +37,14 @@ test("computeDriveVerdict: NVMe media errors are bad, a warning bitfield of 0 is
   assert.equal(computeDriveVerdict(drive({ bus: "nvme", rotational: false, mediaErrors: 2 })).verdict, "bad");
   assert.equal(computeDriveVerdict(drive({ bus: "nvme", rotational: false, criticalWarning: 0 })).verdict, "ok");
 });
-test("computeDriveVerdict: pending sectors give warn, and hasSectorTrouble flags ids 5, 197, 198 only", () => {
+test("computeDriveVerdict: pending sectors give warn, and sectorCount counts ids 5, 197, 198 only", () => {
   const d = drive({ ata: [attr(197, "Current_Pending_Sector", 3)] });
   const v = computeDriveVerdict(d);
   assert.equal(v.verdict, "warn");
   assert.deepEqual(v.reasons, ["3 current pending sector"]);
-  assert.equal(hasSectorTrouble(d), true);
-  assert.equal(hasSectorTrouble(drive({ ata: [attr(197, "Current_Pending_Sector", 0)] })), false);
-  assert.equal(hasSectorTrouble(drive({ ata: [attr(187, "Reported_Uncorrect", 4)] })), false);
+  assert.equal(sectorCount(d), 3);
+  assert.equal(sectorCount(drive({ ata: [attr(197, "Current_Pending_Sector", 0)] })), 0);
+  assert.equal(sectorCount(drive({ ata: [attr(187, "Reported_Uncorrect", 4)] })), 0);
 });
 test("computeDriveVerdict: a standby drive reads unknown, not ok", () => {
   assert.equal(computeDriveVerdict(drive({ smartAvailable: false, standby: true })).verdict, "unknown");
@@ -71,13 +71,16 @@ test("H208-2: a sleeping drive going unknown raises nothing and keeps its baseli
   const gone = snap({}, [drive({ verdict: "unknown", smartAvailable: false })]);
   assert.deepEqual(smartHits(gone, verdicts, null).map((h) => h.subject), ["drive:/dev/sda"]);
 });
-test("a drive that was ok and now reads unknown (not standby) reports, then the baseline advances", () => {
+test("H210-3: a lost awake drive is flagged on two probes in a row, until it reports again", () => {
   const verdicts = new Map<string, HealthVerdict>();
   const gone = snap({}, [drive({ verdict: "unknown", smartAvailable: false })]);
   advanceBaseline(snap({}, [drive()]), verdicts);
   assert.equal(smartHits(gone, verdicts, null).length, 1);
   advanceBaseline(gone, verdicts);
-  assert.equal(verdicts.get("/dev/sda"), "unknown");
+  assert.equal(verdicts.get("/dev/sda"), "ok");
+  assert.equal(smartHits(gone, verdicts, null).length, 1);
+  advanceBaseline(snap({}, [drive()]), verdicts);
+  assert.deepEqual(smartHits(snap({}, [drive()]), verdicts, null), []);
 });
 test("H208-4: a warn drive with pending sectors raises a warn hit; other warns stay silent", () => {
   const d = drive({ verdict: "warn", reasons: ["3 current pending sector"], ata: [attr(197, "Current_Pending_Sector", 3)] });
@@ -101,4 +104,43 @@ test("H208-fix1: a skewed or bad timestamp shows the no-reading copy, not 'ahead
 });
 test("H208-fix1: a missing collector age with no snapshot error raises no smart-collector hit", () => {
   assert.deepEqual(smartHits(snap({ collectorAgeMs: null, collectorTs: null }), new Map(), null).filter((h) => h.subject === "smart-collector"), []);
+});
+
+// --- H210 ---
+const MISSING = "smart.json is missing";
+test("H210-1: a missing smart.json raises no hit; an unreadable one still warns", () => {
+  const none = { collectorAgeMs: null, collectorTs: null };
+  assert.deepEqual(smartHits(snap({ ...none, error: MISSING }), new Map(), null), []);
+  assert.deepEqual(smartHits(snap({ ...none, error: "smart.json could not be read" }), new Map(), null).map((h) => h.subject), ["smart-collector"]);
+});
+const DAY = 24 * 3_600_000;
+test("H210-2: a sector warning stays 7 days after the last growth, then clears until new growth", () => {
+  const sectors = new Map<string, SectorState>();
+  const at = (n: number) => snap({}, [drive({ verdict: "warn", reasons: [`${n} reallocated sector ct`], ata: [attr(5, "Reallocated_Sector_Ct", n)] })]);
+  const probe = (n: number, day: number) => { const s = at(n); const h = smartHits(s, new Map(), null, sectors, day * DAY); advanceBaseline(s, new Map(), sectors, day * DAY); return h.length; };
+  assert.equal(probe(0, 0), 0);
+  assert.equal(probe(4, 1), 1);
+  assert.equal(probe(4, 2), 1);
+  assert.equal(probe(4, 7.9), 1);
+  assert.equal(probe(4, 9), 0);
+  assert.equal(probe(6, 9.5), 1);
+  assert.equal(probe(6, 12), 1);
+});
+test("H210-2: sectors sum across ids 5, 197 and 198, and a lost drive keeps its count", () => {
+  const sectors = new Map<string, SectorState>();
+  const d = drive({ verdict: "warn", reasons: ["2 reallocated sector ct"], ata: [attr(5, "Reallocated_Sector_Ct", 2), attr(197, "Current_Pending_Sector", 1)] });
+  advanceBaseline(snap({}, [d]), new Map(), sectors, 0);
+  assert.equal(sectors.get("/dev/sda")?.count, 3);
+  assert.deepEqual(smartHits(snap({}, [d]), new Map(), null, sectors, 8 * DAY), []);
+  advanceBaseline(snap({}, [drive({ verdict: "unknown", smartAvailable: false })]), new Map(), sectors);
+  assert.equal(sectors.get("/dev/sda")?.count, 3);
+});
+test("H210-3: standby keeps the baseline and raises nothing", () => {
+  const verdicts = new Map<string, HealthVerdict>([["/dev/sda", "warn"]]);
+  const sectors = new Map<string, SectorState>([["/dev/sda", { count: 3, grewAt: 0 }]]);
+  const asleep = snap({}, [drive({ verdict: "unknown", smartAvailable: false, standby: true })]);
+  assert.deepEqual(smartHits(asleep, verdicts, null, sectors), []);
+  advanceBaseline(asleep, verdicts, sectors);
+  assert.equal(verdicts.get("/dev/sda"), "warn");
+  assert.equal(sectors.get("/dev/sda")?.count, 3);
 });
