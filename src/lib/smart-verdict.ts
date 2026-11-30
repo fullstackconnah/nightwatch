@@ -103,8 +103,9 @@ export type SmartHit = { subject: string; severity: "warn" | "bad"; copy: AlertC
  * (wear, heat), with two exceptions: sector counts that grew since the last probe (the first
  * sighting counts as growth; `sectors` holds the last count per drive), and a collector that is
  * stale or unreadable (every drive would otherwise stay "ok" forever). A collector that was never
- * installed (smart.json missing, no drive seen before) raises nothing; one that was running and then lost its file warns. "unknown" only speaks after a drive was
- * ok or warn and is not asleep; a sleeping disk reads unknown by design.
+ * installed (smart.json missing, no drive seen before) raises nothing; one that was running and then
+ * lost its file warns. "unknown" only speaks after a drive was ok or warn and is not asleep; a
+ * sleeping disk reads unknown by design.
  * `ago` is the collector age as text ("3h ago"), null when there is no timestamp.
  */
 export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, ago: string | null, sectors: Map<string, SectorState> = new Map(), now: number = Date.now()): SmartHit[] {

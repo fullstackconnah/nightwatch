@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type SectorState, advanceBaseline, computeDriveVerdict, sectorCount, smartHits } from "./smart-verdict.ts";
 import { smartLost, smartStale, smartUnreadable } from "./attention-copy.ts";
 import { driveHeadline } from "./drive-health-headline.ts";
-import { SMART_COLLECTOR_STALE_MS } from "./types/smart.ts";
+import { SMART_COLLECTOR_STALE_MS, SMART_JSON_MISSING } from "./types/smart.ts";
 import type { AtaAttribute, DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
 
 const attr = (id: number, name: string, rawValue: number, extra: Partial<AtaAttribute> = {}): AtaAttribute => ({
@@ -108,7 +108,7 @@ test("H208-fix1: a missing collector age with no snapshot error raises no smart-
 });
 
 // --- H210 ---
-const MISSING = "smart.json is missing";
+const MISSING = SMART_JSON_MISSING;
 test("H210-1: a missing smart.json raises no hit; an unreadable one still warns", () => {
   const none = { collectorAgeMs: null, collectorTs: null };
   assert.deepEqual(smartHits(snap({ ...none, error: MISSING }), new Map(), null), []);
@@ -165,4 +165,7 @@ test("H211-2: the Drive Health headline never claims health over a snapshot erro
   assert.notEqual(driveHeadline([], "ok", MISSING).tone, "ok");
   assert.deepEqual(driveHeadline([drive()], "ok", null), { text: "ALL HEALTHY", tone: "ok" });
   assert.deepEqual(driveHeadline([drive({ verdict: "bad" })], "bad", null), { text: "ACTION NEEDED", tone: "bad" });
+  // a bad or warn array still wins over a snapshot error (emptySnapshot keeps the integrity verdict)
+  assert.deepEqual(driveHeadline([], "bad", MISSING), { text: "ACTION NEEDED", tone: "bad" });
+  assert.deepEqual(driveHeadline([], "warn", MISSING), { text: "NEEDS ATTENTION", tone: "warn" });
 });
