@@ -84,9 +84,6 @@ const SECTOR_IDS = new Set([5, 197, 198]);
 export function sectorCount(d: DriveHealth): number {
   return d.ata.reduce((n, a) => (SECTOR_IDS.has(a.id) && a.rawValue > 0 ? n + a.rawValue : n), 0);
 }
-export function hasSectorTrouble(d: DriveHealth): boolean {
-  return sectorCount(d) > 0;
-}
 
 /** A sector warning stays up this long after the count last grew (hits are not stored, the report is recomputed every 30 s). */
 export const SECTOR_WARN_MS = 7 * 24 * 3_600_000;
@@ -112,9 +109,9 @@ export type SmartHit = { subject: string; severity: "warn" | "bad"; copy: AlertC
  */
 export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, ago: string | null, sectors: Map<string, SectorState> = new Map(), now: number = Date.now()): SmartHit[] {
   const hits: SmartHit[] = [];
-  if (snapshot.error === SMART_JSON_MISSING) { /* never installed: no card */ }
-  else if (snapshot.error) hits.push({ subject: "smart-collector", severity: "warn", copy: smartUnreadable() });
-  else if (snapshot.collectorAgeMs != null && snapshot.collectorAgeMs > SMART_COLLECTOR_STALE_MS) {
+  // smart.json missing = collector never installed: no card
+  if (snapshot.error && snapshot.error !== SMART_JSON_MISSING) hits.push({ subject: "smart-collector", severity: "warn", copy: smartUnreadable() });
+  else if (!snapshot.error && snapshot.collectorAgeMs != null && snapshot.collectorAgeMs > SMART_COLLECTOR_STALE_MS) {
     hits.push({ subject: "smart-collector", severity: "warn", copy: smartStale(ago) });
   }
   if (snapshot.integrity.verdict === "bad") {

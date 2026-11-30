@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { type SectorState, advanceBaseline, computeDriveVerdict, hasSectorTrouble, smartHits } from "./smart-verdict.ts";
+import { type SectorState, advanceBaseline, computeDriveVerdict, sectorCount, smartHits } from "./smart-verdict.ts";
 import { smartStale } from "./attention-copy.ts";
 import { SMART_COLLECTOR_STALE_MS } from "./types/smart.ts";
 import type { AtaAttribute, DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
@@ -37,14 +37,14 @@ test("computeDriveVerdict: NVMe media errors are bad, a warning bitfield of 0 is
   assert.equal(computeDriveVerdict(drive({ bus: "nvme", rotational: false, mediaErrors: 2 })).verdict, "bad");
   assert.equal(computeDriveVerdict(drive({ bus: "nvme", rotational: false, criticalWarning: 0 })).verdict, "ok");
 });
-test("computeDriveVerdict: pending sectors give warn, and hasSectorTrouble flags ids 5, 197, 198 only", () => {
+test("computeDriveVerdict: pending sectors give warn, and sectorCount counts ids 5, 197, 198 only", () => {
   const d = drive({ ata: [attr(197, "Current_Pending_Sector", 3)] });
   const v = computeDriveVerdict(d);
   assert.equal(v.verdict, "warn");
   assert.deepEqual(v.reasons, ["3 current pending sector"]);
-  assert.equal(hasSectorTrouble(d), true);
-  assert.equal(hasSectorTrouble(drive({ ata: [attr(197, "Current_Pending_Sector", 0)] })), false);
-  assert.equal(hasSectorTrouble(drive({ ata: [attr(187, "Reported_Uncorrect", 4)] })), false);
+  assert.equal(sectorCount(d), 3);
+  assert.equal(sectorCount(drive({ ata: [attr(197, "Current_Pending_Sector", 0)] })), 0);
+  assert.equal(sectorCount(drive({ ata: [attr(187, "Reported_Uncorrect", 4)] })), 0);
 });
 test("computeDriveVerdict: a standby drive reads unknown, not ok", () => {
   assert.equal(computeDriveVerdict(drive({ smartAvailable: false, standby: true })).verdict, "unknown");
@@ -127,7 +127,7 @@ test("H210-2: a sector warning stays 7 days after the last growth, then clears u
   assert.equal(probe(6, 12), 1);
 });
 test("H210-2: sectors sum across ids 5, 197 and 198, and a lost drive keeps its count", () => {
-  const sectors = new Map<string, number>();
+  const sectors = new Map<string, SectorState>();
   const d = drive({ verdict: "warn", reasons: ["2 reallocated sector ct"], ata: [attr(5, "Reallocated_Sector_Ct", 2), attr(197, "Current_Pending_Sector", 1)] });
   advanceBaseline(snap({}, [d]), new Map(), sectors, 0);
   assert.equal(sectors.get("/dev/sda")?.count, 3);
