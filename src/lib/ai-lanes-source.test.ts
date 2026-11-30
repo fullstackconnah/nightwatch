@@ -109,6 +109,10 @@ describe("the components", () => {
     assert.match(read(CONTROLS), /WRITE_TIMEOUT_MS = 55_000/);
   });
 
+  it("the alive flag is set true on mount, so a strict mode remount does not leave it false", () => {
+    assert.match(read(CONTROLS), /useEffect\(\(\) => \{ alive\.current = true; return \(\) => \{ alive\.current = false; \}; \}, \[\]\)/);
+  });
+
   it("B2/s5.2: Start sends no force; Stop and Restart send it from forceFor", () => {
     const c = read(CONTROLS);
     assert.match(c, /action === "start" \? \{ action \} : \{ action, force \}/);

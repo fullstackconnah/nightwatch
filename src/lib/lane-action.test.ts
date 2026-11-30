@@ -39,7 +39,7 @@ describe("actionCopy (S11, s5.3)", () => {
   const cases: Array<[string, number, string]> = [
     ["already-running", 409, "Already running."],
     ["not-running", 409, "Not running."],
-    ["busy", 409, "Another action is in progress."],
+    ["busy", 409, "Orchestra is still busy with the last action. Try again in a minute."],
     ["writes-off", 409, "Writes are off on the PC."],
     ["orchestra-rejected-write-token", 502, "Orchestra refused the write token. Check it matches the PC and that writes are on there."],
     ["ambiguous", 409, "Two sessions are running in this lane’s folder. Stop one from the PC."],
@@ -122,6 +122,15 @@ describe("settle (S8, S9, A3)", () => {
     let m = 0;
     const read = async () => (++m < 4 ? undefined : true);
     assert.equal(await settle(read, true, { every: 2000, max: 20000, ...c }), true);
+  });
+  it("stop ends the loop before another read or sleep (hunt 183-4)", async () => {
+    const c = clock();
+    let n = 0;
+    let off = false;
+    const read = async () => (++n, off = n >= 2, true);
+    assert.equal(await settle(read, false, { every: 2000, max: 20000, stop: () => off, ...c }), false);
+    assert.equal(n, 2);
+    assert.equal(c.at(), 2000, "no sleep after stop");
   });
   it("a read that throws counts as not matched and the poll carries on to the deadline", async () => {
     const c = clock();

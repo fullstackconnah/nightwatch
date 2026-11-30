@@ -42,7 +42,7 @@ const FALLBACK = "Nightwatch could not send that. Reload the page and try again.
 const BY_CODE: Record<string, string> = {
   "already-running": "Already running.",
   "not-running": "Not running.",
-  busy: "Another action is in progress.",
+  busy: "Orchestra is still busy with the last action. Try again in a minute.",
   "writes-off": "Writes are off on the PC.",
   "orchestra-rejected-write-token": "Orchestra refused the write token. Check it matches the PC and that writes are on there.",
   ambiguous: "Two sessions are running in this lane’s folder. Stop one from the PC.",
@@ -86,17 +86,18 @@ const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function settle(
   read: () => Promise<boolean | null | undefined>,
   want: boolean,
-  { every = 2000, max = 20000, sleep = sleepMs, now = Date.now }: { every?: number; max?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+  { every = 2000, max = 20000, sleep = sleepMs, now = Date.now, stop }: { every?: number; max?: number; sleep?: (ms: number) => Promise<void>; now?: () => number; stop?: () => boolean } = {},
 ): Promise<boolean> {
   const end = now() + max;
   for (;;) {
+    if (stop?.()) return false;
     try {
       const live = await read();
       if (live === want) return true;
     } catch {
       /* not matched; try again until the deadline */
     }
-    if (now() + every > end) return false;
+    if (stop?.() || now() + every > end) return false;
     await sleep(every);
   }
 }

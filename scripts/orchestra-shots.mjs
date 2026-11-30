@@ -287,9 +287,13 @@ try {
   stage = "step 3";
   const first = sessions[0].page;
   await guarded("step 3 save", async () => {
-    await first.getByLabel("Service URL").fill(MOCK_URL);
-    await first.getByLabel("Service token").fill("mock-slow");
-    await first.locator(ORCHESTRA_CARD).getByRole("button", { name: "Save" }).click();
+    const card = first.locator(ORCHESTRA_CARD);
+    await card.getByRole("textbox", { name: "Service URL", exact: true }).fill(MOCK_URL);
+    // A token already set (server env) shows as a masked group, not an input: Replace opens the input.
+    const masked = card.getByRole("group", { name: "Service token", exact: true });
+    if (await masked.count()) await masked.locator("xpath=..").getByRole("button", { name: "Replace" }).click();
+    await card.getByLabel("Service token", { exact: true }).fill("mock-slow");
+    await card.getByRole("button", { name: "Save" }).click();
     await first.getByText("saved").first().waitFor({ timeout: SLOW });
   });
   stage = "step 3";
