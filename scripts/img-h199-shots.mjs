@@ -21,7 +21,7 @@ const WIDTHS = [
 const PAD = 16;
 const SLOW = 40_000;
 const FIXTURE_LABEL = "nw-shots/unused:1.0";
-const FIXTURE = { id: "sha256:" + "ab12".repeat(16), tags: [FIXTURE_LABEL], size: 1_500_000_000, created: Math.floor(Date.now() / 1000) - 86400 * 40, inUse: false, usedBy: [], stack: null };
+const FIXTURE = { id: "sha256:" + "ab12".repeat(16), tags: [FIXTURE_LABEL], size: 50 * 1024 ** 3, created: Math.floor(Date.now() / 1000) - 86400 * 40, inUse: false, usedBy: [], stack: null };
 const fail500 = (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "stubbed failure" }) });
 const STATES = [
   { key: "images-failed", setup: (p) => p.route("**/api/docker/images", fail500), target: "header", expect: /images unavailable/ },
@@ -37,7 +37,7 @@ const STATES = [
         const body = await res.json();
         await route.fulfill({ response: res, json: { ...body, images: [FIXTURE, ...(body.images ?? []).filter((i) => i.id !== FIXTURE.id)] } });
       }),
-    expect: /^Delete nw-shots\/unused:1\.0\? Frees up to 1\.4 GB\. Can't be undone\./,
+    expect: /^Delete nw-shots\/unused:1\.0\? Frees up to 50\.0 GiB\. Can't be undone\./,
   },
 ];
 
@@ -88,9 +88,14 @@ async function runState(browser, st, w) {
     await page.goto(`${BASE_URL}${st.path ?? "/docker"}`, { waitUntil: "domcontentloaded" });
     await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
     const counts = page.locator(".dk-counts");
-    await counts.waitFor({ timeout: SLOW });
+    await counts.waitFor({ state: "attached", timeout: SLOW }); // display:none at phone width (globals.css .dk-counts)
     await page.waitForFunction(() => /containers/.test(document.querySelector(".dk-counts")?.textContent ?? ""), null, { timeout: SLOW });
-    await page.waitForTimeout(1500); // SWR settles: the failed call reports its error, the good ones load
+    // SWR settles: the failed call reports its error, the good ones load. Until then the header reads "0 images" (count() with no data and no error).
+    const initial = await counts.textContent();
+    await page
+      .waitForFunction(() => { const t = document.querySelector(".dk-counts")?.textContent ?? ""; return !/ 0 (images|volumes)/.test(t); }, null, { timeout: 20_000 })
+      .catch(() => {});
+    await page.waitForTimeout(500);
 
     let target;
     if (st.target === "confirm") {
@@ -111,9 +116,15 @@ async function runState(browser, st, w) {
       const counts = document.querySelector(".dk-counts");
       return {
         text: el.innerText.replace(/\s+/g, " ").trim(),
-        counts: counts ? counts.innerText.trim() : null,
+        counts: counts ? counts.textContent.trim() : null,
+        countsVisible: counts ? getComputedStyle(counts).display !== "none" : null,
         clipped: clippedKids,
         pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        wide: [...document.querySelectorAll("body *")]
+          .filter((n) => n.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && n.getBoundingClientRect().width > 0 && getComputedStyle(n).position !== "fixed" && !n.closest("nav"))
+          .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)
+          .slice(0, 6)
+          .map((n) => `${n.tagName}.${String(n.className).slice(0, 40)} right=${Math.round(n.getBoundingClientRect().right)} text="${(n.innerText ?? "").slice(0, 30).replace(/\s+/g, " ")}"`),
       };
     });
     const check = (ok, what) => { if (!ok) failures.push(`${tag}: ${what}`); };
@@ -130,7 +141,7 @@ async function runState(browser, st, w) {
     const { covered, chrome } = await paddedCrop(target, page, crop, tall);
     if (covered) failures.push(`${tag}: chrome ${JSON.stringify(chrome)}`);
     await page.screenshot({ path: join(OUT_DIR, full), fullPage: true });
-    rows.push({ state: st.key, width: w.name, crop, full, ...info, covered });
+    rows.push({ state: st.key, width: w.name, crop, full, initial: initial.trim(), ...info, covered });
     console.log(JSON.stringify({ tag, ...info, covered }));
   } finally {
     await context.close();
