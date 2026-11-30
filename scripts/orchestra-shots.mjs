@@ -607,6 +607,13 @@ try {
     lane("night-watch-orchestr", "unknown", []),
   ];
   const ctrlSnap = (lanes, canControl = true) => ({ ...snap(lanes), canControl });
+  // K5 detail: per strip, its height and its meta row's text and line count (the meta row is where a changed age text can add a line).
+  const stripDetail = (p) =>
+    p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".ol-strip")].map((e) => {
+      const m = e.querySelector(".or-meta");
+      const lh = m ? parseFloat(getComputedStyle(m).lineHeight) || m.getBoundingClientRect().height : 0;
+      return [e.dataset.rowId, { h: Math.round(e.getBoundingClientRect().height * 10) / 10, meta: (m?.textContent || "").trim(), metaH: m ? Math.round(m.getBoundingClientRect().height * 10) / 10 : 0, lh }];
+    })));
   const stripHeights = (p) =>
     p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".ol-strip")].map((e) => [e.dataset.rowId, Math.round(e.getBoundingClientRect().height * 10) / 10])));
   // K1/K2: every control in the column, its size, how far it passes the column's content box, and any descendant that overflows.
@@ -712,7 +719,9 @@ try {
       await f.goto(`${BASE_URL}/orchestrators`, { waitUntil: "domcontentloaded" });
       await strips(3)(f);
       const rows = [await stripHeights(f)];
-      for (let i = 1; i <= 6; i++) { ref.snap = ctrlSnap(ctrlLanes(i)); await tick(f); rows.push(await stripHeights(f)); }
+      const detail = [await stripDetail(f)];
+      for (let i = 1; i <= 6; i++) { ref.snap = ctrlSnap(ctrlLanes(i)); await tick(f); rows.push(await stripHeights(f)); detail.push(await stripDetail(f)); }
+      record("K5_detail", s.name, detail.map((d, i) => ({ tick: i, strips: d })));
       record("K5_ticks", s.name, Math.max(...Object.keys(rows[0]).map((k) => Math.max(...rows.map((r) => r[k])) - Math.min(...rows.map((r) => r[k])))));
       ref.fail = true;
       await tick(f);

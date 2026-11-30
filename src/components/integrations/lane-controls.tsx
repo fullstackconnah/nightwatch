@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { WriteAction } from "@/components/strips/write-action";
 import { redirectOn401 } from "@/lib/client";
-import { actionCopy, confirmSay, flightText, forceFor, laneButtons, noteFor, settle, type LaneAction, type LaneOutcome } from "@/lib/lane-action";
+import { actionCopy, confirmSay, flightText, forceFor, isUnknownWrite, laneButtons, noteFor, outcomeFor, settle, type LaneAction, type LaneOutcome } from "@/lib/lane-action";
 import { refreshOrchestraStatus } from "@/lib/use-orchestra";
 import type { OrchestratorRunState, OrchestratorSummary } from "@/lib/types/orchestra";
 
@@ -63,7 +63,7 @@ export function LaneControls({ o, control }: { o: OrchestratorSummary; control: 
     const body = (await res.json().catch(() => ({}))) as { error?: unknown; agents?: unknown };
     const code = typeof body.error === "string" ? body.error : undefined;
     // The write may still land: wait for the strip to show it instead of calling it a failure.
-    const unknown = code === "orchestra-unreachable" || code === "orchestra-timeout";
+    const unknown = isUnknownWrite(res.ok, res.status, code);
     if (!res.ok && !unknown) {
       if (code && REFRESH_ON.has(code)) void refreshOrchestraStatus();
       if (code === "in-flight") retried.current[action] = true;
@@ -72,8 +72,7 @@ export function LaneControls({ o, control }: { o: OrchestratorSummary; control: 
     }
     const want = action !== "stop";
     const matched = await settle(async () => (await refreshOrchestraStatus())?.orchestrators.find((l) => l.name === o.name)?.live, want);
-    // After an unanswered Restart a live lane proves nothing (the old session may never have died).
-    const outcome: LaneOutcome = unknown ? (matched && action !== "restart" ? "matched" : "unknown") : matched ? "matched" : "sent";
+    const outcome: LaneOutcome = outcomeFor(unknown, matched, action);
     setNote({ text: noteFor(outcome, action, o.name), visible: outcome !== "matched" });
   }
 

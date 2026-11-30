@@ -368,8 +368,19 @@ body {
     display: none;
   }
 }
-.ol-page .or-home {
-  overflow-wrap: anywhere;
+/* K5: the meta row never changes its line count when the age text changes: the path truncates, everything else keeps its width */
+.ol-page .or-meta {
+  flex-wrap: nowrap;
+}
+.ol-page .or-meta > span {
+  flex: none;
+  white-space: nowrap;
+}
+.ol-page .or-meta > .or-home {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ol-page .or-badge {
   display: inline-flex;
@@ -568,6 +579,11 @@ body {
   line-height: 1.5;
   color: var(--color-ink-dim);
 }
+/* a frozen strip: the disabled verbs keep the house 40% but a readable ink and a visible edge */
+.ol-page .ol-ctrl button:disabled {
+  color: var(--color-ink);
+  border-color: var(--color-line-bright);
+}
 @media (max-width: 767px) {
   .ol-page .ol-strip[data-ctrl] {
     grid-template-areas: "main foot" "att att" "slots slots" "ctrl ctrl" "disc disc";
@@ -600,6 +616,10 @@ body {
   .ol-page .ol-ctrl .st-acts {
     flex-direction: column;
     align-items: stretch;
+    flex: 1 1 100%;
+  }
+  .ol-page .ol-ctrl .st-acts > * {
+    width: 100%;
   }
 }
 /* end AI lanes */

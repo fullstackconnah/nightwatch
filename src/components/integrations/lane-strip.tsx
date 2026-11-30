@@ -228,7 +228,7 @@ export function LaneStrip({ o, stale, control = "off" }: { o: OrchestratorSummar
           {meta.map((x, i) => (
             <Fragment key={i}>
               {i > 0 && <span className="or-sep" aria-hidden="true" />}
-              <span className={x === o.home ? "or-home font-mono" : undefined}>{x}</span>
+              <span className={x === o.home ? "or-home font-mono" : undefined} title={x === o.home ? x : undefined}>{x}</span>
             </Fragment>
           ))}
         </p>

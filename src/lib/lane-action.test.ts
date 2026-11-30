@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { actionCopy, confirmSay, flightText, forceFor, laneButtons, noteFor, settle } from "./lane-action.ts";
+import { actionCopy, confirmSay, flightText, forceFor, isUnknownWrite, laneButtons, noteFor, outcomeFor, settle } from "./lane-action.ts";
 
 describe("laneButtons (S1-S3)", () => {
   it("running and stalled show Stop and Restart, stopped shows Start, unknown shows none", () => {
@@ -114,11 +114,14 @@ describe("settle (S8, S9, A3)", () => {
     assert.ok(Math.max(...times) <= 20000, `read at ${Math.max(...times)}`);
     assert.ok(times.length >= 10);
   });
-  it("a null live ends not matched at once", async () => {
+  it("a missing lane or snapshot keeps polling to the deadline, then ends not matched (R7: unreachable polls too)", async () => {
     const c = clock();
     let n = 0;
     assert.equal(await settle(async () => (n++, null), true, { every: 2000, max: 20000, ...c }), false);
-    assert.equal(n, 1);
+    assert.ok(n >= 10, `read ${n} times`);
+    let m = 0;
+    const read = async () => (++m < 4 ? undefined : true);
+    assert.equal(await settle(read, true, { every: 2000, max: 20000, ...c }), true);
   });
   it("a read that throws counts as not matched and the poll carries on to the deadline", async () => {
     const c = clock();
@@ -129,5 +132,31 @@ describe("settle (S8, S9, A3)", () => {
     };
     assert.equal(await settle(read, true, { every: 2000, max: 20000, ...c }), true);
     assert.equal(n, 3);
+  });
+});
+
+describe("an unanswered write (R7, REVIEW F1 and F4)", () => {
+  it("timeout, unreachable and a bodiless 502 or 504 are unknown; other refusals and successes are not", () => {
+    assert.equal(isUnknownWrite(false, 504, "orchestra-timeout"), true);
+    assert.equal(isUnknownWrite(false, 502, "orchestra-unreachable"), true);
+    assert.equal(isUnknownWrite(false, 502, undefined), true);
+    assert.equal(isUnknownWrite(false, 504, undefined), true);
+    assert.equal(isUnknownWrite(false, 409, "busy"), false);
+    assert.equal(isUnknownWrite(false, 500, undefined), false);
+    assert.equal(isUnknownWrite(false, 502, "orchestra-failed"), false);
+    assert.equal(isUnknownWrite(true, 200, undefined), false);
+  });
+  it("an unknown Start or Stop that the poll sees land is matched; otherwise the unknown note", () => {
+    assert.equal(outcomeFor(true, true, "start"), "matched");
+    assert.equal(outcomeFor(true, true, "stop"), "matched");
+    assert.equal(outcomeFor(true, false, "stop"), "unknown");
+  });
+  it("an unknown Restart is never matched by the poll", () => {
+    assert.equal(outcomeFor(true, true, "restart"), "unknown");
+    assert.equal(outcomeFor(true, false, "restart"), "unknown");
+  });
+  it("an answered write is matched or sent", () => {
+    assert.equal(outcomeFor(false, true, "restart"), "matched");
+    assert.equal(outcomeFor(false, false, "start"), "sent");
   });
 });

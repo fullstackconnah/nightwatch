@@ -67,11 +67,21 @@ export function actionCopy(code: string | undefined, ctx: { status?: number; age
   return FALLBACK;
 }
 
+/** A write whose answer is not known: Orchestra timed out or was unreachable, or a proxy answered 502 or 504 with no code. It may still have landed. */
+export const isUnknownWrite = (ok: boolean, status: number, code: string | undefined): boolean =>
+  !ok && (code === "orchestra-unreachable" || code === "orchestra-timeout" || (code === undefined && (status === 502 || status === 504)));
+
+/** After an unanswered Restart a live lane proves nothing (the old session may never have died). */
+export function outcomeFor(unknown: boolean, matched: boolean, action: LaneAction): LaneOutcome {
+  if (unknown) return matched && action !== "restart" ? "matched" : "unknown";
+  return matched ? "matched" : "sent";
+}
+
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
- * Polls until the lane's `live` reads `want`. The 20 s is a wall-clock deadline from the first read; a read that throws
- * counts as not matched and the poll goes on; a null or missing `live` ends it as not matched.
+ * Polls until the lane's `live` reads `want`. The 20 s is a wall-clock deadline from the first read; a read that throws,
+ * or a null or missing `live` (service unreachable, lane gone from the snapshot), counts as not matched and the poll goes on.
  */
 export async function settle(
   read: () => Promise<boolean | null | undefined>,
@@ -83,7 +93,6 @@ export async function settle(
     try {
       const live = await read();
       if (live === want) return true;
-      if (live == null) return false;
     } catch {
       /* not matched; try again until the deadline */
     }
