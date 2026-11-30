@@ -419,8 +419,8 @@ export type CameraMode = "stream" | "snapshot";
  * `signal` must be the incoming request's own AbortSignal: an MJPEG response
  * never ends on its own, so the only thing that stops HA streaming (and, for a
  * battery doorbell, stops it draining) is the tablet closing the connection
- * propagating through to the upstream fetch. A timeout signal cannot be used
- * for that mode — it would cut the picture off mid-view.
+ * propagating through to the upstream fetch. A timeout signal cannot cap the
+ * stream, but a connect deadline (STREAM_CONNECT_MS) applies until the headers arrive, then is cleared.
  */
 export async function openCamera(
   entityId: string,

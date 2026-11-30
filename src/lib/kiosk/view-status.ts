@@ -11,6 +11,8 @@ export function weatherViewStatus(i: {
   hasError: boolean;
   isLoading: boolean;
   hasLastOk: boolean;
+  /** The 200 payload is the server's kept forecast (`stale: true`), not a fresh one. */
+  serverStale?: boolean;
   /** Age of the last good answer; undefined means unknown and keeps the stale tag at any age. */
   lastOkAgeMs?: number;
 }): WeatherViewStatus {
@@ -23,7 +25,7 @@ export function weatherViewStatus(i: {
   if (i.payload === "unconfigured") return "unconfigured";
   if (i.payload === "unreachable") return i.hasLastOk ? stale : "unreachable-empty";
   // keepPreviousData keeps the old payload through a failed revalidation, so an error beside data means it is stale.
-  return i.hasError ? stale : "ready";
+  return i.hasError || i.serverStale ? stale : "ready";
 }
 
 export type CameraStatus = "connecting" | "live" | "stills" | "failed";

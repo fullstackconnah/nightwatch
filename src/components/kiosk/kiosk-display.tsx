@@ -239,6 +239,7 @@ export function useWeatherView(): WeatherView {
     hasError: !!error,
     isLoading,
     hasLastOk: !!lastOk,
+    serverStale: data?.status === "ok" && !!data.stale,
     lastOkAgeMs: lastOkAt !== null && now > lastOkAt ? now - lastOkAt : undefined, // now 0 or a clock moved back: undefined
   });
   const errorMessage = error instanceof Error ? error.message : undefined;
