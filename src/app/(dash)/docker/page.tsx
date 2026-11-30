@@ -17,6 +17,9 @@ import { relativeTime } from "@/lib/format";
 
 const SWR_SLOW = { refreshInterval: 30000, keepPreviousData: true };
 
+// A failed source that never loaded reads "unavailable", not a false "0".
+const count = (n: number, noun: string, data: unknown, error: string | null) => (data ? `${n} ${noun}` : error ? `${noun} unavailable` : `0 ${noun}`);
+
 function DockerPage() {
   const find = useSearchParams().get("find");
   const [kind, setKind] = useState<FindKind>(findKind(find));
@@ -80,7 +83,7 @@ function DockerPage() {
         <div>
           <h1>Docker</h1>
           <p className="dk-counts">
-            {ctr.data ? `${containers.length} containers · ${images.length} images · ${volumes.length} volumes` : ctr.error ? "Docker unreachable" : "Reading Docker…"}
+            {ctr.data ? `${containers.length} containers · ${count(images.length, "images", img.data, errors.images)} · ${count(volumes.length, "volumes", vol.data, errors.volumes)}` : ctr.error ? "Docker unreachable" : "Reading Docker…"}
           </p>
         </div>
         <Button data-feature="create" disabled={down} onClick={() => setShowCreate(true)}>

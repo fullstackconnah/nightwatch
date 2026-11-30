@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { listContainers, type ContainerSummary } from "@/lib/docker";
 import { HOST_PROC } from "@/lib/host-metrics";
 import { cell, cellNumber, mibToBytes, parseTempMaxC, rejoinProcessRow, tempMaxRetryDue } from "@/lib/gpu-parse";
+import { classifyFailure } from "@/lib/gpu-failure";
 import type { GpuDevice, GpuProcess, GpuSnapshot, GpuUnavailable, GpuUnavailableReason } from "@/lib/types/gpu";
 
 /**
@@ -101,71 +102,6 @@ function splitNonEmptyLines(stdout: string): string[] {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
-}
-
-// --- failure classification --------------------------------------------------
-
-interface ExecFileError extends Error {
-  code?: string | number;
-  stdout?: string;
-  stderr?: string;
-}
-
-function firstNonEmptyLine(text: string): string {
-  for (const line of text.split("\n")) {
-    const t = line.trim();
-    if (t) return t;
-  }
-  return "";
-}
-
-/** First non-empty trimmed line of stderr, falling back to the error message,
- * truncated to 200 chars. Rendered verbatim to the user — no editorializing. */
-function extractDetail(stderr: string, fallbackMessage: string): string {
-  const line = firstNonEmptyLine(stderr) || fallbackMessage.trim();
-  return line.length > 200 ? line.slice(0, 200) : line;
-}
-
-function classifyFailure(err: unknown): { reason: GpuUnavailableReason; detail: string } {
-  const e = err as ExecFileError;
-  const stderr = e?.stderr ?? "";
-  const stdout = e?.stdout ?? "";
-  const message = e?.message ?? "";
-  const combined = `${stderr}\n${stdout}`;
-  const detail = extractDetail(stderr, message);
-
-  if (e?.code === "ENOENT" || /is not recognized|command not found|no such file or directory/i.test(message)) {
-    return { reason: "no-binary", detail };
-  }
-  if (combined.includes("Driver/library version mismatch")) {
-    return { reason: "driver-mismatch", detail };
-  }
-  if (combined.includes("No devices were found") || combined.includes("NVIDIA-SMI has failed")) {
-    return { reason: "no-device", detail };
-  }
-  if (isUnsupportedFieldError(err)) {
-    // A field in DEVICE_FIELDS regressed on this driver. There's no fallback
-    // tier to recover into (see DEVICE_FIELDS comment) - this branch exists
-    // purely so `detail` carries nvidia-smi's own message (already pulled
-    // from stderr by extractDetail above), which names the offending field,
-    // instead of silently falling into the generic catch-all below.
-    return { reason: "error", detail };
-  }
-  // Timeout, unparseable output, or anything else uncategorized.
-  return { reason: "error", detail };
-}
-
-/**
- * True when nvidia-smi rejected the whole --query-gpu request because ONE
- * field name in DEVICE_FIELDS isn't recognized by this driver version. There
- * is no fallback tier to recover into anymore (see DEVICE_FIELDS comment) -
- * this now exists purely so classifyFailure can surface nvidia-smi's own
- * message, which names the offending field, instead of a generic "error".
- */
-function isUnsupportedFieldError(err: unknown): boolean {
-  const e = err as ExecFileError;
-  const combined = `${e?.stderr ?? ""}\n${e?.stdout ?? ""}\n${e?.message ?? ""}`;
-  return /is not a valid field to query|invalid field/i.test(combined);
 }
 
 // --- device rows ---------------------------------------------------------------
