@@ -172,7 +172,7 @@ function libraryModel(i: ModelInput): Model {
       // The worker reports 0 when statfs fails; "0.0 GB free" would read as a full disk.
       disk: d.disk.sizeBytes === 0
         ? "Disk: free space unknown"
-        : `Disk: ${mediaBytes(d.disk.freeBytes)} free of ${mediaBytes(d.disk.sizeBytes)}${d.disk.heldBytes > 0 ? ` · ${mediaBytes(d.disk.heldBytes)} held for Undo` : ""}`,
+        : `Disk: ${mediaBytes(d.disk.freeBytes)} free of ${mediaBytes(d.disk.sizeBytes)}${d.disk.heldBytes === null ? " · held for Undo: unknown" : d.disk.heldBytes > 0 ? ` · ${mediaBytes(d.disk.heldBytes)} held for Undo` : ""}`,
     };
   };
 

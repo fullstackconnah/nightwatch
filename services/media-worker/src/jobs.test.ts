@@ -387,6 +387,48 @@ describe("recovery and purge only when the drive is ready (F1, F5, F6)", () => {
     assert.equal(q.get("held-1")?.state, "done");
   });
 
+  it("W1: a non-ISO heldUntil (\"1\", \"2026\", a number) is never due, an ISO one in the past is [pol186]", () => {
+    const { q, ready } = make();
+    const mk = (id: string, heldUntil: unknown) => {
+      mkdirSync(join(ready.dirs.hold, id), { recursive: true });
+      writeFileSync(join(ready.dirs.hold, id, "a.mkv"), "ORIGINAL");
+      const rec = { id, path: "movies/a.mkv", state: "done", createdAt: "x", crf: 22, sourceBytes: 1, attempts: 0, abs: join(root, "movies", "a.mkv"), container: "matroska", heldUntil } as unknown as JobRecord;
+      q.all().push(rec);
+      return rec;
+    };
+    const bad = ["1", "2026", "2026-11-04", "2026-11-04T00:00:00", "Nov 4 2026", 5].map((v, i) => mk("w1-bad-" + i, v));
+    const good = mk("w1-good", "2026-11-04T00:00:00.000Z");
+    assert.equal(q.purgeDue(), 1);
+    assert.deepEqual(bad.map((r) => r.state), bad.map(() => "done"));
+    assert.equal(good.state, "purged");
+  });
+
+  it("W2: a hold already gone (crash after the delete) is purged on the next run [pol186]", () => {
+    const { q } = make();
+    const rec = { id: "w2-gone", path: "movies/a.mkv", state: "done", createdAt: "x", crf: 22, sourceBytes: 1, attempts: 0, abs: join(root, "movies", "a.mkv"), container: "matroska", heldUntil: "2026-11-04T00:00:00Z" } as JobRecord;
+    q.all().push(rec); // no hold folder at all
+    assert.equal(q.purgeDue(), 1);
+    assert.equal(rec.state, "purged");
+  });
+
+  it("W3: a record whose finishedAt is not a string does not make the snapshot throw [pol186]", () => {
+    const { q } = make();
+    for (const [i, v] of [5, { x: 1 }, null].entries()) {
+      q.all().push({ id: "w3-" + i, path: "movies/a.mkv", state: "done", createdAt: "2026-11-01T00:00:00Z", finishedAt: v, crf: 22, sourceBytes: 1, attempts: 0, abs: "x", container: "matroska" } as unknown as JobRecord);
+    }
+    q.all().push({ id: "w3-s", path: "movies/a.mkv", state: "done", createdAt: "x", finishedAt: "2026-11-02T00:00:00Z", crf: 22, sourceBytes: 1, attempts: 0, abs: "x", container: "matroska" } as unknown as JobRecord);
+    const s = q.snapshot({ enabled: true, ready: true });
+    assert.equal(s.recent.length, 4);
+    assert.equal(s.recent[0].id, "w3-s");
+  });
+
+  it("W4: heldBytes is null while jobs.json is unreadable, a number otherwise [pol186]", () => {
+    const dir = tempDir("mw-jobs-bad-");
+    writeFileSync(join(dir, "jobs.json"), "{not json");
+    assert.equal(make({ stateDir: dir }).q.heldBytes(), null);
+    assert.equal(make().q.heldBytes(), 0);
+  });
+
   it("F6: a cancel requested before a restart ends cancelled, not re-queued", () => {
     const first = make();
     seed(first.q, "enc-cx", "encoding", { cancelRequested: true });
