@@ -163,6 +163,8 @@ interface WeatherRain {
 
 interface WeatherOk {
   status: "ok";
+  /** The server serves the last good forecast with this flag during an outage (as in src/lib/weather.ts). */
+  stale?: true;
   place: string;
   current: WeatherCurrent;
   days: WeatherDay[];
