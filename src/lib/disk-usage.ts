@@ -3,7 +3,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { getHostVitals, parseAllMountpoints, HOST_PROC, HOST_ROOTFS, type HostVitals } from "@/lib/host-metrics";
 import { KeyedMemo } from "@/lib/cache";
-import { byBytesThenName, createLimiter, isSaneClientPath } from "./disk-scan-pure.ts";
+import { busyResult, byBytesThenName, createPathScanLoader, isSaneClientPath, pathScanIsValid } from "./disk-scan-pure.ts";
 
 /**
  * Per-disk "what's using the space" breakdown for the Resources page's HOST
@@ -480,15 +480,13 @@ async function performPathScan(absolutePath: string): Promise<DiskUsageScan> {
 
 /** Same TTL and dedupe contract as diskScanMemo, in a separate memo keyed by
  *  normalised absolute path rather than by disk-group label. */
-const SCAN_BUSY = "Two folder scans are already running. Try again in a moment.";
-const limitPathScans = createLimiter(2);
 const pathScanMemo = new KeyedMemo<DiskUsageScan>({
   key: "diskUsage.byPath",
   ttlMs: CACHE_TTL_MS,
   // A cache hit or a join on an in-flight path never reaches load; a new scan over the limit rejects, so nothing is cached.
-  load: (normalized) => limitPathScans(() => performPathScan(normalized)) ?? Promise.reject(new Error(SCAN_BUSY)),
+  load: createPathScanLoader(2, performPathScan),
   // A failed read (error, nothing listed) is never served from cache.
-  isValid: (scan) => !(scan.error && scan.entries.length === 0),
+  isValid: pathScanIsValid,
 });
 
 export type DirectoryScanResult =
@@ -514,7 +512,8 @@ export async function scanDirectoryContents(
   try {
     return { ok: true, scan: await pathScanMemo.get(normalized, { force: opts?.refresh }) };
   } catch (e) {
-    if (e instanceof Error && e.message === SCAN_BUSY) return { ok: false, status: 429, error: SCAN_BUSY };
+    const busy = busyResult(e);
+    if (busy) return busy;
     throw e;
   }
 }

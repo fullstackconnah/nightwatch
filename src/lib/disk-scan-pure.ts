@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 
@@ -90,4 +91,135 @@ export function readWalkDir<T>(
     const msg = e instanceof Error ? e.message : String(e);
     throw new Error(`cannot read ${rootAbs}: ${msg.split(hostPath).join(rootAbs)}`); // Node's errno text quotes the host path
   }
+}
+
+export const SCAN_BUSY = "Two folder scans are already running. Try again in a moment.";
+
+/** A folder scan is worth caching unless it failed outright (error and nothing listed); a partial result is kept. */
+export function pathScanIsValid(scan: { error?: string | null; entries: unknown[] }): boolean {
+  return !(scan.error && scan.entries.length === 0);
+}
+
+/** Loader for a keyed memo: runs `scan` under a limit of `max`; over the limit it rejects with SCAN_BUSY so nothing is cached. */
+export function createPathScanLoader<T>(max: number, scan: (path: string) => Promise<T>): (path: string) => Promise<T> {
+  const limit = createLimiter(max);
+  return (p) => limit(() => scan(p)) ?? Promise.reject(new Error(SCAN_BUSY));
+}
+
+/** The 429 answer for a SCAN_BUSY rejection, or null for any other error. */
+export function busyResult(e: unknown): { ok: false; status: 429; error: string } | null {
+  return e instanceof Error && e.message === SCAN_BUSY ? { ok: false, status: 429, error: SCAN_BUSY } : null;
+}
+
+export interface DupCandidate {
+  absPath: string;
+  /** Allocated disk space (st.blocks * 512): what deleting this copy frees. */
+  allocated: number;
+}
+
+/** Collects duplicate candidates keyed by the REAL byte length (not the allocated size, which sparse or
+ *  block-rounded files change). Hardlinks count once and files under `minSize` are ignored. */
+export function createDupCollector(minSize: number) {
+  const isFirstPath = newIdentityFilter();
+  const bySize = new Map<number, DupCandidate[]>();
+  return {
+    bySize,
+    consider(absPath: string, allocated: number, identity: string | null, size: number): void {
+      if (size < minSize || !isFirstPath(identity)) return;
+      const list = bySize.get(size) ?? [];
+      list.push({ absPath, allocated });
+      bySize.set(size, list);
+    },
+  };
+}
+
+/** One duplicate group: the first copy stays, the others are removable, and the waste is the disk space they hold. */
+export function buildDupGroup(size: number, hash: string, files: DupCandidate[], rel: (absPath: string) => string) {
+  return {
+    size,
+    hash,
+    files: files.map((f) => rel(f.absPath)),
+    wastedBytes: files.slice(1).reduce((a, f) => a + f.allocated, 0),
+  };
+}
+
+export const SCAN_BUDGET_MS = 60_000;
+export const MAX_ENTRIES = 100_000;
+const YIELD_EVERY = 500; // entries between event-loop yields, so a poll can land mid-walk
+
+export type ScanCapReason = "entries" | "time" | null;
+
+/**
+ * Iterative (no recursion: a deep media tree can visit tens of thousands of directories) walk of a
+ * host-rootfs directory tree. Yields to the event loop every YIELD_EVERY entries. Never follows a
+ * symlink or crosses into another mountpoint; a deeper folder it cannot read counts in skippedDirs.
+ */
+export async function walkFiles(
+  rootAbs: string,
+  hostPathFor: (absPath: string) => string,
+  mountpoints: ReadonlySet<string>,
+  onFile: (absPath: string, bytes: number, mtimeMs: number, identity: string | null, logicalBytes: number) => void,
+  onProgress: (entriesScanned: number) => void,
+): Promise<{ entriesScanned: number; capHit: ScanCapReason; skippedDirs: number }> {
+  const started = Date.now();
+  const stack: string[] = [rootAbs];
+  let entries = 0;
+  let capHit: ScanCapReason = null;
+  let skippedDirs = 0;
+
+  outer: while (stack.length > 0) {
+    if (Date.now() - started > SCAN_BUDGET_MS) {
+      capHit = "time";
+      break;
+    }
+    if (entries >= MAX_ENTRIES) {
+      capHit = "entries";
+      break;
+    }
+
+    const dirAbs = stack.pop()!;
+    const dirHostPath = hostPathFor(dirAbs);
+    const dirents = readWalkDir((p) => fs.readdirSync(p, { withFileTypes: true }), dirHostPath, dirAbs, rootAbs);
+    if (!dirents) {
+      skippedDirs++; // deeper folder unreadable: counted, not fatal (an unreadable root threw)
+      continue;
+    }
+
+    for (const d of dirents) {
+      if (Date.now() - started > SCAN_BUDGET_MS) {
+        capHit = "time";
+        break outer;
+      }
+      if (entries >= MAX_ENTRIES) {
+        capHit = "entries";
+        break outer;
+      }
+      if (d.isSymbolicLink()) continue; // never follow
+
+      entries++;
+      if (entries % YIELD_EVERY === 0) {
+        onProgress(entries);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+
+      const childAbs = dirAbs === "/" ? `/${d.name}` : `${dirAbs}/${d.name}`;
+
+      if (d.isDirectory()) {
+        if (mountpoints.has(childAbs)) continue; // different filesystem: stay on this one, matches du -x elsewhere
+        stack.push(childAbs);
+      } else if (d.isFile()) {
+        const childHostPath = `${dirHostPath}/${d.name}`;
+        try {
+          const st = fs.lstatSync(childHostPath);
+          onFile(childAbs, st.blocks * 512, st.mtimeMs, fileIdentity(st), st.size);
+        } catch {
+          // vanished or permission denied: skip
+        }
+      }
+      // sockets/fifos/devices are neither sized nor descended into
+    }
+  }
+
+  onProgress(entries);
+  return { entriesScanned: entries, capHit, skippedDirs };
 }
