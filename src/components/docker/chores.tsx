@@ -142,8 +142,10 @@ export function Chores(p: ChoresProps) {
   const imageDeleted = (chore: ChoreId, id: string, _r: ImageDeleteResult) => ownerWrite(chore, id)();
   const pruned = (chore: ChoreId, r?: PruneResult) => {
     // The prune row unmounts once its list is empty, so the result lives in the chore note instead.
+    // No result (a failed prune) or an empty text clears the note, so a stale "Removed 2" never outlives a later failure.
     const target = PRUNE[chore]?.target;
-    if (r && target) setDoneNote((s) => ({ ...s, [chore]: pruneResultText(target, r) }));
+    const text = r && target ? pruneResultText(target, r) : "";
+    setDoneNote((s) => ({ ...s, [chore]: text || undefined }));
     void p.refresh().finally(() => setSnaps((s) => snapAfterWrite(s, chore, latest.current[chore])));
   };
 
@@ -220,8 +222,9 @@ export function Chores(p: ChoresProps) {
                     )}
                     {c.count > 0 && c.kind !== "cache" && <span className="dk-count font-mono">{c.count}</span>}
                   </h3>
-                  <p className="dk-note" role={doneNote[c.id] ? "status" : undefined}>
-                    {doneNote[c.id] ? `${doneNote[c.id]}. ` : ""}
+                  <p className="dk-note">
+                    {/* Always mounted (empty = no size), so the live region exists before its text arrives. */}
+                    <span role="status">{doneNote[c.id] ? `${doneNote[c.id]}. ` : ""}</span>
                     {err || (c.count > 0 || c.kind === "cache" ? c.note : emptyNote(c))}
                   </p>
                 </div>
@@ -237,6 +240,7 @@ export function Chores(p: ChoresProps) {
                       itemLabel={prune.label}
                       count={c.count}
                       bytes={c.bytes}
+                      onStart={() => setDoneNote((s) => ({ ...s, [c.id]: undefined }))}
                       onPruned={(r) => pruned(c.id, r)}
                       onFailed={() => pruned(c.id)}
                     />

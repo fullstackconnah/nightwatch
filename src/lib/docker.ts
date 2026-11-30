@@ -594,7 +594,9 @@ export async function pruneReclaimable(target: PruneTarget): Promise<PruneResult
   // Not docker.pruneVolumes(): its scope depends on the daemon version (23+
   // removes anonymous only), so remove the listed orphans by name instead.
   // Not getDiskReclaimSnapshot(): it awaits a 20-70 s df that can fail, and Clear needs no sizes.
-  const [volumeList, containers] = await Promise.all([docker.listVolumes({ abortSignal: AbortSignal.timeout(DOCKER_CALL_MS) }), docker.listContainers({ all: true, abortSignal: AbortSignal.timeout(DOCKER_CALL_MS) })]);
+  const [volumeList, containers] = await Promise.all([docker.listVolumes({ abortSignal: AbortSignal.timeout(DOCKER_CALL_MS) }), docker.listContainers({ all: true, abortSignal: AbortSignal.timeout(DOCKER_CALL_MS) })]).catch((e) => {
+    throw Object.assign(e as object, { phase: "list" }); // tells the route nothing was removed yet
+  });
   const names = orphanVolumeNames(volumeList.Volumes, containers);
   const res = await removeVolumes(names, (name) => docker.getVolume(name).remove({ abortSignal: AbortSignal.timeout(DOCKER_ACTION_MS) }));
   const { removed } = res;

@@ -85,9 +85,9 @@ describe("docker prune route", () => {
     assert.match(d, /pruneImages\(\{ filters: \{ dangling: \["true"\] \}, abortSignal: AbortSignal\.timeout\(DOCKER_ACTION_MS\) \}\)/);
     assert.match(d, /docker\.getVolume\(name\)\.remove\(\{ abortSignal: AbortSignal\.timeout\(DOCKER_ACTION_MS\) \}\)/);
     const r = read("app/api/docker/prune/route.ts");
-    assert.match(r, /if \(isDeadlineError\(e\)\) return PRUNE_TIMEOUT_MESSAGE;/);
+    assert.match(r, /if \(isDeadlineError\(e\)\) return .*PRUNE_TIMEOUT_MESSAGE;/);
     assert.ok(r.indexOf("isDeadlineError(e)") < r.indexOf("Docker failed to prune"));
-    assert.match(r, /isDeadlineError\(e\) \? 504 :/);
+    assert.match(r, /isDeadlineError\(e\) \|\| .*\? 504 :/);
   });
   it("the logs route caps the text", () => {
     assert.match(read("app/api/docker/containers/[id]/logs/route.ts"), /logs: capLogText\(await containerLogs\(id, tail\)\)/);

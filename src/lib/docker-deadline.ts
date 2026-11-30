@@ -8,3 +8,5 @@ export const REMOVE_TIMEOUT_MESSAGE =
 export const isDeadlineError = (e: unknown): boolean => (e as { code?: string } | null)?.code === "ABORT_ERR";
 export const PRUNE_TIMEOUT_MESSAGE =
   "Docker didn't answer in time. The prune may still have gone through, so refresh the list before trying again.";
+/** A deadline on a list call, before any remove started: nothing changed, so a retry is safe. */
+export const PRUNE_NOT_STARTED_MESSAGE = "Docker didn't answer in time. Nothing was removed.";

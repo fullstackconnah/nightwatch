@@ -42,6 +42,7 @@ export function PruneAction({
   bytes,
   onPruned,
   onFailed,
+  onStart,
 }: {
   target: PruneTarget;
   itemLabel: string;
@@ -50,6 +51,8 @@ export function PruneAction({
   onPruned: (result: PruneResult) => void;
   /** A prune that failed part-way still removed some rows: the caller refreshes its list. */
   onFailed?: () => void;
+  /** A new prune is starting: the caller drops the previous result. */
+  onStart?: () => void;
 }) {
   const [step, setStep] = useState<PruneStep>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +61,7 @@ export function PruneAction({
   async function handleConfirm() {
     setStep("busy");
     setError(null);
+    onStart?.();
     try {
       const result = await prune(target);
       setStep("idle");

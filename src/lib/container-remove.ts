@@ -30,7 +30,7 @@ export function removeDecision<T extends Removable>(list: T[] | null, id: string
   return { ok: true, target };
 }
 
-export const removeConfirmText = (name: string) => `Remove ${name}? Its anonymous volumes stay until you clear orphan volumes. Its image can then be deleted. Can't be undone.`;
+export const removeConfirmText = (name: string) => `Remove ${name}? Its image can then be deleted. Can't be undone.`;
 
 /** Docker or proxy failure after the guard passed. */
 export function removeErrorCopy(status: number | "ECONN" | "TIMEOUT", name: string): string {

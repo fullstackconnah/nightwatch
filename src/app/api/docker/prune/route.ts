@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PRUNE_TARGETS, pruneReclaimable, type PruneTarget } from "@/lib/docker";
-import { PRUNE_TIMEOUT_MESSAGE, isDeadlineError } from "@/lib/docker-deadline";
+import { PRUNE_NOT_STARTED_MESSAGE, PRUNE_TIMEOUT_MESSAGE, isDeadlineError } from "@/lib/docker-deadline";
 import { VolumePruneError } from "@/lib/orphan-volumes";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +23,8 @@ function explain(e: unknown, target: PruneTarget): string {
   const message = e instanceof Error ? e.message : String(e);
   const status = (e as { statusCode?: number }).statusCode;
 
-  if (isDeadlineError(e)) return PRUNE_TIMEOUT_MESSAGE;
+  if (e instanceof VolumePruneError && e.deadline) return e.message;
+  if (isDeadlineError(e)) return (e as { phase?: string }).phase === "list" ? PRUNE_NOT_STARTED_MESSAGE : PRUNE_TIMEOUT_MESSAGE;
   if (/ENOTFOUND|ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT|ECONNRESET/.test(message)) {
     return "Can't reach the Docker socket proxy — check that the sidecar container is up.";
   }
@@ -51,7 +52,7 @@ export async function POST(req: NextRequest) {
     const status = (e as { statusCode?: number }).statusCode;
     return NextResponse.json(
       { error: explain(e, target) },
-      { status: isDeadlineError(e) ? 504 : status === 403 ? status : 500 },
+      { status: isDeadlineError(e) || (e instanceof VolumePruneError && e.deadline) ? 504 : status === 403 ? status : 500 },
     );
   }
 }

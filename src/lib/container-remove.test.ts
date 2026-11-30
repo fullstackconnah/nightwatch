@@ -72,7 +72,7 @@ test("DELETE decides before removing, from a fresh read", () => {
 });
 
 test("confirm text", () => {
-  assert.equal(removeConfirmText("web"), "Remove web? Its anonymous volumes stay until you clear orphan volumes. Its image can then be deleted. Can't be undone.");
+  assert.equal(removeConfirmText("web"), "Remove web? Its image can then be deleted. Can't be undone.");
 });
 
 test("error copy per failure, the two 403s differ", () => {
