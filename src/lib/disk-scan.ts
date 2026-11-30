@@ -1,9 +1,15 @@
-import fs from "node:fs";
-import fsp from "node:fs/promises";
 import crypto from "node:crypto";
 import { HOST_ROOTFS } from "@/lib/host-metrics";
 import { getAllHostMountpoints, resolveAbsolutePath } from "@/lib/disk-usage";
-import { fileIdentity, newIdentityFilter, readWalkDir } from "./disk-scan-pure.ts";
+import {
+  SCAN_BUDGET_MS,
+  buildDupGroup,
+  createDupCollector,
+  hashHeadTail,
+  walkFiles,
+  type DupCandidate,
+  type ScanCapReason,
+} from "./disk-scan-pure.ts";
 
 /**
  * On-demand recursive scans for the CONTENTS drill-down's "Find largest
@@ -21,19 +27,18 @@ import { fileIdentity, newIdentityFilter, readWalkDir } from "./disk-scan-pure.t
  * A cap hit is reported honestly to the client as a floor, not a census.
  */
 
-const SCAN_BUDGET_MS = 60_000;
-const MAX_ENTRIES = 100_000;
-const YIELD_EVERY = 500; // entries between event-loop yields, so a poll can land mid-walk
+
+
+
 const JOB_TTL_MS = 30 * 60 * 1000;
 const TOP_FILES = 100;
 const TOP_GROUPS = 50;
 const MIN_DUP_SIZE = 1024 * 1024; // 1 MiB — smaller files aren't worth the hashing cost
-const HASH_CHUNK = 1024 * 1024; // 1 MiB head + 1 MiB tail
 const MAX_HASH_FILES = 5000; // bounds duplicate-hashing I/O independent of the walk's own caps
 
 export type ScanJobKind = "largest-files" | "duplicates";
 export type ScanJobState = "running" | "done" | "error";
-export type ScanCapReason = "entries" | "time" | null;
+export type { ScanCapReason };
 
 export interface LargestFileEntry {
   /** Path relative to the scan root, e.g. "downloads/movie.mkv". */
@@ -46,6 +51,8 @@ export interface LargestFilesResult {
   root: string;
   files: LargestFileEntry[];
   entriesScanned: number;
+  /** Subfolders the walk could not read and skipped. */
+  skippedDirs: number;
   capHit: ScanCapReason;
   durationMs: number;
 }
@@ -65,6 +72,7 @@ export interface DuplicatesResult {
   totalWastedBytes: number;
   entriesScanned: number;
   filesHashed: number;
+  skippedDirs: number;
   capHit: ScanCapReason;
   /** True when MAX_HASH_FILES (or the walk's own time budget, doubled) cut the
    *  hashing pass short — a distinct cap from `capHit`, which is about the
@@ -144,76 +152,12 @@ function hostPathFor(absolutePath: string): string {
   return absolutePath === "/" ? HOST_ROOTFS : `${HOST_ROOTFS}${absolutePath}`;
 }
 
-/**
- * Iterative (no recursion — a 60s budget on a deep media tree can visit tens
- * of thousands of directories, well past a comfortable call-stack depth)
- * walk of a host-rootfs directory tree. Yields to the event loop every
- * YIELD_EVERY entries so this job's own GET poll — and every other request
- * this single Node process is serving — never stalls behind it.
- */
-async function walkFiles(
+function walk(
   rootAbs: string,
-  onFile: (absPath: string, bytes: number, mtimeMs: number, identity: string | null) => void,
+  onFile: (absPath: string, bytes: number, mtimeMs: number, identity: string | null, logicalBytes: number) => void,
   onProgress: (entriesScanned: number) => void,
-): Promise<{ entriesScanned: number; capHit: ScanCapReason }> {
-  const started = Date.now();
-  const mountpoints = getAllHostMountpoints();
-  const stack: string[] = [rootAbs];
-  let entries = 0;
-  let capHit: ScanCapReason = null;
-
-  outer: while (stack.length > 0) {
-    if (Date.now() - started > SCAN_BUDGET_MS) {
-      capHit = "time";
-      break;
-    }
-    if (entries >= MAX_ENTRIES) {
-      capHit = "entries";
-      break;
-    }
-
-    const dirAbs = stack.pop()!;
-    const dirHostPath = hostPathFor(dirAbs);
-    const dirents = readWalkDir((p) => fs.readdirSync(p, { withFileTypes: true }), dirHostPath, dirAbs, rootAbs);
-    if (!dirents) continue; // deeper folder unreadable: skip silently (an unreadable root threw)
-
-    for (const d of dirents) {
-      if (Date.now() - started > SCAN_BUDGET_MS) {
-        capHit = "time";
-        break outer;
-      }
-      if (entries >= MAX_ENTRIES) {
-        capHit = "entries";
-        break outer;
-      }
-      if (d.isSymbolicLink()) continue; // never follow
-
-      entries++;
-      if (entries % YIELD_EVERY === 0) {
-        onProgress(entries);
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-
-      const childAbs = dirAbs === "/" ? `/${d.name}` : `${dirAbs}/${d.name}`;
-
-      if (d.isDirectory()) {
-        if (mountpoints.has(childAbs)) continue; // different filesystem — stay on this one, matches du -x elsewhere
-        stack.push(childAbs);
-      } else if (d.isFile()) {
-        const childHostPath = `${dirHostPath}/${d.name}`;
-        try {
-          const st = fs.lstatSync(childHostPath);
-          onFile(childAbs, st.blocks * 512, st.mtimeMs, fileIdentity(st));
-        } catch {
-          // vanished or permission denied — skip
-        }
-      }
-      // sockets/fifos/devices are neither sized nor descended into
-    }
-  }
-
-  onProgress(entries);
-  return { entriesScanned: entries, capHit };
+) {
+  return walkFiles(rootAbs, hostPathFor, getAllHostMountpoints(), onFile, onProgress);
 }
 
 async function runLargestFiles(job: ScanJob, rootAbs: string): Promise<void> {
@@ -222,23 +166,24 @@ async function runLargestFiles(job: ScanJob, rootAbs: string): Promise<void> {
   // is cheap even across 100k files — no need for a real heap.
   const top: LargestFileEntry[] = [];
   function consider(absPath: string, bytes: number, mtimeMs: number) {
-    if (top.length >= TOP_FILES && bytes <= top[top.length - 1].bytes) return;
+    const last = top[top.length - 1];
+    if (top.length >= TOP_FILES && (bytes < last.bytes || (bytes === last.bytes && relFromRoot(rootAbs, absPath) >= last.path))) return;
     const entry: LargestFileEntry = { path: relFromRoot(rootAbs, absPath), bytes, mtime: mtimeMs };
-    const idx = top.findIndex((e) => e.bytes < bytes);
+    const idx = top.findIndex((e) => e.bytes < bytes || (e.bytes === bytes && e.path > entry.path));
     if (idx === -1) top.push(entry);
     else top.splice(idx, 0, entry);
     if (top.length > TOP_FILES) top.length = TOP_FILES;
   }
 
   try {
-    const { entriesScanned, capHit } = await walkFiles(
+    const { entriesScanned, capHit, skippedDirs } = await walk(
       rootAbs,
       consider,
       (n) => {
         job.progress.entriesScanned = n;
       },
     );
-    job.result = { root: rootAbs, files: top, entriesScanned, capHit, durationMs: Date.now() - started };
+    job.result = { root: rootAbs, files: top, entriesScanned, skippedDirs, capHit, durationMs: Date.now() - started };
     job.state = "done";
   } catch (e) {
     job.error = errMsg(e);
@@ -248,53 +193,14 @@ async function runLargestFiles(job: ScanJob, rootAbs: string): Promise<void> {
   }
 }
 
-/** Hashes the first 1MiB and, for files larger than that, the last 1MiB —
- *  never the whole file, so a multi-GB media file costs at most 2MiB of
- *  reads. This is a strong "probably identical" signal, not a byte-exact
- *  comparison; results must always be labeled accordingly (see
- *  disk-scan-jobs.tsx's copy). The file handle is opened, read, and closed
- *  within this one call — never held open across a job's poll boundary. */
-async function hashHeadTail(hostPath: string, size: number): Promise<string | null> {
-  let fd: fsp.FileHandle | null = null;
-  try {
-    fd = await fsp.open(hostPath, "r");
-    const hash = crypto.createHash("sha256");
-
-    const headLen = Math.min(HASH_CHUNK, size);
-    const headBuf = Buffer.alloc(headLen);
-    await fd.read(headBuf, 0, headLen, 0);
-    hash.update(headBuf);
-
-    if (size > HASH_CHUNK) {
-      const tailLen = Math.min(HASH_CHUNK, size);
-      const tailStart = size - tailLen;
-      const tailBuf = Buffer.alloc(tailLen);
-      await fd.read(tailBuf, 0, tailLen, tailStart);
-      hash.update(tailBuf);
-    }
-
-    return hash.digest("hex");
-  } catch {
-    return null; // unreadable — skip silently, same posture as du's denied paths
-  } finally {
-    if (fd) await fd.close().catch(() => {});
-  }
-}
-
 async function runDuplicates(job: ScanJob, rootAbs: string): Promise<void> {
   const started = Date.now();
-  const bySize = new Map<number, { hostPath: string; absPath: string }[]>();
-
-  const isFirstPath = newIdentityFilter();
-  function consider(absPath: string, bytes: number, _mtimeMs: number, identity: string | null) {
-    if (bytes < MIN_DUP_SIZE || !isFirstPath(identity)) return;
-    const list = bySize.get(bytes) ?? [];
-    list.push({ hostPath: hostPathFor(absPath), absPath });
-    bySize.set(bytes, list);
-  }
+  const { bySize, consider: collect } = createDupCollector(MIN_DUP_SIZE);
+  const consider = (absPath: string, allocated: number, _mtimeMs: number, identity: string | null, size: number) =>
+    collect(absPath, allocated, identity, size);
 
   try {
-    const { entriesScanned, capHit } = await walkFiles(
+    const { entriesScanned, capHit, skippedDirs } = await walk(
       rootAbs,
       consider,
       (n) => {
@@ -313,28 +219,23 @@ async function runDuplicates(job: ScanJob, rootAbs: string): Promise<void> {
     const groups: DuplicateGroup[] = [];
 
     outer: for (const [size, candidates] of sizeGroups) {
-      const hashToFiles = new Map<string, string[]>();
+      const hashToFiles = new Map<string, DupCandidate[]>();
       for (const c of candidates) {
         if (filesHashed >= MAX_HASH_FILES || Date.now() - started > SCAN_BUDGET_MS * 2) {
           hashCapHit = true;
           break outer;
         }
-        const hash = await hashHeadTail(c.hostPath, size);
+        const hash = await hashHeadTail(hostPathFor(c.absPath), size);
         filesHashed++;
         if (filesHashed % 200 === 0) await new Promise((resolve) => setImmediate(resolve));
         if (hash == null) continue;
         const list = hashToFiles.get(hash) ?? [];
-        list.push(c.absPath);
+        list.push(c);
         hashToFiles.set(hash, list);
       }
       for (const [hash, files] of hashToFiles) {
         if (files.length < 2) continue;
-        groups.push({
-          size,
-          hash,
-          files: files.map((f) => relFromRoot(rootAbs, f)),
-          wastedBytes: size * (files.length - 1),
-        });
+        groups.push(buildDupGroup(size, hash, files, (p) => relFromRoot(rootAbs, p)));
       }
     }
 
@@ -349,6 +250,7 @@ async function runDuplicates(job: ScanJob, rootAbs: string): Promise<void> {
       totalWastedBytes,
       entriesScanned,
       filesHashed,
+      skippedDirs,
       capHit,
       hashCapHit,
       durationMs: Date.now() - started,

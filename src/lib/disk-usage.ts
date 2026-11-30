@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { getHostVitals, parseAllMountpoints, HOST_PROC, HOST_ROOTFS, type HostVitals } from "@/lib/host-metrics";
 import { KeyedMemo } from "@/lib/cache";
+import { busyResult, byBytesThenName, createPathScanLoader, isSaneClientPath, pathScanIsValid } from "./disk-scan-pure.ts";
 
 /**
  * Per-disk "what's using the space" breakdown for the Resources page's HOST
@@ -261,7 +262,7 @@ async function performScan(label: string, group: DiskGroup): Promise<DiskUsageSc
       entries.push({ name: c.name, bytes, kind: "file", path: entryPath(c.name) });
     }
 
-    entries.sort((a, b) => b.bytes - a.bytes);
+    entries.sort(byBytesThenName);
     const top = entries.slice(0, TOP_N);
     const rest = entries.slice(TOP_N);
     const otherBytes = rest.reduce((a, e) => a + e.bytes, 0);
@@ -335,6 +336,7 @@ export async function scanDiskUsage(label: string, opts?: { refresh?: boolean })
  */
 export function resolveAbsolutePath(requested: string): string | null {
   if (typeof requested !== "string" || requested.length === 0 || !requested.startsWith("/")) return null;
+  if (!isSaneClientPath(requested)) return null;
   const normalized = path.posix.normalize(requested);
   if (normalized.length > 1 && normalized.endsWith("/")) return null;
   return normalized;
@@ -481,12 +483,15 @@ async function performPathScan(absolutePath: string): Promise<DiskUsageScan> {
 const pathScanMemo = new KeyedMemo<DiskUsageScan>({
   key: "diskUsage.byPath",
   ttlMs: CACHE_TTL_MS,
-  load: (normalized) => performPathScan(normalized),
+  // A cache hit or a join on an in-flight path never reaches load; a new scan over the limit rejects, so nothing is cached.
+  load: createPathScanLoader(2, performPathScan),
+  // A failed read (error, nothing listed) is never served from cache.
+  isValid: pathScanIsValid,
 });
 
 export type DirectoryScanResult =
   | { ok: true; scan: DiskUsageScan }
-  | { ok: false; status: 400; error: string };
+  | { ok: false; status: 400 | 429; error: string };
 
 /**
  * Scans an arbitrary directory (client-supplied `absolutePath`, validated via
@@ -504,5 +509,11 @@ export async function scanDirectoryContents(
   const normalized = resolveAbsolutePath(absolutePath);
   if (!normalized) return { ok: false, status: 400, error: "invalid or unsafe path" };
 
-  return { ok: true, scan: await pathScanMemo.get(normalized, { force: opts?.refresh }) };
+  try {
+    return { ok: true, scan: await pathScanMemo.get(normalized, { force: opts?.refresh }) };
+  } catch (e) {
+    const busy = busyResult(e);
+    if (busy) return busy;
+    throw e;
+  }
 }
