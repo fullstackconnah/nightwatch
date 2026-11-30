@@ -532,7 +532,10 @@ export function KioskSunroomParticles({
     const streaks: Array<StreakSpec & { x: number; y: number }> = [];
     let live = 0;
     let streakSpawnAcc = 0;
-    let rainKey = "";
+    let rainBand: RainBand | null = null;
+    let rainWind = NaN;
+    let rainW = NaN;
+    let rainH = NaN;
     let rp: RainParams | null = null;
 
     // Lightning schedule: armed when a storm starts, disarmed when it ends.
@@ -791,9 +794,11 @@ export function KioskSunroomParticles({
 
       // --- A. Rain streaks ---
       if (p.band !== "none") {
-        const key = `${p.band}|${p.windKmh}|${width}|${height}`;
-        if (key !== rainKey || !rp) {
-          rainKey = key;
+        if (!rp || p.band !== rainBand || p.windKmh !== rainWind || width !== rainW || height !== rainH) {
+          rainBand = p.band;
+          rainWind = p.windKmh;
+          rainW = width;
+          rainH = height;
           rp = rainParams(p.band, p.windKmh, width, height);
         }
         const params = rp;
