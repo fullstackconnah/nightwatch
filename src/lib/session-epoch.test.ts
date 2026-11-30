@@ -338,15 +338,19 @@ describe("session epoch: source guards (PR B)", () => {
     assert.match(s, /sessionEpoch\(\),\s*elevation \? await kioskPinTag/);
   });
   it("the password route bumps the higher of both stores, writes auth.json first, mirrors into the config, then re-issues the cookie", () => {
-    const s = read("../app/api/settings/password/route.ts");
-    assert.match(s, /Math\.max\(epochOf\(auth\.sessionEpoch\), epochOf\(current\.system\?\.sessionEpoch\)\) \+ 1/);
-    assert.match(s, /adminPasswordHash: newHash, sessionEpoch: nextEpoch/);
-    assert.match(s, /saveAuthState\(\{[^}]*v: 2, adminPasswordHash: newHash[^}]*\}\)/);
-    assert.match(s, /Number\.isSafeInteger\(nextEpoch\)/);
-    assert.doesNotMatch(s, /save failed/, "a failed config mirror no longer answers 500: the password has changed");
-    assert.ok(s.indexOf("saveAuthState(") < s.indexOf("saveConfig(next)"));
-    assert.ok(s.indexOf("saveConfig(next)") < s.indexOf("res.cookies.set(SESSION_COOKIE"));
-    assert.match(s, /createSessionToken\(epochOf\(nextEpoch\)\)/);
+    // The bump moved into bumpSessionEpoch (config.ts, shared with "Sign out everywhere"); the route calls it, then re-issues the cookie.
+    const r = read("../app/api/settings/password/route.ts");
+    const s = read("./config.ts");
+    const fn = s.slice(s.indexOf("export function bumpSessionEpoch"), s.indexOf("export function publicHost"));
+    assert.match(fn, /Math\.max\(epochOf\(auth\.sessionEpoch\), epochOf\(current\.system\?\.sessionEpoch\)\) \+ 1/);
+    assert.match(fn, /sessionEpoch: nextEpoch/);
+    assert.match(fn, /saveAuthState\(\{[^}]*v: 2, \.\.\.extra[^}]*\}\)/);
+    assert.match(fn, /Number\.isSafeInteger\(nextEpoch\)/);
+    assert.doesNotMatch(fn, /save failed/, "a failed config mirror no longer answers 500: the password has changed");
+    assert.ok(fn.indexOf("saveAuthState(") < fn.indexOf("saveConfig("));
+    assert.match(r, /bumpSessionEpoch\(\{ adminPasswordHash: newHash \}\)/);
+    assert.ok(r.indexOf("bumpSessionEpoch(") < r.indexOf("res.cookies.set(SESSION_COOKIE"));
+    assert.match(r, /createSessionToken\(epochOf\(bump\.epoch\)\)/);
   });
   it("instrumentation seeds auth.json on the Node runtime", () => assert.match(read("../instrumentation.ts"), /seedAuthState\(\)/));
   it("the System-card save keeps the stored epoch by spreading the existing system", () => {

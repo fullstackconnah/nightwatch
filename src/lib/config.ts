@@ -704,6 +704,43 @@ export function sessionEpoch(): number {
   return Math.max(epochOf(loadAuthState().sessionEpoch), epochOf(loadConfig().system?.sessionEpoch));
 }
 
+export type EpochBump = { ok: true; epoch: number; updatedAt: string } | { ok: false; error: string };
+
+/**
+ * Ends every session by raising the epoch (the one writer; the password change and "Sign out everywhere" share it).
+ * `extra` is merged into both stores (the password change's new hash). auth.json first: it owns the epoch, so a crash
+ * between the two writes still revokes (the config is only a mirror for a rollback). A failed mirror still answers ok.
+ */
+export function bumpSessionEpoch(extra: { adminPasswordHash?: string } = {}): EpochBump {
+  const now = new Date().toISOString();
+  let current: AppConfig;
+  let auth: AuthState;
+  try {
+    current = loadConfigForSave();
+    auth = readAuthStateForSave();
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+  // The higher of both stores, so a stale config copy can never hand out an epoch an old session already holds.
+  const nextEpoch = Math.max(epochOf(auth.sessionEpoch), epochOf(current.system?.sessionEpoch)) + 1;
+  if (!Number.isSafeInteger(nextEpoch)) return { ok: false, error: "The sign-out counter is out of range, so nothing was saved." };
+  try {
+    // Like seedAuthState: a not-yet-v2 auth.json would otherwise hide the config's hash once it is v 2.
+    const seededHash = auth.v !== 2 ? current.system?.adminPasswordHash?.trim() : undefined;
+    const seed = seededHash ? { adminPasswordHash: seededHash } : {};
+    saveAuthState({ ...auth, ...seed, v: 2, ...extra, sessionEpoch: nextEpoch, updatedAt: now });
+  } catch (e) {
+    console.error("session epoch save auth state", e);
+    return { ok: false, error: saveErrorText(e) };
+  }
+  try {
+    saveConfig({ ...current, system: { ...current.system, ...extra, sessionEpoch: nextEpoch, updatedAt: now } });
+  } catch (e) {
+    console.error("session epoch mirror to config failed", e);
+  }
+  return { ok: true, epoch: nextEpoch, updatedAt: now };
+}
+
 export function publicHost(): string {
   return process.env.PUBLIC_HOST || "homelab.local";
 }

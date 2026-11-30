@@ -3,7 +3,7 @@ import { contentLengthError } from "@/lib/upload-limit";
 import bcrypt from "bcryptjs";
 import { candidatePasswordHashes } from "@/lib/auth-server";
 import { SESSION_COOKIE, createSessionToken, sessionCookieOptions } from "@/lib/auth";
-import { epochOf, loadConfigForSave, readAuthStateForSave, saveAuthState, saveConfig, saveErrorText, type AppConfig, type AuthState } from "@/lib/config";
+import { bumpSessionEpoch, epochOf } from "@/lib/config";
 import { isSecureRequest } from "@/lib/oidc-origin";
 import { isPasswordOverBytes } from "@/lib/settings-field-checks";
 import { checkCurrentPassword, currentPasswordLimiter } from "@/lib/step-up";
@@ -76,43 +76,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Current password is incorrect" }, { status: 401 });
   }
   const newHash = bcrypt.hashSync(newPassword, BCRYPT_ROUNDS);
-  const now = new Date().toISOString();
-  let current: AppConfig;
-  let auth: AuthState;
-  try {
-    current = loadConfigForSave();
-    auth = readAuthStateForSave();
-  } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
-  }
-  // The higher of both stores, so a stale config copy can never hand out an epoch an old session already holds.
-  const nextEpoch = Math.max(epochOf(auth.sessionEpoch), epochOf(current.system?.sessionEpoch)) + 1;
-  if (!Number.isSafeInteger(nextEpoch)) {
-    return NextResponse.json({ error: "The sign-out counter is out of range, so nothing was saved." }, { status: 500 });
-  }
-  const next: AppConfig = {
-    ...current,
-    system: { ...current.system, adminPasswordHash: newHash, sessionEpoch: nextEpoch, updatedAt: now },
-  };
+  // auth.json first, then the config mirror; a failed mirror still answers ok (the password HAS changed). See bumpSessionEpoch.
+  const bump = bumpSessionEpoch({ adminPasswordHash: newHash });
+  if (!bump.ok) return NextResponse.json({ error: bump.error }, { status: 500 });
 
-  // auth.json first: it owns the epoch and the hash. A crash between the two writes leaves the new password in force (the config is only a mirror for a rollback).
-  try {
-    saveAuthState({ ...auth, v: 2, adminPasswordHash: newHash, sessionEpoch: nextEpoch, updatedAt: now });
-  } catch (e) {
-    console.error("settings/password save auth state", e);
-    return NextResponse.json({ error: saveErrorText(e) }, { status: 500 });
-  }
-  try {
-    saveConfig(next);
-  } catch (e) {
-    // The password HAS changed (auth.json is written), so this still answers ok; only the rollback mirror is stale.
-    console.error("settings/password mirror to config failed", e);
-  }
-
-  const res = NextResponse.json({ ok: true, updatedAt: now });
+  const res = NextResponse.json({ ok: true, updatedAt: bump.updatedAt });
   // The changing browser would otherwise be signed out by its own change; if minting fails the password is saved, sign in again.
   try {
-    res.cookies.set(SESSION_COOKIE, await createSessionToken(epochOf(nextEpoch)), sessionCookieOptions(isSecureRequest(req)));
+    res.cookies.set(SESSION_COOKIE, await createSessionToken(epochOf(bump.epoch)), sessionCookieOptions(isSecureRequest(req)));
   } catch (e) {
     console.error("settings/password re-issue session", e);
   }

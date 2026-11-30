@@ -15,7 +15,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ExternalLink, RefreshCw, Save } from "lucide-react";
+import { ExternalLink, LogOut, RefreshCw, Save } from "lucide-react";
 import { WriteAction } from "@/components/strips/write-action";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -167,6 +167,35 @@ function ChangePasswordCard({ data }: { data: Data }) {
           <Save size={13} /> Save
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Ends every session on the server (the epoch), this browser included; the server answers with the cookie cleared. */
+function SignOutEverywhereCard() {
+  async function run() {
+    await postJson("/api/auth/logout", { everywhere: true });
+    // Same as the nav's Sign out: this machine's saved log output goes too; a storage failure never blocks it.
+    await import("@/lib/log-archive").then((m) => m.clearArchive()).catch(() => {});
+    window.location.href = "/login";
+    await new Promise<never>(() => {}); // stay on "Signing out…" until the page unloads
+  }
+  return (
+    <div className="flex items-center justify-between gap-3 flex-wrap">
+      <p className="text-[0.7rem] text-ink-dim flex-1 min-w-[14rem]">
+        Ends every session on the server: every browser, and the kiosk&apos;s admin unlock. Use it when a device is lost or a session was copied.
+      </p>
+      <WriteAction
+        label="Sign out everywhere"
+        icon={<LogOut size={12} />}
+        say="Sign out every browser and the kiosk, including this one?"
+        yes="Yes, sign out"
+        danger
+        flight="Signing out…"
+        failure="Couldn’t sign out"
+        softFailure={(e) => (e instanceof Error && e.message ? e.message : null)}
+        run={run}
+      />
     </div>
   );
 }
@@ -780,6 +809,9 @@ export function AccessBody({ data, mutate }: { data: Data; mutate: Mutate }) {
       </Sub>
       <Sub title="Change password">
         <ChangePasswordCard data={data} />
+      </Sub>
+      <Sub title="Sign out everywhere">
+        <SignOutEverywhereCard />
       </Sub>
       <Sub title="System">
         <SystemConfigCard data={data} mutate={mutate} />

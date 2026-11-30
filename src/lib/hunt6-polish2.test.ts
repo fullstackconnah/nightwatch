@@ -18,6 +18,14 @@ describe("hunt 6 polish 2: fixed error text", () => {
       const c = catchOf(read(`../app/api/settings/${dir}route.ts`));
       assert.ok(!c.includes("e.message"));
       // hunt 32: saveErrorText(e) is "save failed" unless the data folder is unwritable
+      if (dir === "password/") {
+        // the epoch bump and save moved into bumpSessionEpoch (hunt 186): the route forwards its error text
+        assert.ok(read("../app/api/settings/password/route.ts").includes("{ error: bump.error }"));
+        const h = read("./config.ts");
+        const b = h.slice(h.indexOf("export function bumpSessionEpoch"));
+        assert.ok(b.slice(0, b.indexOf("\n}\n")).includes("error: saveErrorText(e)"));
+        return;
+      }
       assert.ok(c.includes('{ error: "save failed" }') || c.includes("{ error: saveErrorText(e) }"));
       assert.ok(c.includes("console.error("));
     });
