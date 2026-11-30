@@ -166,6 +166,11 @@ try {
       await tile.screenshot({ path: join(OUT_DIR, `backup-${STATE}-${name}-tile.png`) });
       await page.screenshot({ path: join(OUT_DIR, `backup-${STATE}-${name}-page.png`), fullPage: true });
       if (STATE === "loading" || STATE === "fetch-failed") await crop(tile, `tile-${STATE}-${name}.png`);
+      if (STATE === "future") { // fixtures/backup-status/future.json: every stamp is about 30 days after FIXED_NOW
+        await crop(tile, `tile-future-${name}.png`);
+        const text = await tile.innerText();
+        check(`P185 future stamp is late @ ${name}`, text.includes("ahead of this server") && !text.includes("just now") && /stale|late/i.test(text), { text });
+      }
       await context.close();
       continue;
     }
