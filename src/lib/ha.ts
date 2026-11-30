@@ -506,7 +506,7 @@ async function setClimateTemp(entityId: string, temperature: number): Promise<Ha
   const min = numberOrNull(attrs.min_temp);
   const max = numberOrNull(attrs.max_temp);
   if (min != null && max != null && (temperature < min || temperature > max)) {
-    return { ok: false, status: "invalid", detail: `Set a temperature between ${min} and ${max}.` };
+    return { ok: false, status: "invalid", detail: `Set a temperature between ${min}° and ${max}°.` };
   }
   return callService("climate", "set_temperature", entityId, { temperature });
 }

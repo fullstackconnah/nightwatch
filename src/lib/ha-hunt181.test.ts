@@ -139,13 +139,24 @@ describe("190 set_temp refuses out-of-range values", () => {
     assert.equal((await setTemp(22)).ok, true);
     assert.equal(posts[0]?.body.temperature, 22);
   });
+  it("accepts exactly min and exactly max", async () => {
+    fakeHa({ attributes: { min_temp: 16, max_temp: 30 } });
+    for (const t of [16, 30]) assert.equal((await setTemp(t)).ok, true);
+    assert.deepEqual(posts.map((p) => p.body.temperature), [16, 30]);
+  });
+  it("the assistant climate.temp case speaks the refusal detail", () => {
+    // No route harness exists; assert on source like the sibling route tests.
+    const src = fs.readFileSync(new URL("../app/kiosk/api/assistant/route.ts", import.meta.url), "utf8");
+    const block = src.slice(src.indexOf('case "climate.temp"'), src.indexOf('case "climate.mode"'));
+    assert.match(block, /r\.status === "invalid" && r\.detail \? r\.detail/);
+  });
   it("refuses above max and below min with no service call, never clamping", async () => {
     fakeHa({ attributes: { min_temp: 16, max_temp: 30 } });
     for (const t of [35, 10]) {
       const r = await setTemp(t);
       assert.equal(r.ok, false);
       assert.equal(r.status, "invalid");
-      assert.equal(r.detail, "Set a temperature between 16 and 30.");
+      assert.equal(r.detail, "Set a temperature between 16° and 30°.");
     }
     assert.equal(posts.length, 0);
   });

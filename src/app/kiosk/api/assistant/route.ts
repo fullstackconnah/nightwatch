@@ -65,9 +65,9 @@ function reply(body: AssistantResponse, status = 200): NextResponse {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-async function runHaAction(req: HaActionRequest): Promise<{ ok: boolean; detail?: string }> {
+async function runHaAction(req: HaActionRequest): Promise<{ ok: boolean; status?: string; detail?: string }> {
   const result = await performHaAction(req);
-  return result.ok ? { ok: true } : { ok: false, detail: result.detail };
+  return result.ok ? { ok: true } : { ok: false, status: result.status, detail: result.detail };
 }
 
 /** Polls a hermes ask job to completion. Returns null on timeout or failure —
@@ -156,7 +156,8 @@ export async function POST(req: NextRequest) {
       case "climate.temp": {
         const temperature = Math.min(MAX_TEMP, Math.max(MIN_TEMP, intent.temperature));
         const r = await runHaAction({ entityId: intent.entityId, action: "set_temp", temperature });
-        return reply({ ok: r.ok, say: r.ok ? intent.say : "That didn't work.", kind: intent.kind });
+        // ha.ts refuses a value outside the entity's own limits; say the allowed range, not a bare failure.
+        return reply({ ok: r.ok, say: r.ok ? intent.say : (r.status === "invalid" && r.detail ? r.detail : "That didn't work."), kind: intent.kind });
       }
 
       case "climate.mode": {
