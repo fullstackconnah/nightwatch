@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { advanceBaseline, computeDriveVerdict, hasSectorTrouble, smartHits } from "./smart-verdict.ts";
+import { smartStale } from "./attention-copy.ts";
 import { SMART_COLLECTOR_STALE_MS } from "./types/smart.ts";
 import type { AtaAttribute, DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
 
@@ -92,4 +93,12 @@ test("a bad drive still raises one bad hit, not two", () => {
 test("a bad array integrity raises the array hit", () => {
   const integrity = { verdict: "bad", reasons: ["RAID array md0 degraded (1/2)"] } as unknown as SmartSnapshot["integrity"];
   assert.deepEqual(smartHits(snap({ integrity }), new Map(), null).map((h) => h.subject), ["array"]);
+});
+
+test("H208-fix1: a skewed or bad timestamp shows the no-reading copy, not 'ahead' text", () => {
+  for (const ago of ["ahead of this server", "—"]) assert.match(smartStale(ago).detail, /^No reading has come in./);
+  assert.match(smartStale("3h ago").detail, /^The last reading was 3h ago./);
+});
+test("H208-fix1: a missing collector age with no snapshot error raises no smart-collector hit", () => {
+  assert.deepEqual(smartHits(snap({ collectorAgeMs: null, collectorTs: null }), new Map(), null).filter((h) => h.subject === "smart-collector"), []);
 });
