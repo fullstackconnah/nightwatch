@@ -663,7 +663,7 @@ export function DriveHealthPanel() {
       <div className="flex items-baseline justify-between gap-2 mb-3">
         <div className="flex items-baseline gap-2 min-w-0">
           <span className="microlabel">DRIVE HEALTH</span>
-          <span className={cn("microlabel", VERDICT_TEXT_STRONG[verdictLine.tone])}>
+          <span data-testid="drive-health-headline" className={cn("microlabel", VERDICT_TEXT_STRONG[verdictLine.tone])}>
             {verdictLine.text}
           </span>
         </div>

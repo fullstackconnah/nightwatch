@@ -445,7 +445,7 @@ async function driveHeadlineH211(run, w) {
   const step = (state, snap, want) =>
     run(`drive-headline-${state}`, "metric=disk", async (page) => {
       const panel = page.locator(".panel", { has: page.getByText("DRIVE HEALTH", { exact: true }) }).last();
-      const headline = panel.locator("div.min-w-0 > span.microlabel").last();
+      const headline = panel.getByTestId("drive-health-headline");
       await headline.waitFor({ timeout: SLOW });
       const where = `drive-headline-${state}@${w}`;
       check(`headline is "${want}"`, where, (await headline.innerText()).trim() === want, await headline.innerText());
@@ -639,7 +639,7 @@ try {
 }
 check("page errors", "all", pageErrors.length === 0, pageErrors.slice(0, 10));
 // A mistyped SHOTS_ONLY would otherwise run the default sections and look green.
-check("SHOTS_ONLY names a known section", "all", !ONLY || ["hint-pages", "load-failed", "scan-root", "gpu-na", "processes-poll-failed", "series-gap", "disk-h195-ui"].includes(ONLY), ONLY);
+check("SHOTS_ONLY names a known section", "all", !ONLY || ["hint-pages", "load-failed", "scan-root", "gpu-na", "processes-poll-failed", "series-gap", "disk-h195-ui", "drive-headline-h211"].includes(ONLY), ONLY);
 if (ONLY === "hint-pages") {
   check("hint-pages ran every check", "all", hpRan === HP_PER_WIDTH * VIEWPORTS.length, { ran: hpRan, expected: HP_PER_WIDTH * VIEWPORTS.length });
   console.log(`hint-pages: ${hpPass}/${HP_PER_WIDTH * VIEWPORTS.length} pass`);
