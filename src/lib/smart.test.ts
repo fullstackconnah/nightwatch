@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceBaseline, computeDriveVerdict, hasSectorTrouble, smartHits } from "./smart-verdict.ts";
+import { type SectorState, advanceBaseline, computeDriveVerdict, hasSectorTrouble, smartHits } from "./smart-verdict.ts";
 import { smartStale } from "./attention-copy.ts";
 import { SMART_COLLECTOR_STALE_MS } from "./types/smart.ts";
 import type { AtaAttribute, DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
@@ -113,31 +113,34 @@ test("H210-1: a missing smart.json raises no hit; an unreadable one still warns"
   assert.deepEqual(smartHits(snap({ ...none, error: MISSING }), new Map(), null), []);
   assert.deepEqual(smartHits(snap({ ...none, error: "smart.json could not be read" }), new Map(), null).map((h) => h.subject), ["smart-collector"]);
 });
-test("H210-2: sector warnings fire on the first sighting and on growth, not on a steady count", () => {
-  const sectors = new Map<string, number>();
+const DAY = 24 * 3_600_000;
+test("H210-2: a sector warning stays 7 days after the last growth, then clears until new growth", () => {
+  const sectors = new Map<string, SectorState>();
   const at = (n: number) => snap({}, [drive({ verdict: "warn", reasons: [`${n} reallocated sector ct`], ata: [attr(5, "Reallocated_Sector_Ct", n)] })]);
-  const probe = (n: number) => { const s = at(n); const h = smartHits(s, new Map(), null, sectors); advanceBaseline(s, new Map(), sectors); return h.length; };
-  assert.equal(probe(0), 0);
-  assert.equal(probe(4), 1);
-  assert.equal(probe(4), 0);
-  assert.equal(probe(6), 1);
-  assert.equal(probe(6), 0);
+  const probe = (n: number, day: number) => { const s = at(n); const h = smartHits(s, new Map(), null, sectors, day * DAY); advanceBaseline(s, new Map(), sectors, day * DAY); return h.length; };
+  assert.equal(probe(0, 0), 0);
+  assert.equal(probe(4, 1), 1);
+  assert.equal(probe(4, 2), 1);
+  assert.equal(probe(4, 7.9), 1);
+  assert.equal(probe(4, 9), 0);
+  assert.equal(probe(6, 9.5), 1);
+  assert.equal(probe(6, 12), 1);
 });
 test("H210-2: sectors sum across ids 5, 197 and 198, and a lost drive keeps its count", () => {
   const sectors = new Map<string, number>();
   const d = drive({ verdict: "warn", reasons: ["2 reallocated sector ct"], ata: [attr(5, "Reallocated_Sector_Ct", 2), attr(197, "Current_Pending_Sector", 1)] });
-  advanceBaseline(snap({}, [d]), new Map(), sectors);
-  assert.equal(sectors.get("/dev/sda"), 3);
-  assert.deepEqual(smartHits(snap({}, [d]), new Map(), null, sectors), []);
+  advanceBaseline(snap({}, [d]), new Map(), sectors, 0);
+  assert.equal(sectors.get("/dev/sda")?.count, 3);
+  assert.deepEqual(smartHits(snap({}, [d]), new Map(), null, sectors, 8 * DAY), []);
   advanceBaseline(snap({}, [drive({ verdict: "unknown", smartAvailable: false })]), new Map(), sectors);
-  assert.equal(sectors.get("/dev/sda"), 3);
+  assert.equal(sectors.get("/dev/sda")?.count, 3);
 });
 test("H210-3: standby keeps the baseline and raises nothing", () => {
   const verdicts = new Map<string, HealthVerdict>([["/dev/sda", "warn"]]);
-  const sectors = new Map<string, number>([["/dev/sda", 3]]);
+  const sectors = new Map<string, SectorState>([["/dev/sda", { count: 3, grewAt: 0 }]]);
   const asleep = snap({}, [drive({ verdict: "unknown", smartAvailable: false, standby: true })]);
   assert.deepEqual(smartHits(asleep, verdicts, null, sectors), []);
   advanceBaseline(asleep, verdicts, sectors);
   assert.equal(verdicts.get("/dev/sda"), "warn");
-  assert.equal(sectors.get("/dev/sda"), 3);
+  assert.equal(sectors.get("/dev/sda")?.count, 3);
 });

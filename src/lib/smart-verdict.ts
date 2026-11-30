@@ -88,6 +88,17 @@ export function hasSectorTrouble(d: DriveHealth): boolean {
   return sectorCount(d) > 0;
 }
 
+/** A sector warning stays up this long after the count last grew (hits are not stored, the report is recomputed every 30 s). */
+export const SECTOR_WARN_MS = 7 * 24 * 3_600_000;
+/** Per drive: the last sector count seen and when it last grew. */
+export type SectorState = { count: number; grewAt: number };
+
+function sectorWarns(d: DriveHealth, prev: SectorState | undefined, now: number): boolean {
+  const count = sectorCount(d);
+  // shortcut: the map is in memory, so a restart re-warns any nonzero count for 7 days; persist it if that gets noisy.
+  return count > 0 && (count > (prev?.count ?? 0) || now - (prev?.grewAt ?? 0) < SECTOR_WARN_MS);
+}
+
 export type SmartHit = { subject: string; severity: "warn" | "bad"; copy: AlertCopy };
 
 /**
@@ -99,7 +110,7 @@ export type SmartHit = { subject: string; severity: "warn" | "bad"; copy: AlertC
  * ok or warn and is not asleep; a sleeping disk reads unknown by design.
  * `ago` is the collector age as text ("3h ago"), null when there is no timestamp.
  */
-export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, ago: string | null, sectors: Map<string, number> = new Map()): SmartHit[] {
+export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, ago: string | null, sectors: Map<string, SectorState> = new Map(), now: number = Date.now()): SmartHit[] {
   const hits: SmartHit[] = [];
   if (snapshot.error === SMART_JSON_MISSING) { /* never installed: no card */ }
   else if (snapshot.error) hits.push({ subject: "smart-collector", severity: "warn", copy: smartUnreadable() });
@@ -115,7 +126,7 @@ export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthV
     else if (drive.verdict === "unknown") {
       const prev = verdicts.get(drive.device);
       if (!drive.standby && (prev === "ok" || prev === "warn")) hits.push({ subject, severity: "warn", copy: driveUnreadable(drive.name) });
-    } else if (sectorCount(drive) > (sectors.get(drive.device) ?? 0)) hits.push({ subject, severity: "warn", copy: driveAlert(drive.name, drive.reasons) });
+    } else if (sectorWarns(drive, sectors.get(drive.device), now)) hits.push({ subject, severity: "warn", copy: driveAlert(drive.name, drive.reasons) });
   }
   return hits;
 }
@@ -125,10 +136,12 @@ export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthV
  * verdict so a later real loss still reports; an awake drive that stopped reporting ("unknown") keeps its
  * last ok/warn verdict and sector count, so the "stopped reporting" hit holds until it reports again.
  */
-export function advanceBaseline(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, sectors: Map<string, number> = new Map()): void {
+export function advanceBaseline(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, sectors: Map<string, SectorState> = new Map(), now: number = Date.now()): void {
   for (const drive of snapshot.drives) {
     if (drive.standby || drive.verdict === "unknown") continue;
     verdicts.set(drive.device, drive.verdict);
-    sectors.set(drive.device, sectorCount(drive));
+    const count = sectorCount(drive);
+    const prev = sectors.get(drive.device);
+    sectors.set(drive.device, { count, grewAt: count > (prev?.count ?? 0) ? now : prev?.grewAt ?? 0 });
   }
 }
