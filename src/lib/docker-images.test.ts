@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapImages, removeImageTags } from "./docker-images.ts";
+import { mapImages, removeImageTags, removeTagOptions } from "./docker-images.ts";
 
 test("H199-1: three tags are removed one by one, by name, results joined", async () => {
   const seen: string[] = [];
@@ -55,4 +55,14 @@ test("H199-7: image list maps owners, drops <none>:<none> and sorts newest first
   assert.deepEqual(out[2].usedBy, ["web", "c2".padEnd(12, "0")]); // an unnamed container shows its 12-char id
   assert.equal(out[2].inUse, true);
   assert.equal(out[0].inUse, false);
+});
+
+test("H199-1: host:port tags reach the remover unchanged", async () => {
+  const seen: string[] = [];
+  await removeImageTags(["reg.local:5000/app:1", "a:2"], async (ref) => (seen.push(ref), undefined));
+  assert.deepEqual(seen, ["reg.local:5000/app:1", "a:2"]);
+});
+
+test("H199-1: tag removal options never force", () => {
+  assert.equal("force" in removeTagOptions, false);
 });

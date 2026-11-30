@@ -10,7 +10,7 @@ import { createSwr, mapWithin, withTimeout, type Swr } from "@/lib/single-flight
 import { buildMounts, buildPortBindings, checkCreateSpecHost, createNetwork, validateCreateSpec } from "@/lib/create-spec";
 import { guardPullIdle, PULL_IDLE_MS } from "@/lib/pull-idle";
 import { startOrRemove } from "@/lib/docker-create-error";
-import { removeImageTags, type RemoveEntry } from "@/lib/docker-images";
+import { removeImageTags, removeTagOptions, type RemoveEntry } from "@/lib/docker-images";
 
 /** Deadline for a one-shot Docker call (list, inspect, create, start). Not a client-wide timeout: docker-modem would apply that to the quiet follow streams too. */
 export const DOCKER_CALL_MS = 10_000;
@@ -624,14 +624,17 @@ export interface ImageRemoveResult {
  */
 export async function removeImage(id: string): Promise<ImageRemoveResult> {
   const img = docker.getImage(id);
-  const { RepoTags } = await img.inspect({ abortSignal: AbortSignal.timeout(DOCKER_CALL_MS) });
-  const tags = (RepoTags ?? []).filter((t) => t !== "<none>:<none>");
+  // dockerode's Image.inspect takes no abortSignal, so the bound is a race against a timer.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("image inspect timed out")), DOCKER_CALL_MS); });
+  const info = await Promise.race([img.inspect(), timeout]).finally(() => clearTimeout(timer));
+  const tags: string[] = (info.RepoTags ?? []).filter((t: string) => t !== "<none>:<none>");
   // More than one tag: Docker 409s a removal by id, so go tag by tag (still never forced).
   let result: RemoveEntry[] | undefined;
   try {
     result =
       tags.length > 1
-        ? await removeImageTags(tags, (ref) => docker.getImage(ref).remove({}))
+        ? await removeImageTags(tags, (ref) => docker.getImage(ref).remove(removeTagOptions))
         : ((await img.remove({})) as RemoveEntry[] | undefined);
   } finally {
     dfSwr.clear(); // a part-way failure still untagged something

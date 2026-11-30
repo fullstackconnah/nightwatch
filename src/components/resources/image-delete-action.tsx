@@ -104,7 +104,7 @@ export function ImageDeleteAction({
     return (
       <div key="confirm" onKeyDown={onKeyDown} className="nw-confirm flex items-center gap-2 justify-end flex-wrap">
         <span className="text-[0.7rem] text-ink-dim">
-          Delete {label}, frees up to <span className="font-mono">{formatBytes(size, 1)}</span>? Can&apos;t be undone.
+          Delete {label}? Frees up to <span className="font-mono">{formatBytes(size, 1)}</span>. Can&apos;t be undone.
         </span>
         <Button autoFocus size="sm" variant="ghost" className="h-11 md:h-7" onClick={cancel}>
           Cancel

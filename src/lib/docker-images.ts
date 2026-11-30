@@ -9,6 +9,9 @@ export interface PartialRemoveError extends Error {
   totalTags: number;
 }
 
+/** Options for each tag removal: deliberately empty, never `force`. */
+export const removeTagOptions: Record<string, never> = {};
+
 /**
  * An image with several tags can't be removed by id (Docker answers 409), so each tag
  * is removed by name, never forced: removing a tag only untags, and removing the last
