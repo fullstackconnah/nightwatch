@@ -7,6 +7,11 @@ const base = { hasData: true, payload: "ok" as const, hasError: false, isLoading
 it("weather: data and no error is ready", () => {
   assert.equal(weatherViewStatus(base), "ready");
 });
+it("weather: a 200 carrying the server's stale forecast is ready-stale, a fresh one ready", () => {
+  assert.equal(weatherViewStatus({ ...base, serverStale: true }), "ready-stale");
+  assert.equal(weatherViewStatus({ ...base, serverStale: false }), "ready");
+});
+
 it("weather: data and a failed revalidation is ready-stale", () => {
   assert.equal(weatherViewStatus({ ...base, hasError: true }), "ready-stale");
 });

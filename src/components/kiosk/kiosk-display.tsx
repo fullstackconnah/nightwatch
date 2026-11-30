@@ -163,6 +163,8 @@ interface WeatherRain {
 
 interface WeatherOk {
   status: "ok";
+  /** The server serves the last good forecast with this flag during an outage (as in src/lib/weather.ts). */
+  stale?: true;
   place: string;
   current: WeatherCurrent;
   days: WeatherDay[];
@@ -239,6 +241,7 @@ export function useWeatherView(): WeatherView {
     hasError: !!error,
     isLoading,
     hasLastOk: !!lastOk,
+    serverStale: data?.status === "ok" && !!data.stale,
     lastOkAgeMs: lastOkAt !== null && now > lastOkAt ? now - lastOkAt : undefined, // now 0 or a clock moved back: undefined
   });
   const errorMessage = error instanceof Error ? error.message : undefined;

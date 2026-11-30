@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { buildRadarLoop } from "@/lib/kiosk-radar";
 import { isKioskRadarProduct, isListedFrame, isPngBytes } from "@/lib/radar-frame";
 import { createRadarFrameCache } from "@/lib/radar-frame-cache";
+import { readBytesCapped } from "@/lib/read-capped";
 
 const frameCache = createRadarFrameCache();
 
 export const dynamic = "force-dynamic";
 
 const TIMEOUT_MS = 6000;
+const FRAME_CAP_BYTES = 1.5 * 1024 * 1024; // a BoM radar PNG is tens of KB; same cap as the desk camera frame
 const PRODUCT_RE = /^IDR\d{3}$/;
 const TIMESTAMP_RE = /^\d{12}$/;
 const LAYERS = new Set(["background", "topography", "locations", "range"]);
@@ -108,9 +110,10 @@ export async function GET(req: NextRequest) {
       if (layer === null) frameCache.markMiss(upstreamPath);
       return NextResponse.json({ error: "upstream unavailable" }, { status: 502 });
     }
-    const body = await res.arrayBuffer();
-    // A 200 that isn't a PNG (an HTML block page) must not get the immutable image cache header.
-    if (!isPngBytes(body)) {
+    const bytes = await readBytesCapped(res, FRAME_CAP_BYTES);
+    // A 200 that isn't a PNG (an HTML block page) or is over the cap must not get the immutable image cache header.
+    const body = bytes && (bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    if (!body || !isPngBytes(body)) {
       if (layer === null) frameCache.markMiss(upstreamPath);
       return NextResponse.json({ error: "upstream unavailable" }, { status: 502 });
     }

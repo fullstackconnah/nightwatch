@@ -41,3 +41,25 @@ export async function readJsonCapped<T>(res: { headers: Headers; body: ReadableS
   if (text === null || text.length > max) throw new Error(BODY_OVER_CAP);
   return JSON.parse(text) as T;
 }
+
+/** Reads a response body as bytes, at most `max`; null when a content-length or the streamed body passes the cap (the reader is cancelled there). */
+export async function readBytesCapped(res: { headers: Headers; body: ReadableStream<Uint8Array> | null }, max: number): Promise<Uint8Array | null> {
+  if (Number(res.headers.get("content-length")) > max || !res.body) {
+    await res.body?.cancel().catch(() => {});
+    return null;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
