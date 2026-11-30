@@ -40,6 +40,14 @@ test("row: compress ready gives a Compress action with the question text", () =>
   );
 });
 
+test("row: an unreadable job list offers no Compress and says why [hunt184]", () => {
+  const r = row(null, { stateUnreadable: true });
+  assert.equal(r.act, null);
+  assert.equal(r.line.text, "Compress is unavailable: the job list can’t be read");
+  assert.equal(rowJobs(jobs({ stateUnreadable: true }))?.ready, false);
+  assert.equal(row(null).act?.kind, "compress");
+});
+
 test("row: Compress off until calibration is dim, with the reason and no action", () => {
   const r = row(null, { compressEnabled: false, compressReady: false });
   assert.equal(r.word, "Compress");
