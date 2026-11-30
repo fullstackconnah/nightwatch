@@ -29,6 +29,7 @@ import {
 } from "@/lib/orchestra-view";
 import { useOrchestraDetail } from "@/lib/use-orchestra";
 import type { OrchestraDetailResponse, OrchestratorInFlight, OrchestratorSummary } from "@/lib/types/orchestra";
+import { LaneControls } from "@/components/integrations/lane-controls";
 import { SkeletonBar } from "@/components/integrations/orchestra-status";
 
 const EASE = "cubic-bezier(.2,.8,.2,1)"; // --ease-calm; the Web Animations API takes no var()
@@ -152,10 +153,11 @@ function AgentSlot({ lane, id, agent, left, stale }: { lane: string; id: string;
   );
 }
 
-export function LaneStrip({ o, stale }: { o: OrchestratorSummary; stale: boolean }) {
+/** `control`: "live" shows Start / Stop / Restart, "frozen" shows them disabled (Orchestra is down), "off" keeps the empty column. */
+export function LaneStrip({ o, stale, control = "off" }: { o: OrchestratorSummary; stale: boolean; control?: "off" | "live" | "frozen" }) {
   const uid = useId();
   const badge = laneBadge(o, stale);
-  const att = laneAttention(o, stale);
+  const att = laneAttention(o, stale, control === "live");
   const live = o.inFlight;
   const names = live.map((a) => a.name);
 
@@ -211,8 +213,8 @@ export function LaneStrip({ o, stale }: { o: OrchestratorSummary; stale: boolean
   const pillOn = m.fresh + m.left > 0;
 
   return (
-    <li className="ol-strip panel" data-row-id={laneRowId(o.name)} aria-labelledby={`${uid}-name`}>
-      <div className="ol-ctrl" aria-hidden="true" />
+    <li className="ol-strip panel" data-row-id={laneRowId(o.name)} data-ctrl={control === "off" ? undefined : ""} aria-labelledby={`${uid}-name`}>
+      {control === "off" ? <div className="ol-ctrl" aria-hidden="true" /> : <LaneControls o={o} control={control} />}
       <div className="ol-main">
         <div className="or-head">
           <span className={`dot ${badge.dot}`} data-mark={badge.mark ? "" : undefined} aria-hidden />
@@ -226,7 +228,7 @@ export function LaneStrip({ o, stale }: { o: OrchestratorSummary; stale: boolean
           {meta.map((x, i) => (
             <Fragment key={i}>
               {i > 0 && <span className="or-sep" aria-hidden="true" />}
-              <span className={x === o.home ? "or-home font-mono" : undefined}>{x}</span>
+              <span className={x === o.home ? "or-home font-mono" : undefined} title={x === o.home ? x : undefined}>{x}</span>
             </Fragment>
           ))}
         </p>

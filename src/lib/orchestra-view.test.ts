@@ -140,6 +140,8 @@ describe("laneAttention (R3, R7)", () => {
     assert.equal(laneAttention(o("stalled", 1, [ag("r", 24)]), false).text, "r has been quiet 24m. Check its session on the PC.");
     assert.equal(laneAttention(o("stalled", 2, [ag("r", 24), ag("s", 30)]), false).text, "2 agents need you: s, r.");
     assert.equal(laneAttention(o("stopped"), false).text, "Stopped. Start it from the PC.");
+    assert.equal(laneAttention(o("stopped"), false, false).text, "Stopped. Start it from the PC.");
+    assert.equal(laneAttention(o("stopped"), false, true).text, "Stopped.");
     assert.equal(laneAttention(o("unknown"), false).text, "Orchestra could not read this lane.");
     assert.deepEqual(laneAttention(o("running", 0, [ag("a", 3)]), false), { text: "", who: null, tone: "dim" });
     assert.equal(laneAttention(o("stalled", 1, [ag("r", 24)]), true).tone, "dim");

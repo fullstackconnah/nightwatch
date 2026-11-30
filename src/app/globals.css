@@ -368,8 +368,19 @@ body {
     display: none;
   }
 }
-.ol-page .or-home {
-  overflow-wrap: anywhere;
+/* K5: the meta row never changes its line count when the age text changes: the path truncates, everything else keeps its width */
+.ol-page .or-meta {
+  flex-wrap: nowrap;
+}
+.ol-page .or-meta > span {
+  flex: none;
+  white-space: nowrap;
+}
+.ol-page .or-meta > .or-home {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ol-page .or-badge {
   display: inline-flex;
@@ -550,6 +561,65 @@ body {
   .ol-page .or-mark,
   .ol-page .ol-new {
     transition-duration: 1ms;
+  }
+}
+
+/* lane controls: the column holds the verbs at md and up; below md a row under the slots, only when the strip has controls */
+.ol-page .ol-ctrl-note {
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--color-ink-dim);
+  overflow-wrap: anywhere;
+}
+.ol-page .ol-guard {
+  max-width: 70ch;
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-ink-dim);
+}
+/* a frozen strip: the disabled verbs keep the house 40% but a readable ink and a visible edge */
+.ol-page .ol-ctrl button:disabled {
+  color: var(--color-ink);
+  border-color: var(--color-line-bright);
+}
+@media (max-width: 767px) {
+  .ol-page .ol-strip[data-ctrl] {
+    grid-template-areas: "main foot" "att att" "slots slots" "ctrl ctrl" "disc disc";
+  }
+  .ol-page .ol-strip[data-ctrl] .ol-ctrl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+  }
+}
+@media (min-width: 48rem) {
+  .ol-page .ol-strip[data-ctrl] .ol-ctrl {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    --nw-confirm-origin: left top;
+  }
+  .ol-page .ol-ctrl .st-frame {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .ol-page .ol-ctrl .st-say {
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+  .ol-page .ol-ctrl .st-acts {
+    flex-direction: column;
+    align-items: stretch;
+    flex: 1 1 100%;
+  }
+  .ol-page .ol-ctrl .st-acts > * {
+    width: 100%;
   }
 }
 /* end AI lanes */

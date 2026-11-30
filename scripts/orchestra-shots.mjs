@@ -132,6 +132,8 @@ const audit = (page) =>
     const outside = [];
     for (const el of document.querySelectorAll("main *")) {
       if (el.closest("[data-mark],[data-band],.dot-unhealthy")) continue;
+      // R5: the one danger tint allowed at rest-adjacent is the confirm's "Yes, stop" / "Yes, restart" while it is asking.
+      if (el.matches(".ol-ctrl .nw-confirm:not([data-kind=error]) .st-acts > button:last-child")) continue;
       const cs = getComputedStyle(el);
       const sides = ["Top", "Right", "Bottom", "Left"].filter((d) => parseFloat(cs[`border${d}Width`]) > 0).map((d) => cs[`border${d}Color`]);
       if ([cs.color, cs.backgroundColor, ...sides].some(isDanger)) outside.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 30)}`);
@@ -150,7 +152,8 @@ const audit = (page) =>
     const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const el = n.parentElement;
-      if (!n.textContent.trim() || !el || getComputedStyle(el).visibility === "hidden" || el.closest("[aria-hidden=true]")) continue;
+      // R4: a disabled control is exempt from the contrast minimum (WCAG 1.4.3, inactive components).
+      if (!n.textContent.trim() || !el || getComputedStyle(el).visibility === "hidden" || el.closest("[aria-hidden=true],button:disabled")) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       const fg = parse(getComputedStyle(el).color);
@@ -165,8 +168,10 @@ const audit = (page) =>
     return {
       dangerOutside: outside.length,
       dangerSample: outside.slice(0, 3),
-      ctrlChildren: [...document.querySelectorAll(".ol-ctrl")].reduce((n, e) => n + e.children.length, 0),
-      writeButtons: [...document.querySelectorAll("main button")].filter((b) => /start|stop|restart/i.test(b.textContent || "")).length,
+      // K10 (C2 by mode): "off" columns are empty aria-hidden divs; a column with controls lists exactly its buttons, per lane.
+      ctrlChildren: [...document.querySelectorAll(".ol-ctrl[aria-hidden=true]")].reduce((n, e) => n + e.children.length, 0),
+      ctrlLabels: [...document.querySelectorAll(".ol-strip")].map((s) => [...s.querySelectorAll(".ol-ctrl button")].map((b) => (b.textContent || "").trim())),
+      writeButtons: [...document.querySelectorAll("main button")].filter((b) => /^(start|stop|restart)$/i.test((b.textContent || "").trim())).length,
       proposed: /proposed/i.test(body) ? 1 : 0,
       costHits: (body.match(/cost|not reported|\$/gi) ?? []).length,
       duplicateIds: ids.length - new Set(ids).size,
@@ -591,6 +596,163 @@ try {
       fillTransitionDuration: getComputedStyle(document.querySelector(".ol-fill")).transitionDuration,
       dotAnimation: document.querySelector(".dot-unhealthy") ? getComputedStyle(document.querySelector(".dot-unhealthy")).animationName : "no dot",
     }), [afterTick, afterTap]));
+    await ctx.close();
+  });
+
+  // 19 lane controls (B2, K1-K11). The status is answered from the script (with canControl); the write goes to the mock through the real action route.
+  // Settings are server state, so the write-token phases run one after another. Shots, audits and checks are recorded under K-keys.
+  const ctrlLanes = (n = 0) => [
+    lane("dev", "running", [["dev-long-agent-name-here-x", 3 + n], ["dev-builder", 1 + n], ["dev-reviewer", 2 + n]]),
+    lane("odip", "stopped", []),
+    lane("night-watch-orchestr", "unknown", []),
+  ];
+  const ctrlSnap = (lanes, canControl = true) => ({ ...snap(lanes), canControl });
+  // K5 detail: per strip, its height and its meta row's text and line count (the meta row is where a changed age text can add a line).
+  const stripDetail = (p) =>
+    p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".ol-strip")].map((e) => {
+      const m = e.querySelector(".or-meta");
+      const lh = m ? parseFloat(getComputedStyle(m).lineHeight) || m.getBoundingClientRect().height : 0;
+      return [e.dataset.rowId, { h: Math.round(e.getBoundingClientRect().height * 10) / 10, meta: (m?.textContent || "").trim(), metaH: m ? Math.round(m.getBoundingClientRect().height * 10) / 10 : 0, lh }];
+    })));
+  const stripHeights = (p) =>
+    p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".ol-strip")].map((e) => [e.dataset.rowId, Math.round(e.getBoundingClientRect().height * 10) / 10])));
+  // K1/K2: every control in the column, its size, how far it passes the column's content box, and any descendant that overflows.
+  const ctrlFit = (p) =>
+    p.evaluate(() => {
+      const col = document.querySelector(".ol-strip[data-ctrl] .ol-ctrl");
+      const cs = getComputedStyle(col);
+      const right = col.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+      const sized = (e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent || "").trim().slice(0, 12), w: Math.round(r.width), h: Math.round(r.height * 10) / 10, over: Math.round((r.right - right) * 10) / 10 }; };
+      return {
+        controls: [...document.querySelectorAll(".ol-strip[data-ctrl] .ol-ctrl button")].filter((b) => b.getBoundingClientRect().width > 0).map(sized),
+        overflowing: [...document.querySelectorAll(".ol-strip[data-ctrl] .ol-ctrl *")].filter((e) => !e.closest(".sr-only") && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 0.5).length,
+      };
+    });
+  const devStrip = (p) => p.locator("[data-row-id='lane-dev']");
+
+  await guarded("step 19a", async () => {
+    await setCfg(first, { orchestraUrl: MOCK_URL, orchestraToken: "mock-mixed", orchestraWriteToken: "mock-write" });
+    await each(async (s) => {
+      const p = s.page;
+      const ref = { snap: ctrlSnap(ctrlLanes()) };
+      await serve(p, ref);
+      await goto(p, "/orchestrators", strips(3));
+      await p.locator(".ol-strip[data-ctrl] .ol-ctrl button").first().waitFor({ timeout: SLOW });
+      const withCtrl = await stripHeights(p);
+      record("K1K2_fit", `idle@${s.name}`, await ctrlFit(p));
+      await board(s, "19-ctrl-idle", Promise.resolve(), "main"); // K7 (audit), K8 (features.sentenceBottom), K9 (audit.minContrast), K10 (audit.ctrlLabels)
+      // K3/K4: the same board with no write token ("off"): no strip moves at md and up; below md each grows by one 44 px row plus the 8 px gap.
+      ref.snap = ctrlSnap(ctrlLanes(), false);
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await strips(3)(p);
+      await p.waitForTimeout(500);
+      const without = await stripHeights(p);
+      record("K3K4_shift", s.name, Object.fromEntries(Object.keys(withCtrl).map((k) => [k, Math.round((withCtrl[k] - without[k]) * 10) / 10])));
+      record("audit", `19-off@${s.name}`, await audit(p));
+      ref.snap = ctrlSnap(ctrlLanes());
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await p.locator(".ol-strip[data-ctrl] .ol-ctrl button").first().waitFor({ timeout: SLOW });
+
+      // K6: open Stop's question (3 agents, one 26 characters), then Escape: the strip returns to its idle height and focus to the trigger.
+      const idleH = (await stripHeights(p))["lane-dev"];
+      await devStrip(p).getByRole("button", { name: "Stop dev" }).click();
+      await devStrip(p).locator(".st-say").waitFor();
+      record("K1K2_fit", `confirm@${s.name}`, {
+        say: await devStrip(p).locator(".st-say").innerText(),
+        focus: await p.evaluate(() => document.activeElement?.textContent?.trim()),
+        siblingShown: await devStrip(p).getByRole("button", { name: "Restart dev" }).count(),
+        ...(await ctrlFit(p)),
+      });
+      record("audit", `19-confirm@${s.name}`, await audit(p));
+      await shoot(s, "19-ctrl-confirm", "[data-row-id='lane-dev']");
+      await p.keyboard.press("Escape");
+      await p.waitForTimeout(250);
+      record("K6_escape", s.name, { idleH, afterH: (await stripHeights(p))["lane-dev"], focus: await p.evaluate(() => document.activeElement?.getAttribute("aria-label")) });
+
+      // S7/S9: the flight line (the route is slowed so it can be captured), then "Sent." because the fake status never reports `live`.
+      await p.route("**/api/orchestra/orchestrators/*/action", async (route) => { await new Promise((r) => setTimeout(r, 6000)); await route.continue(); });
+      await devStrip(p).getByRole("button", { name: "Stop dev" }).click();
+      await devStrip(p).getByRole("button", { name: "Yes, stop" }).click();
+      await devStrip(p).getByText("Stopping…").waitFor({ timeout: SLOW });
+      record("K1K2_fit", `pending@${s.name}`, { siblingShown: await devStrip(p).getByRole("button", { name: "Restart dev" }).count(), ...(await ctrlFit(p)) });
+      await shoot(s, "19-ctrl-pending", "[data-row-id='lane-dev']");
+      await devStrip(p).locator(".ol-ctrl-note").waitFor({ timeout: 30_000 });
+      record("S9_sent", s.name, { note: (await devStrip(p).locator(".ol-ctrl-note").innerText()).trim(), spoken: (await devStrip(p).locator(".ol-ctrl .sr-only[role=status]").textContent()).trim(), fit: await ctrlFit(p) });
+      await shoot(s, "19-ctrl-sent", "[data-row-id='lane-dev']");
+      await p.unroute("**/api/orchestra/orchestrators/*/action");
+    });
+
+    // S11 refused: every action answers 409 busy.
+    await setCfg(first, { orchestraWriteToken: "mock-write-busy" });
+    await each(async (s) => {
+      const p = s.page;
+      await devStrip(p).getByRole("button", { name: "Restart dev" }).click();
+      await devStrip(p).getByRole("button", { name: "Yes, restart" }).click();
+      await devStrip(p).getByRole("alert").waitFor({ timeout: SLOW });
+      record("S11_refused", s.name, { text: (await devStrip(p).getByRole("alert").innerText()).trim(), ...(await ctrlFit(p)) });
+      record("audit", `19-refused@${s.name}`, await audit(p));
+      await shoot(s, "19-ctrl-refused", "[data-row-id='lane-dev']");
+      await devStrip(p).getByRole("button", { name: "Dismiss" }).click();
+    });
+
+    // Writes off on the PC (Start has no question): the failure frame in the stopped lane.
+    await setCfg(first, { orchestraWriteToken: "mock-write-off" });
+    await each(async (s) => {
+      const p = s.page;
+      await p.locator("[data-row-id='lane-odip']").getByRole("button", { name: "Start odip" }).click();
+      await p.locator("[data-row-id='lane-odip']").getByRole("alert").waitFor({ timeout: SLOW });
+      record("S11_writes_off", s.name, { text: (await p.locator("[data-row-id='lane-odip']").getByRole("alert").innerText()).trim() });
+      await shoot(s, "19-ctrl-writes-off", "[data-row-id='lane-odip']");
+      await p.locator("[data-row-id='lane-odip']").getByRole("button", { name: "Dismiss" }).click();
+    });
+  });
+
+  // S12 frozen (and K5): one good poll, six ticks that change the agents' quiet minutes, then the status GET fails.
+  await guarded("step 19b", async () => {
+    await setCfg(first, { orchestraUrl: MOCK_URL, orchestraToken: "mock-mixed", orchestraWriteToken: "mock-write" });
+    await each(async (s) => {
+      const f = await s.context.newPage();
+      watch(f, `${s.name}-ctrl-frozen`);
+      const ref = { fail: false, snap: ctrlSnap(ctrlLanes()) };
+      await f.route("**/api/orchestra/status", (route) => (ref.fail ? route.fulfill({ status: 500, json: { error: "boom" } }) : route.fulfill({ json: ref.snap })));
+      await f.clock.install();
+      await f.goto(`${BASE_URL}/orchestrators`, { waitUntil: "domcontentloaded" });
+      await strips(3)(f);
+      const rows = [await stripHeights(f)];
+      const detail = [await stripDetail(f)];
+      for (let i = 1; i <= 6; i++) { ref.snap = ctrlSnap(ctrlLanes(i)); await tick(f); rows.push(await stripHeights(f)); detail.push(await stripDetail(f)); }
+      record("K5_detail", s.name, detail.map((d, i) => ({ tick: i, strips: d })));
+      record("K5_ticks", s.name, Math.max(...Object.keys(rows[0]).map((k) => Math.max(...rows.map((r) => r[k])) - Math.min(...rows.map((r) => r[k])))));
+      ref.fail = true;
+      await tick(f);
+      await f.locator("#ol-guard").waitFor({ timeout: SLOW });
+      record("S12_frozen", s.name, {
+        guard: (await f.locator("#ol-guard").innerText()).trim(),
+        disabled: await f.locator(".ol-ctrl button:disabled").count(),
+        enabled: await f.locator(".ol-ctrl button:enabled").count(),
+        describedBy: await f.locator(".ol-ctrl button[aria-describedby=ol-guard]").count(),
+      });
+      record("audit", `19-frozen@${s.name}`, await audit(f));
+      await shoot({ ...s, page: f }, "19-ctrl-frozen", "main");
+      await f.close();
+    });
+  });
+
+  // K11: with reduced motion, opening the question runs no transform animation.
+  await guarded("step 19c", async () => {
+    const ctx = await browser.newContext({ ...VIEWPORTS[0], reducedMotion: "reduce" });
+    const p = await ctx.newPage();
+    watch(p, "ctrl-reduced");
+    await signIn({ page: p });
+    await serve(p, { snap: ctrlSnap(ctrlLanes()) });
+    await p.goto(`${BASE_URL}/orchestrators`, { waitUntil: "domcontentloaded" });
+    await p.locator(".ol-strip[data-ctrl] .ol-ctrl button").first().waitFor({ timeout: SLOW });
+    await devStrip(p).getByRole("button", { name: "Stop dev" }).click();
+    await devStrip(p).locator(".st-say").waitFor();
+    record("K11_reduced", "1440", {
+      transformAnimations: await transformAnimations(p),
+      frameTransition: await devStrip(p).locator(".nw-confirm").evaluate((e) => getComputedStyle(e).transitionDuration),
+    });
     await ctx.close();
   });
 
