@@ -352,6 +352,11 @@ const SUNS: Record<WxSun, NonNullable<KioskWeatherOk["sun"]>> = {
 
 const isSun = (s: unknown): s is WxSun => s === "day" || s === "dusk" || s === "night";
 
+/** True when a ?wx= preview fixes the sun (explicit wxsun or the preset's own), so it must not extrapolate. */
+export function wxSunPinned(wx: string | null | undefined, wxsun: string | null | undefined): boolean {
+  return !!wx && Object.hasOwn(WX_PRESETS, wx) && (isSun(wxsun) || !!WX_PRESETS[wx].sun);
+}
+
 /** Local YYYY-MM-DD, the shape Open-Meteo's daily.time has. */
 function localDate(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");

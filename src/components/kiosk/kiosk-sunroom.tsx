@@ -29,17 +29,14 @@
    values outrank the static tokens.css block at (0,1,0) whatever order the
    stylesheets end up in. */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useKioskWeather, type KioskWeatherOk } from "@/lib/kiosk-client";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { useKioskWeather, useWxParams } from "@/lib/kiosk-client";
+import { wxSunPinned } from "@/lib/kiosk-weather-fx";
+import { extrapolatedHourAngle } from "@/lib/kiosk/sunroom-sun";
+import { useSunAnchorMinutes } from "@/lib/kiosk/use-sunroom-sun";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { kioskAccentSwatch, useKioskAccent } from "@/lib/kiosk-accent";
 import { shouldStopFade, sunroomCssVars, sunroomLightVector, sunroomStateAt, sunroomT } from "@/lib/sunroom-light";
-
-/** How often the light direction is recomputed from the anchor. */
-const TICK_MS = 60_000;
-
-/** The sun's hour angle advances 360 deg per 24h; exact, so it extrapolates with no accumulating error. */
-const DEG_PER_MINUTE = 360 / (24 * 60);
 
 const STYLE_SELECTOR = ":root [data-kiosk-theme=\"sunroom\"]";
 
@@ -51,14 +48,6 @@ const FADE_REMOVE_MS = 3400;
 function rainIntensity01(mmPerHour: number | undefined): number {
   if (typeof mmPerHour !== "number" || !Number.isFinite(mmPerHour)) return 0;
   return Math.min(1, Math.max(0, mmPerHour / 4));
-}
-
-/** Falls back to reconstructing the hour angle from `progress01` when the feed
- *  predates `hourAngleDeg`: daylight spans roughly +-90 deg of hour angle. */
-function anchorHourAngle(sun: NonNullable<KioskWeatherOk["sun"]>): number {
-  if (typeof sun.hourAngleDeg === "number" && Number.isFinite(sun.hourAngleDeg)) return sun.hourAngleDeg;
-  const p = Math.min(1, Math.max(0, sun.progress01));
-  return (p - 0.5) * 180;
 }
 
 /** Clones the themed scope onto a fixed layer carrying the OLD stop's variables inline, then fades its opacity. */
@@ -97,33 +86,14 @@ export function KioskSunroomLight() {
   const nowcastMmHr = ok?.rain?.nowcast?.[0]?.precipMmHr;
   const currentPrecipMm = ok?.current?.precipMm;
 
-  /* Minutes since the anchor landed. State rather than a ref because the
-     rendered output must change as it advances; a count so it stays SSR-stable
-     and never reads the clock during render. */
-  const [tick, setTick] = useState(0);
-  const anchorAtRef = useRef<number | null>(null);
-  const anchorKey = sun ? `${sun.elevationDeg}:${sun.progress01}:${sun.hourAngleDeg ?? "na"}` : null;
-
-  useEffect(() => {
-    if (!anchorKey) return;
-    // A fresh reading resets the anchor and the extrapolation, so drift never accumulates across fetches.
-    anchorAtRef.current = Date.now();
-    setTick(0);
-  }, [anchorKey]);
-
-  useEffect(() => {
-    if (!anchorKey) return;
-    const id = setInterval(() => {
-      const startedAt = anchorAtRef.current;
-      if (startedAt == null) return;
-      setTick(Math.max(0, (Date.now() - startedAt) / 60_000));
-    }, TICK_MS);
-    return () => clearInterval(id);
-  }, [anchorKey]);
+  // Minutes since the anchor landed; the timer runs only on the sunroom theme.
+  // A ?wx= preview pins the sun, so it never extrapolates.
+  const { wx, wxsun } = useWxParams();
+  const tick = useSunAnchorMinutes(sun, theme === "sunroom" && !wxSunPinned(wx, wxsun));
 
   const out = useMemo(() => {
     if (!sun) return null;
-    const hourAngle = anchorHourAngle(sun) + tick * DEG_PER_MINUTE;
+    const hourAngle = extrapolatedHourAngle(sun, tick);
     const t = sunroomT({ elevationDeg: sun.elevationDeg, hourAngleDeg: hourAngle });
     const cloud01 = typeof cloudCoverPct === "number" ? cloudCoverPct / 100 : 0;
     // The nowcast's first bucket is what falls in the next quarter hour; the ground should darken while it rains.
