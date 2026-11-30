@@ -391,18 +391,20 @@ function OrchestraSettingsCard({ data, mutate }: { data: Data; mutate: Mutate })
       if (token.trim()) body.orchestraToken = token.trim();
       if (writeToken.trim()) body.orchestraWriteToken = writeToken.trim();
       await postJson("/api/settings/system", body);
-      resetOrchestraStatus(); // a new service must not show the old one's last-known cards
-      await mutate();
-      setSeeded(false);
-      setToken("");
-      setWriteToken("");
-      setSaveVersion((v) => v + 1);
-      flashSaved();
     } catch (e) {
       setError(e instanceof ApiError && e.status === 400 ? plainReason(e.message) : `Couldn't save${e instanceof Error && e.message ? `: ${plainReason(e.message)}` : "."}`);
-    } finally {
       setSaving(false);
+      return;
     }
+    resetOrchestraStatus(); // a new service must not show the old one's last-known cards
+    // The save has gone through, so a failed refresh is not a failed save; the URL field then keeps what was typed.
+    const refreshed = await mutate().then(() => true, () => false);
+    if (refreshed) setSeeded(false);
+    setToken("");
+    setWriteToken("");
+    setSaveVersion((v) => v + 1);
+    flashSaved();
+    setSaving(false);
   }
 
   /** Throws on failure so the WriteAction frame shows the reason. */
@@ -440,7 +442,7 @@ function OrchestraSettingsCard({ data, mutate }: { data: Data; mutate: Mutate })
       </p>
       <Field
         label="Service URL"
-        hint="The PC's LAN address and port, exactly as the service binds them. The service refuses any other host name."
+        hint="The PC's LAN address and port, exactly as the service binds them. The service refuses any other host name. Changing the address clears the saved tokens."
         error={urlError}
       >
         <Input placeholder="http://homelab.local:7420" value={url} onChange={(e) => { setUrl(e.target.value); setUrlError(null); }} />
