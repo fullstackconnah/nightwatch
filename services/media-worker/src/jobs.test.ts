@@ -640,4 +640,30 @@ describe("the snapshot says when jobs.json can't be saved [hunt182]", () => {
     q.patch("ssf-1", { state: "failed" });
     assert.equal("stateSaveFailed" in q.snapshot(off), false);
   });
+  it("the hourly pump saves again once the volume is back, with an empty queue", () => {
+    const { q } = make();
+    seed(q, "ssf-2", "queued");
+    mkdirSync(join(stateDir, "jobs.json.tmp"));
+    assert.throws(() => q.patch("ssf-2", { state: "failed" }));
+    q.all().length = 0;
+    q.pump();
+    assert.equal(q.snapshot(off).stateSaveFailed, true);
+    rmSync(join(stateDir, "jobs.json.tmp"), { recursive: true, force: true });
+    q.pump();
+    assert.equal("stateSaveFailed" in q.snapshot(off), false);
+  });
+  it("while saves still fail, pump starts no job and the queue stays queued", async () => {
+    const logs: string[] = [];
+    const { q, started } = make({ log: (m: string) => logs.push(m) });
+    seed(q, "ssf-3", "queued");
+    mkdirSync(join(stateDir, "jobs.json.tmp"));
+    assert.throws(() => q.patch("ssf-3", { state: "failed" }));
+    q.pump(); await tick();
+    assert.deepEqual(started, []);
+    assert.equal(q.get("ssf-3")?.state, "queued");
+    assert.equal(logs.filter((l) => l.includes("still not saved")).length, 1);
+    rmSync(join(stateDir, "jobs.json.tmp"), { recursive: true, force: true });
+    q.pump(); await tick();
+    assert.deepEqual(started, ["ssf-3"]);
+  });
 });

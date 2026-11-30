@@ -138,6 +138,8 @@ export function createQueue(opts: QueueOpts) {
 
   function pump(): void {
     if (closed || running) return;
+    // A failed save blocks every patch, so retry it first (the hourly timer lands here); hold the queue until it works.
+    if (stateSaveFailed) { try { save(); } catch (e) { opts.log?.(`jobs.json still not saved, queue held: ${(e as Error).message}`); return; } }
     const next = jobs.find((j) => j.state === "queued");
     if (!next) return;
     const done = Promise.resolve()
@@ -303,7 +305,7 @@ export function createQueue(opts: QueueOpts) {
     jobs = [...requeue, ...jobs.filter((j) => !requeue.includes(j))];
     // Unsaved: pump() would burn the queue to failed (patch throws at the save), so hold it until a save works.
     let saved = true;
-    try { save(); } catch (e) { saved = false; opts.log?.(`jobs.json not saved after recovery, queue held; retried hourly and on the next enqueue: ${(e as Error).message}`); }
+    try { save(); } catch (e) { saved = false; opts.log?.(`jobs.json not saved after recovery, queue held; retried by the hourly pump and on the next enqueue: ${(e as Error).message}`); }
     try {
       const live = new Set(jobs.filter((j) => j.state === "queued").map((j) => `${j.id}.part`));
       for (const f of readdirSync(opts.dirs.work)) if (!live.has(f)) rmQuiet(opts.guard, opts.dirs.work, join(opts.dirs.work, f));
