@@ -11,6 +11,9 @@
  * A drive with no wear indicator is not a drive with 0% wear.
  */
 
+/** The collector republishes every 5 minutes; past this the timer is dead. Shared by the Home card and the drive panel. */
+export const SMART_COLLECTOR_STALE_MS = 20 * 60 * 1000;
+
 export type HealthVerdict = "ok" | "warn" | "bad" | "unknown";
 
 /** Physical transport, which decides which fields a drive can even have. */

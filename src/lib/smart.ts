@@ -1,6 +1,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { HOST_PROC, HOST_ROOTFS, HOST_SYS } from "@/lib/host-metrics";
+import { computeDriveVerdict } from "@/lib/smart-verdict";
 import type {
   ArrayIntegrity,
   AtaAttribute,
@@ -307,75 +308,6 @@ async function buildDrive(
 //
 // Implemented exactly per the drive-health brief, kept in this one block so
 // the bad/warn thresholds are all visible together instead of scattered.
-
-function computeDriveVerdict(d: DriveHealth): { verdict: HealthVerdict; reasons: string[] } {
-  if (!d.smartAvailable) return { verdict: "unknown", reasons: [] };
-
-  const reasons: string[] = [];
-  let bad = false;
-  let warn = false;
-
-  if (d.smartPassed === false) {
-    bad = true;
-    reasons.push("SMART overall self-assessment failed");
-  }
-
-  if (d.criticalWarning !== null && d.criticalWarning !== 0) {
-    bad = true;
-    reasons.push(`NVMe critical warning bitfield 0x${d.criticalWarning.toString(16)}`);
-  }
-
-  if (d.mediaErrors !== null && d.mediaErrors > 0) {
-    bad = true;
-    reasons.push(`${d.mediaErrors} media error${d.mediaErrors === 1 ? "" : "s"}`);
-  }
-
-  if (d.availableSparePct !== null && d.availableSpareThresholdPct !== null) {
-    if (d.availableSparePct < d.availableSpareThresholdPct) {
-      bad = true;
-      reasons.push(`available spare ${d.availableSparePct}% below threshold ${d.availableSpareThresholdPct}%`);
-    } else if (d.availableSparePct <= d.availableSpareThresholdPct + 10) {
-      warn = true;
-      reasons.push(`available spare ${d.availableSparePct}% approaching threshold ${d.availableSpareThresholdPct}%`);
-    }
-  }
-
-  for (const attr of d.ata) {
-    if (attr.failingNow && attr.prefailure) {
-      bad = true;
-      reasons.push(`${attr.name} failing now (pre-fail attribute at/below threshold)`);
-    } else if (attr.prefailure && attr.failedBefore) {
-      warn = true;
-      reasons.push(`${attr.name} failed its threshold previously`);
-    }
-    if (attr.critical && attr.rawValue > 0) {
-      warn = true;
-      reasons.push(`${attr.rawValue} ${attr.name.toLowerCase().replace(/_/g, " ")}`);
-    }
-  }
-
-  // Default to the non-rotational (SSD/NVMe) threshold when rotational is
-  // unknown (null) — the fleet this dashboard watches is mostly flash.
-  const isRotational = d.rotational === true;
-  for (const t of d.temps) {
-    const criticalC = t.criticalC ?? (isRotational ? 60 : 75);
-    const warnC = t.criticalC !== null ? t.criticalC - 15 : isRotational ? 50 : 65;
-    if (t.celsius >= criticalC) {
-      bad = true;
-      reasons.push(`${t.label} at ${t.celsius.toFixed(0)} °C, at/above critical`);
-    } else if (t.celsius >= warnC) {
-      warn = true;
-      reasons.push(`${t.label} ${t.celsius.toFixed(0)} °C, ${(criticalC - t.celsius).toFixed(0)} °C from critical`);
-    }
-  }
-
-  if (d.wearPct !== null && d.wearPct >= 80) {
-    warn = true;
-    reasons.push(`wear at ${d.wearPct}%`);
-  }
-
-  return { verdict: bad ? "bad" : warn ? "warn" : "ok", reasons };
-}
 
 function computeIntegrityVerdict(
   filesystems: FsErrorCounter[],
@@ -763,7 +695,8 @@ function emptySnapshot(ts: number, integrity: ArrayIntegrity, error: string | nu
     smartctlVersion: null,
     drives: [],
     integrity,
-    overall: integrity.verdict,
+    // An unreadable smart.json is not "ok": nothing was checked.
+    overall: error && integrity.verdict === "ok" ? "unknown" : integrity.verdict,
     error,
   };
 }

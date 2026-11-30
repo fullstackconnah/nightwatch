@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { advanceBaseline, computeDriveVerdict, hasSectorTrouble, smartHits } from "./smart-verdict.ts";
+import { SMART_COLLECTOR_STALE_MS } from "./types/smart.ts";
+import type { AtaAttribute, DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
+
+const attr = (id: number, name: string, rawValue: number, extra: Partial<AtaAttribute> = {}): AtaAttribute => ({
+  id, name, value: 100, worst: 100, thresh: 0, headroomPct: null, prefailure: false,
+  failingNow: false, failedBefore: false, raw: String(rawValue), rawValue, critical: [5, 187, 188, 197, 198].includes(id), ...extra,
+});
+
+const drive = (over: Partial<DriveHealth> = {}): DriveHealth => ({
+  device: "/dev/sda", name: "sda", model: "M", serial: null, firmware: null, bus: "sata", rotational: true, rpm: 7200,
+  capacityBytes: null, interfaceSpeed: null, smartPassed: true, smartAvailable: true, unavailableReason: null, standby: false,
+  verdict: "ok", reasons: [], temps: [], wearPct: null, availableSparePct: null, availableSpareThresholdPct: null,
+  powerOnHours: null, powerCycles: null, unsafeShutdowns: null, mediaErrors: null, errorLogEntries: null, criticalWarning: null,
+  bytesWritten: null, bytesRead: null, projectedHoursRemaining: null, ata: [], ...over,
+}) as DriveHealth;
+
+const snap = (over: Partial<SmartSnapshot> = {}, drives: DriveHealth[] = []): SmartSnapshot => ({
+  ts: 0, collectorTs: 1, collectorAgeMs: 60_000, smartctlVersion: null, drives,
+  integrity: { verdict: "ok", reasons: [] } as unknown as SmartSnapshot["integrity"], overall: "ok", error: null, ...over,
+});
+
+const OLD = SMART_COLLECTOR_STALE_MS + 1;
+
+// --- verdict table ---
+test("computeDriveVerdict: no SMART support is unknown", () => {
+  assert.equal(computeDriveVerdict(drive({ smartAvailable: false })).verdict, "unknown");
+});
+test("computeDriveVerdict: a healthy SATA drive is ok, a failed self-assessment is bad", () => {
+  assert.equal(computeDriveVerdict(drive()).verdict, "ok");
+  assert.equal(computeDriveVerdict(drive({ smartPassed: false })).verdict, "bad");
+});
+test("computeDriveVerdict: NVMe media errors are bad, a warning bitfield of 0 is ok", () => {
+  assert.equal(computeDriveVerdict(drive({ bus: "nvme", rotational: false, mediaErrors: 2 })).verdict, "bad");
+  assert.equal(computeDriveVerdict(drive({ bus: "nvme", rotational: false, criticalWarning: 0 })).verdict, "ok");
+});
+test("computeDriveVerdict: pending sectors give warn, and hasSectorTrouble flags ids 5, 197, 198 only", () => {
+  const d = drive({ ata: [attr(197, "Current_Pending_Sector", 3)] });
+  const v = computeDriveVerdict(d);
+  assert.equal(v.verdict, "warn");
+  assert.deepEqual(v.reasons, ["3 current pending sector"]);
+  assert.equal(hasSectorTrouble(d), true);
+  assert.equal(hasSectorTrouble(drive({ ata: [attr(197, "Current_Pending_Sector", 0)] })), false);
+  assert.equal(hasSectorTrouble(drive({ ata: [attr(187, "Reported_Uncorrect", 4)] })), false);
+});
+test("computeDriveVerdict: a standby drive reads unknown, not ok", () => {
+  assert.equal(computeDriveVerdict(drive({ smartAvailable: false, standby: true })).verdict, "unknown");
+});
+
+// --- probe transitions ---
+test("H208-1: an old collector raises one warn smart-collector hit; a fresh one raises none", () => {
+  const hits = smartHits(snap({ collectorAgeMs: OLD }), new Map(), "3h ago");
+  assert.deepEqual(hits.map((h) => [h.subject, h.severity]), [["smart-collector", "warn"]]);
+  assert.match(hits[0].copy.detail ?? "", /3h ago/);
+  assert.deepEqual(smartHits(snap({ collectorAgeMs: SMART_COLLECTOR_STALE_MS }), new Map(), "x"), []);
+});
+test("H208-3: a snapshot error raises the smart-collector hit without echoing the error text", () => {
+  const hits = smartHits(snap({ collectorAgeMs: null, collectorTs: null, error: "ENOENT /secret/path" }), new Map(), null);
+  assert.deepEqual(hits.map((h) => h.subject), ["smart-collector"]);
+  assert.doesNotMatch(JSON.stringify(hits), /ENOENT|secret/);
+});
+test("H208-2: a sleeping drive going unknown raises nothing and keeps its baseline; a real loss still reports", () => {
+  const verdicts = new Map<string, HealthVerdict>([["/dev/sda", "ok"]]);
+  const asleep = snap({}, [drive({ verdict: "unknown", smartAvailable: false, standby: true })]);
+  assert.deepEqual(smartHits(asleep, verdicts, null), []);
+  advanceBaseline(asleep, verdicts);
+  assert.equal(verdicts.get("/dev/sda"), "ok");
+  const gone = snap({}, [drive({ verdict: "unknown", smartAvailable: false })]);
+  assert.deepEqual(smartHits(gone, verdicts, null).map((h) => h.subject), ["drive:/dev/sda"]);
+});
+test("a drive that was ok and now reads unknown (not standby) reports, then the baseline advances", () => {
+  const verdicts = new Map<string, HealthVerdict>();
+  const gone = snap({}, [drive({ verdict: "unknown", smartAvailable: false })]);
+  advanceBaseline(snap({}, [drive()]), verdicts);
+  assert.equal(smartHits(gone, verdicts, null).length, 1);
+  advanceBaseline(gone, verdicts);
+  assert.equal(verdicts.get("/dev/sda"), "unknown");
+});
+test("H208-4: a warn drive with pending sectors raises a warn hit; other warns stay silent", () => {
+  const d = drive({ verdict: "warn", reasons: ["3 current pending sector"], ata: [attr(197, "Current_Pending_Sector", 3)] });
+  const hits = smartHits(snap({}, [d]), new Map(), null);
+  assert.deepEqual(hits.map((h) => [h.subject, h.severity]), [["drive:/dev/sda", "warn"]]);
+  assert.match(hits[0].copy.headline, /sda/);
+  assert.deepEqual(smartHits(snap({}, [drive({ verdict: "warn", reasons: ["wear at 85%"] })]), new Map(), null), []);
+});
+test("a bad drive still raises one bad hit, not two", () => {
+  const d = drive({ verdict: "bad", reasons: ["SMART overall self-assessment failed"], ata: [attr(5, "Reallocated_Sector_Ct", 9)] });
+  assert.deepEqual(smartHits(snap({}, [d]), new Map(), null).map((h) => h.severity), ["bad"]);
+});
+test("a bad array integrity raises the array hit", () => {
+  const integrity = { verdict: "bad", reasons: ["RAID array md0 degraded (1/2)"] } as unknown as SmartSnapshot["integrity"];
+  assert.deepEqual(smartHits(snap({ integrity }), new Map(), null).map((h) => h.subject), ["array"]);
+});

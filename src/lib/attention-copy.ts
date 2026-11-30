@@ -128,6 +128,23 @@ export function driveUnreadable(name: string): AlertCopy {
   };
 }
 
+/** The host collector stopped publishing, so every drive reading is old. `ago` is relativeTime of its last publish. */
+export function smartStale(ago: string | null): AlertCopy {
+  return {
+    headline: "Disk health data is out of date",
+    detail: `${ago ? `The last reading came in ${ago}.` : "No reading has come in."} A failing drive wouldn't show until it updates.`,
+    action: "Check the disk health collector on the server.",
+  };
+}
+
+export function smartUnreadable(): AlertCopy {
+  return {
+    headline: "Disk health data can't be read",
+    detail: "The drive report on the server is missing or damaged, so drive checks are paused.",
+    action: "Check the disk health collector on the server.",
+  };
+}
+
 // --- array and integrity (smart.ts integrity reasons) ---------------------------------
 
 const POOL_STATE: Record<string, string> = { DEGRADED: "A disk has dropped out", FAULTED: "It has stopped working", UNAVAIL: "It has stopped working" };
