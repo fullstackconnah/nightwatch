@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { docker, DOCKER_CALL_MS, removeImage } from "@/lib/docker";
 import { isImageId } from "@/lib/container-id";
+import type { PartialRemoveError } from "@/lib/docker-images";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +25,15 @@ function explain(e: unknown): string {
   if (/ENOTFOUND|ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT|ECONNRESET/.test(message)) {
     return "Can't reach the Docker socket proxy — check that the sidecar container is up.";
   }
+  const partial = e as Partial<PartialRemoveError>;
+  if (partial.removedTags != null) {
+    return `Removed ${partial.removedTags} of ${partial.totalTags} tags, but the image is still there. Try again.`;
+  }
   if (status === 403) {
     return "The socket proxy refused to delete this image. It needs POST=1 and IMAGES=1 to allow image removal.";
   }
   if (status === 404) return "That image no longer exists.";
-  if (status === 409) return "Docker won't delete this image. It may have more than one tag, or a container just started using it.";
+  if (status === 409) return "Docker won't delete this image. A container may have just started using it.";
   console.error("docker image delete failed", e);
   return "Docker failed to delete it.";
 }

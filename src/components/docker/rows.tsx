@@ -60,7 +60,9 @@ function RowShell({
           <span className="dk-name font-mono" title={name}>
             {name}
           </span>
-          <span className="dk-meta">{meta}</span>
+          <span className="dk-meta" title={meta}>
+            {meta}
+          </span>
         </div>
       </div>
       <div className="dk-row-acts">{children}</div>

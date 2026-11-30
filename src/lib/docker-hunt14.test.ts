@@ -32,11 +32,11 @@ test("A8: explain() never falls back to the raw error message", () => {
   for (const p of ["prune", "images/[id]"]) assert.doesNotMatch(ROUTE(p), /return message;/, p);
 });
 
-test("A3: a Docker 409 on image delete is not claimed to be an in-use container", () => {
+test("A3: a Docker 409 on image delete only claims a container may have just started using it", () => {
   const src = ROUTE("images/[id]");
   assert.match(
     src,
-    /status === 409\) return "Docker won't delete this image\. It may have more than one tag, or a container just started using it\."/,
+    /status === 409\) return "Docker won't delete this image\. A container may have just started using it\."/,
   );
   assert.doesNotMatch(src, /a container is still using it/);
 });

@@ -10,6 +10,7 @@ import { createSwr, mapWithin, withTimeout, type Swr } from "@/lib/single-flight
 import { buildMounts, buildPortBindings, checkCreateSpecHost, createNetwork, validateCreateSpec } from "@/lib/create-spec";
 import { guardPullIdle, PULL_IDLE_MS } from "@/lib/pull-idle";
 import { startOrRemove } from "@/lib/docker-create-error";
+import { removeImageTags, removeTagOptions, type RemoveEntry } from "@/lib/docker-images";
 
 /** Deadline for a one-shot Docker call (list, inspect, create, start). Not a client-wide timeout: docker-modem would apply that to the quiet follow streams too. */
 export const DOCKER_CALL_MS = 10_000;
@@ -613,7 +614,7 @@ export interface ImageRemoveResult {
 }
 
 /**
- * Removes one image by ID, no force flag — mirrors the deliberate restraint of
+ * Removes one image by ID (tag by tag when it has several, see removeImageTags), no force flag — mirrors the deliberate restraint of
  * pruneReclaimable(): this dashboard never forces past a container still using
  * an image, it only offers the deletion once nothing depends on it. The route
  * calling this already re-checks in-use itself (defence in depth against a
@@ -622,10 +623,22 @@ export interface ImageRemoveResult {
  * Reclaimable read reflects the removal rather than a stale minute-old figure.
  */
 export async function removeImage(id: string): Promise<ImageRemoveResult> {
-  const result = (await docker.getImage(id).remove({})) as
-    | { Untagged?: string; Deleted?: string }[]
-    | undefined;
-  dfSwr.clear();
+  const img = docker.getImage(id);
+  // dockerode's Image.inspect takes no abortSignal, so the bound is a race against a timer.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("image inspect timed out")), DOCKER_CALL_MS); });
+  const info = await Promise.race([img.inspect(), timeout]).finally(() => clearTimeout(timer));
+  const tags: string[] = (info.RepoTags ?? []).filter((t: string) => t !== "<none>:<none>");
+  // More than one tag: Docker 409s a removal by id, so go tag by tag (still never forced).
+  let result: RemoveEntry[] | undefined;
+  try {
+    result =
+      tags.length > 1
+        ? await removeImageTags(tags, (ref) => docker.getImage(ref).remove(removeTagOptions))
+        : ((await img.remove({})) as RemoveEntry[] | undefined);
+  } finally {
+    dfSwr.clear(); // a part-way failure still untagged something
+  }
   const deleted = (result ?? [])
     .map((d) => d.Deleted || d.Untagged)
     .filter((v): v is string => !!v);
