@@ -335,6 +335,8 @@ async function main() {
     ["not-ready", "notReady", OPEN.movie, null],
     ["compress-confirm", "compressConfirm", OPEN.movie, "compress"],
     ["queued", "queued", "Compress queue", null],
+    ["save-failed-queued", "saveFailedQueued", "Compress queue", null],
+    ["save-failed-idle", "saveFailedIdle", "Compress queue", null],
     ["encoding", "encoding", "Compress queue", null],
     ["verifying", "verifying", "Compress queue", null],
     ["done-held-undo", "doneHeld", OPEN.movie, null],
@@ -368,6 +370,14 @@ async function main() {
         await perState(page, name, s.name);
         // B7: the queue strip exists whenever it should.
         if (open === "Compress queue") record("B7 queue strip present", `${name}@${s.name}`, (await stripByName(page, "Compress queue").count()) === 1 ? "ok" : "missing");
+        // H182: a job list that can't be saved shows on the head chip and in the strip (curly apostrophe).
+        if (name.startsWith("save-failed")) {
+          const want = name === "save-failed-queued" ? "2 queued · held: the job list can’t be saved" : "Job list can’t be saved";
+          const chip = (await page.locator("[data-feature=chip]").innerText()).trim();
+          const strip = (await stripByName(page, "Compress queue").innerText()).replace(/\s+/g, " ");
+          record("H182 save-failed chip label", `${name}@${s.name}`, chip === "Job list can’t be saved" ? "ok" : `wrong: ${chip}`);
+          record("H182 save-failed strip text", `${name}@${s.name}`, strip.includes(want) ? "ok" : `wrong: ${strip.slice(0, 120)}`);
+        }
         // B1: the act column lines up down the rows and stays inside them (1440 only; the stack at 390 has no columns).
         if (s.name === "1440" && !action) {
           const acts = await page.locator("[data-feature=file-row]").evaluateAll((els) =>
