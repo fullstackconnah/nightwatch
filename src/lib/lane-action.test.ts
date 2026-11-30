@@ -39,7 +39,7 @@ describe("actionCopy (S11, s5.3)", () => {
   const cases: Array<[string, number, string]> = [
     ["already-running", 409, "Already running."],
     ["not-running", 409, "Not running."],
-    ["busy", 409, "Orchestra is still busy with the last action. Try again in a minute."],
+    ["busy", 409, "This lane is still busy with its last action. Try again in a minute."],
     ["writes-off", 409, "Writes are off on the PC."],
     ["orchestra-rejected-write-token", 502, "Orchestra refused the write token. Check it matches the PC and that writes are on there."],
     ["ambiguous", 409, "Two sessions are running in this lane’s folder. Stop one from the PC."],

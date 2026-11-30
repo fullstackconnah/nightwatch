@@ -27,9 +27,14 @@ test("nudgedTemp: the optimistic value rounds to a half degree like the server",
 
 test("canNudge: off-grid limits disable a tap that would pass them, single or range", () => {
   const lim = { minTemp: 16, maxTemp: 29.7, targetTempStep: 0.5, unit: "°C" };
-  assert.equal(canNudge(29.5, 29.5, 0.5, lim), false); // half a step of room is not a step
+  assert.equal(canNudge(29.5, 29.5, 0.5, lim), true); // a single target follows the server clamp: 29.5 + 0.5 lands on 29.7
+  assert.equal(nudgedTemp(29.5, 0.5, lim), 29.7);
+  assert.equal(canNudge(29.7, 29.7, 0.5, lim), false); // at the limit itself
+  assert.equal(canNudge(25, 29.5, 0.5, lim), false); // a range keeps the full-step rule
+  assert.deepEqual(nudgedRange(25, 29.5, 0.5, lim), { low: 25, high: 29.5 }); // width unchanged
   assert.equal(canNudge(29, 29, 0.5, lim), true);
-  assert.equal(canNudge(16.2, 16.2, -0.5, lim), false);
+  assert.equal(canNudge(16.2, 16.2, -0.5, lim), true); // clamps to 16
+  assert.equal(canNudge(16, 16, -0.5, lim), false);
   assert.equal(canNudge(16.5, 16.5, -0.5, lim), true);
   assert.equal(canNudge(20, 29, 0.5, lim), true);
   assert.equal(canNudge(20, 29.5, 0.5, lim), false); // one end blocks the whole range

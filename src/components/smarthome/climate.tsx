@@ -66,10 +66,10 @@ function ClimateRow({ climate, ha, entities, stale }: { climate: HaClimate; ha: 
           </div>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMin} title={atMin ? "At minimum" : undefined} onClick={() => void nudge(-step)} aria-label={`Lower target temperature for ${climate.name}`}>
+          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMin} title={can.nudge && atMin ? "At minimum" : undefined} onClick={() => void nudge(-step)} aria-label={`Lower target temperature for ${climate.name}`}>
             −
           </Button>
-          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMax} title={atMax ? "At maximum" : undefined} onClick={() => void nudge(step)} aria-label={`Raise target temperature for ${climate.name}`}>
+          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMax} title={can.nudge && atMax ? "At maximum" : undefined} onClick={() => void nudge(step)} aria-label={`Raise target temperature for ${climate.name}`}>
             +
           </Button>
         </div>

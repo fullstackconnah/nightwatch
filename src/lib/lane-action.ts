@@ -42,7 +42,7 @@ const FALLBACK = "Nightwatch could not send that. Reload the page and try again.
 const BY_CODE: Record<string, string> = {
   "already-running": "Already running.",
   "not-running": "Not running.",
-  busy: "Orchestra is still busy with the last action. Try again in a minute.",
+  busy: "This lane is still busy with its last action. Try again in a minute.",
   "writes-off": "Writes are off on the PC.",
   "orchestra-rejected-write-token": "Orchestra refused the write token. Check it matches the PC and that writes are on there.",
   ambiguous: "Two sessions are running in this lane’s folder. Stop one from the PC.",

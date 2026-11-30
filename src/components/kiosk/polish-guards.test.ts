@@ -241,8 +241,15 @@ test("Kiosk climate: a dual-setpoint tap sends the entity's own step and shows t
   assert.doesNotMatch(src, /targetTempLow \+ delta/);
 });
 
+test("Kiosk climate pop-up: a dual-setpoint tap sends the entity's own step, not the fixed NUDGE_STEP (P184 F1)", () => {
+  const src = read("./kiosk-climate-modal.tsx");
+  assert.match(src, /onNudge\(-tempStep\(climate\.targetTempStep, climate\.unit\)\)/);
+  assert.match(src, /onNudge\(tempStep\(climate\.targetTempStep, climate\.unit\)\)/);
+  assert.doesNotMatch(src, /NUDGE_STEP/);
+});
+
 test("Thermostat: a disabled Raise at max and Lower at min say why in a title (P184)", () => {
   const src = read("../smarthome/climate.tsx");
-  assert.match(src, /title=\{atMax \? "At maximum" : undefined\}/);
-  assert.match(src, /title=\{atMin \? "At minimum" : undefined\}/);
+  assert.match(src, /title=\{can\.nudge && atMax \? "At maximum" : undefined\}/);
+  assert.match(src, /title=\{can\.nudge && atMin \? "At minimum" : undefined\}/);
 });

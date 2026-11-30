@@ -258,6 +258,7 @@ test("ageText", () => {
   assert.equal(ageText(40 * 60_000), "40 min");
   assert.equal(ageText(9 * 3_600_000), "9 h");
   assert.equal(ageText(72 * 3_600_000), "3 d");
+  assert.equal(ageText(-180_000), ageText(0)); // a time ahead of the server clock reads as now
 });
 
 // --- fix round 2 ---

@@ -24,10 +24,11 @@ export function nudgedTemp(target: number, delta: number, lim: TempLimits = {}):
 }
 
 /**
- * Whether a tap of `delta` fits: one full step (as nudgedTemp counts it) from the lowest to the highest target stays inside min/max.
- * A single setpoint passes the same value twice. Drives the disabled buttons, the kiosk and the range nudge.
+ * Whether a tap of `delta` fits. A range needs one full step (as nudgedTemp counts it) from its lowest to its highest end inside min/max;
+ * a single setpoint (the same value twice) only needs room left, because its last tap clamps to the limit. Drives the disabled buttons, the kiosk and the range nudge.
  */
 export function canNudge(low: number, high: number, delta: number, lim: TempLimits = {}): boolean {
+  if (low === high) return delta > 0 ? low < (lim.maxTemp ?? Infinity) - 1e-9 : low > (lim.minTemp ?? -Infinity) + 1e-9; // single target: nudgedTemp clamps a short last tap to the limit
   const step = tempStep(lim.targetTempStep, lim.unit);
   const move = Math.sign(delta) * Math.max(Math.abs(delta), step);
   return low + move >= (lim.minTemp ?? -Infinity) - 1e-9 && high + move <= (lim.maxTemp ?? Infinity) + 1e-9;
