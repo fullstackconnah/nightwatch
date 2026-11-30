@@ -21,7 +21,7 @@ const { POST } = await import("./route.ts");
 const ENV = ["DATA_DIR", "SESSION_SECRET", "ADMIN_PASSWORD_HASH"] as const;
 const saved: Record<string, string | undefined> = {};
 let dir = "";
-const REAUTH = { error: "Sign in again to change this. Sign-in settings need a sign-in from the last 10 minutes.", stepUp: "reauth" };
+const REAUTH = { error: "Sign in again to change this. Changes here need a sign-in from the last 10 minutes.", stepUp: "reauth" };
 
 beforeEach(() => {
   for (const k of ENV) saved[k] = process.env[k];

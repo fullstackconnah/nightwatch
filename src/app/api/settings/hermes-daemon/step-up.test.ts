@@ -192,7 +192,7 @@ describe("POST /api/settings/hermes-daemon: Discord access asks for the current 
 
 describe("POST /api/settings/hermes-daemon: no admin password set asks for a recent sign-in (hunt 186 F1)", () => {
   const ALLOW = { discordAllowedUserIds: ["111111111111111111", "222222222222222222", "333333333333333333"] };
-  const REAUTH = { error: "Sign in again to change this. Sign-in settings need a sign-in from the last 10 minutes.", stepUp: "reauth" };
+  const REAUTH = { error: "Sign in again to change this. Changes here need a sign-in from the last 10 minutes.", stepUp: "reauth" };
   const session = (ageS: number) =>
     new SignJWT({ sub: "admin", typ: "session", ep: 0 })
       .setProtectedHeader({ alg: "HS256" })
