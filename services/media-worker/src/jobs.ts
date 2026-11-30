@@ -269,6 +269,7 @@ export function createQueue(opts: QueueOpts) {
     let n = 0;
     for (const r of heldJobs()) {
       if (!isoHold(r.heldUntil) || Date.parse(r.heldUntil) >= now().getTime()) continue; // a hold that is not the worker's own ISO stamp is never due
+      if (!opts.ready().ready) break; // fix 1: the drive dropped mid-run; ENOENT would read as deleted, so leave the rest done for the next run
       try {
         purgeHold(opts.guard, plan(r));
         patch(r.id, { state: "purged" });

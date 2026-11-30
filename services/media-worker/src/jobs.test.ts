@@ -236,6 +236,24 @@ describe("hold clock and purge (B5)", () => {
     assert.equal(past.state, "purged");
   });
 
+  it("stops purging when the drive drops mid-run; later holds stay done [pol186 fix 1]", () => {
+    let calls = 0;
+    const { q, ready } = make({ ready: () => ({ ready: ++calls <= 2 }) as never }); // call 1: the run, call 2: record one
+    const mk = (id: string) => {
+      mkdirSync(join(ready.dirs.hold, id), { recursive: true });
+      writeFileSync(join(ready.dirs.hold, id, "a.mkv"), "ORIGINAL");
+      const rec = { id, path: "movies/a.mkv", state: "done", createdAt: "x", crf: 22, sourceBytes: 1, attempts: 0, abs: join(root, "movies", "a.mkv"), container: "matroska", heldUntil: "2026-11-04T00:00:00Z" } as JobRecord;
+      q.all().push(rec);
+      return rec;
+    };
+    const first = mk("hold-1");
+    const second = mk("hold-2");
+    assert.equal(q.purgeDue(), 1);
+    assert.equal(first.state, "purged");
+    assert.equal(second.state, "done");
+    assert.equal(existsSync(join(ready.dirs.hold, "hold-2", "a.mkv")), true);
+  });
+
   it("an unparsable heldUntil is never due, so the original stays [hunt184]", () => {
     const { q, ready } = make();
     mkdirSync(join(ready.dirs.hold, "hold-bad"), { recursive: true });
