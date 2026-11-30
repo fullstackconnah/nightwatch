@@ -1,4 +1,5 @@
 // Pure host-metrics helpers with no module-alias imports, so node:test can load them.
+import { withTimeout } from "./single-flight.ts";
 
 /**
  * Picks the interfaces that represent real host throughput. Bridges, veth pairs and
@@ -57,8 +58,6 @@ export function sumHostNetCounters(content: string): { rxBytes: number; txBytes:
   if (!Number.isFinite(rxBytes) || !Number.isFinite(txBytes)) return null;
   return { rxBytes, txBytes };
 }
-
-import { withTimeout } from "./single-flight.ts";
 
 export const VITALS_DEADLINE_MS = 5_000;
 const TIMED_OUT = Symbol("timed out");

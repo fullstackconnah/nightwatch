@@ -43,3 +43,27 @@ test("H209-2: the deadline rejects a never-settling read and passes a fast one",
   await assert.rejects(withVitalsDeadline(new Promise(() => {}), 30), /timed out/);
   assert.equal(await withVitalsDeadline(Promise.resolve(7), 30), 7);
 });
+
+test("H209-3: a fast resolve clears the deadline timer", async () => {
+  const realSet = globalThis.setTimeout;
+  const realClear = globalThis.clearTimeout;
+  const set: unknown[] = [];
+  const cleared: unknown[] = [];
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+    const t = realSet(fn, ms);
+    set.push(t);
+    return t;
+  }) as typeof setTimeout;
+  globalThis.clearTimeout = ((t: Parameters<typeof clearTimeout>[0]) => {
+    cleared.push(t);
+    realClear(t);
+  }) as typeof clearTimeout;
+  try {
+    assert.equal(await withVitalsDeadline(Promise.resolve(1), 60_000), 1);
+  } finally {
+    globalThis.setTimeout = realSet;
+    globalThis.clearTimeout = realClear;
+  }
+  assert.equal(set.length, 1);
+  assert.deepEqual(cleared, set);
+});

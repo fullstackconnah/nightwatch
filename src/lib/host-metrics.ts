@@ -458,7 +458,8 @@ async function collectHostVitals(): Promise<HostVitals> {
       if (hostRoot) disks = [{ ...hostRoot, mounts: ["/"] }];
     }
   } else {
-    const fsSizes = await si.fsSize();
+    // A hung or failed read leaves disks empty (unknown) instead of failing the whole read.
+    const fsSizes = await withVitalsDeadline(si.fsSize()).catch(() => []);
     disks = fsSizes
       .filter((f) => f.size > 5 * 1024 ** 3)
       .slice(0, 4)
@@ -470,7 +471,7 @@ async function collectHostVitals(): Promise<HostVitals> {
   let network: HostVitals["network"] = hostNet ? hostNet.rate : null;
   if (!hostNet) {
     try {
-      const nets = await si.networkStats();
+      const nets = await withVitalsDeadline(si.networkStats());
       // si reports a null or negative rate on its own first call: unmeasured, not 0.
       const ok = nets.length > 0 && nets.every((n) => n.rx_sec != null && n.tx_sec != null && n.rx_sec >= 0 && n.tx_sec >= 0);
       if (ok) {
@@ -487,7 +488,7 @@ async function collectHostVitals(): Promise<HostVitals> {
   let tempC = readTemp();
   if (tempC == null) {
     try {
-      const t = await si.cpuTemperature();
+      const t = await withVitalsDeadline(si.cpuTemperature());
       tempC = t.main > 0 ? t.main : null;
     } catch {
       tempC = null;
