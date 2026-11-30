@@ -9,7 +9,7 @@ const route = (id: number, o: Partial<ProxyRoute> = {}): ProxyRoute => ({
   id, kind: "proxy", domains: [`r${id}.example.test`], target: "http://upstream.test:8080", enabled: true, health: "up", cert: null, ...o,
 });
 const cert = (id: number, daysLeft: number | null, domain = `c${id}.example.test`): ProxyCertificate => ({
-  id, domains: [domain], provider: "letsencrypt", expiresOn: null, daysLeft,
+  id, domains: [domain], provider: "letsencrypt", expiresOn: null, daysLeft, inUse: true,
 });
 function ok(o: Partial<ProxyManagerSnapshot> = {}): ProxyManagerSnapshot {
   return {
@@ -126,14 +126,26 @@ test("expired and same-day certificates", () => {
 test("health unknown on some: Up, not All up; all unknown claims nothing", () => {
   const m = proxyModel(input({ data: ok({ routes: withRoutes(12, { 3: { health: "unknown" }, 4: { health: "unknown", kind: "redirection" } }) }) }));
   assert.deepEqual(m.chip, { tone: "ok", label: "Up" });
-  assert.equal(m.answer, "10 routes are up; 2 have no health result yet.");
+  assert.equal(m.answer, "10 routes are up; 1 has no health result yet.", "a redirection is never probed, so it is not pending");
   assert.equal(strip(m, "routes").state, "10 up · 2 unknown");
   assert.equal(m.autoTarget, null);
   const one = proxyModel(input({ data: ok({ routes: [route(1), route(2, { health: "unknown" })] }) }));
   assert.equal(one.answer, "1 route is up; 1 has no health result yet.");
   const none = proxyModel(input({ data: ok({ routes: withRoutes(2, { 1: { health: "unknown" }, 2: { health: "unknown" } }) }) }));
   assert.deepEqual(none.chip, { tone: "neutral", label: "No health" });
-  assert.equal(none.answer, "None of the 2 routes has a health result yet.");
+  assert.equal(none.answer, "None of the 2 checked routes has a health result yet.");
+  const unprobed = proxyModel(input({ data: ok({ routes: [route(1, { kind: "redirection", health: "unknown" }), route(2, { enabled: false, health: "unknown" })] }) }));
+  assert.deepEqual(unprobed.chip, { tone: "neutral", label: "No health" });
+  assert.equal(unprobed.answer, "Redirections and disabled routes are not health-checked.");
+  const mixed = proxyModel(input({ data: ok({ routes: [route(1), route(2, { kind: "redirection", health: "unknown" }), route(3, { enabled: false, health: "unknown" })] }) }));
+  assert.ok(mixed.answer.startsWith("All 3 routes are up."), "unprobed routes do not hold back All up");
+});
+
+test("a certificate no enabled route uses neither sets the chip nor the next-to-expire line", () => {
+  const unused = { ...cert(1, 3, "unused.example.test"), inUse: false };
+  const m = proxyModel(input({ data: ok({ certificates: [unused, cert(2, 60)] }) }));
+  assert.equal(m.chip.label, "All up");
+  assert.equal(strip(m, "certs").state, "Next: c2.example.test in 60 days");
 });
 
 test("a down route with unknown ones: the routes line counts all three", () => {

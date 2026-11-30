@@ -88,8 +88,11 @@ export function proxyModel(i: ModelInput): Model {
   const down = routes.filter((r) => r.health === "down");
   const up = routes.filter((r) => r.health === "up").length;
   const unknown = routes.filter((r) => r.health === "unknown").length;
-  // C23: the soonest certificate with a known expiry; a null never counts as expiring.
-  const next = data.certificates.reduce<ProxyCertificate | null>(
+  // Redirections and disabled hosts are never probed, so "no health result yet" only fits the probeable rest.
+  const probeable = routes.filter((r) => r.kind === "proxy" && r.enabled);
+  const pending = probeable.filter((r) => r.health === "unknown").length;
+  // C23: the soonest in-use certificate with a known expiry; a null never counts as expiring.
+  const next = data.certificates.filter((c) => c.inUse).reduce<ProxyCertificate | null>(
     (a, c) => (c.daysLeft === null || (a !== null && a.daysLeft! <= c.daysLeft) ? a : c), null);
   const nextName = next ? domainOf(next, "an unnamed certificate") : "";
   const tone = next ? certVariant(next.daysLeft) : "neutral";
@@ -110,12 +113,15 @@ export function proxyModel(i: ModelInput): Model {
     chip = tone === "bad" ? { tone: "bad", label: "Cert expiring" } : { tone: "warn", label: "Cert soon" };
     answer = `The certificate for ${nextName} ${expiry(next.daysLeft!)}.`;
     autoTarget = "certs";
+  } else if (probeable.length === 0) {
+    chip = { tone: "neutral", label: "No health" };
+    answer = "Redirections and disabled routes are not health-checked.";
   } else if (up === 0) {
     chip = { tone: "neutral", label: "No health" };
-    answer = `None of the ${routes.length} routes has a health result yet.`;
-  } else if (unknown > 0) {
+    answer = `None of the ${probeable.length} checked routes has a health result yet.`;
+  } else if (pending > 0) {
     chip = { tone: "ok", label: "Up" };
-    answer = `${plural(up, "route is", "routes are")} up; ${unknown} ${unknown === 1 ? "has" : "have"} no health result yet.`;
+    answer = `${plural(up, "route is", "routes are")} up; ${pending} ${pending === 1 ? "has" : "have"} no health result yet.`;
   } else {
     answer = `${routes.length === 1 ? "The route is" : `All ${routes.length} routes are`} up.` +
       (next ? ` The next certificate to expire is ${nextName}, in ${days(next.daysLeft!)}.` : "");

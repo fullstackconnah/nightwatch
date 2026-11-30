@@ -530,7 +530,7 @@ async function probeMedia(): Promise<RawHit[]> {
   return n ? [hit("media-failed", "warn", mediaCompressionFailed(n))] : [];
 }
 
-/** NPM not set up, unreachable or refusing the login is quiet here (the Proxy page says so); a slow one is cut by runProbes' deadline. */
+/** NPM not set up, unreachable or refusing the login holds the last good reading (the Proxy page says so), or is quiet before one exists; a slow one is cut by runProbes' deadline. */
 const readCerts = cachedExpiringCerts(getProxyManagerSnapshot, { key: "attention.certs" });
 
 async function probeCerts(): Promise<RawHit[]> {
