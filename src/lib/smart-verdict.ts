@@ -1,4 +1,4 @@
-import { driveAlert, driveUnreadable, integrityAlert, smartStale, smartUnreadable, type AlertCopy } from "./attention-copy.ts";
+import { driveAlert, driveUnreadable, integrityAlert, smartLost, smartStale, smartUnreadable, type AlertCopy } from "./attention-copy.ts";
 import { SMART_COLLECTOR_STALE_MS, SMART_JSON_MISSING } from "./types/smart.ts";
 import type { DriveHealth, HealthVerdict, SmartSnapshot } from "./types/smart.ts";
 
@@ -103,14 +103,17 @@ export type SmartHit = { subject: string; severity: "warn" | "bad"; copy: AlertC
  * (wear, heat), with two exceptions: sector counts that grew since the last probe (the first
  * sighting counts as growth; `sectors` holds the last count per drive), and a collector that is
  * stale or unreadable (every drive would otherwise stay "ok" forever). A collector that was never
- * installed (smart.json missing) raises nothing. "unknown" only speaks after a drive was
+ * installed (smart.json missing, no drive seen before) raises nothing; one that was running and then lost its file warns. "unknown" only speaks after a drive was
  * ok or warn and is not asleep; a sleeping disk reads unknown by design.
  * `ago` is the collector age as text ("3h ago"), null when there is no timestamp.
  */
 export function smartHits(snapshot: SmartSnapshot, verdicts: Map<string, HealthVerdict>, ago: string | null, sectors: Map<string, SectorState> = new Map(), now: number = Date.now()): SmartHit[] {
   const hits: SmartHit[] = [];
-  // smart.json missing = collector never installed: no card
-  if (snapshot.error && snapshot.error !== SMART_JSON_MISSING) hits.push({ subject: "smart-collector", severity: "warn", copy: smartUnreadable() });
+  // smart.json missing = never installed (no card) unless drives were seen before: then the collector was lost.
+  // shortcut: the baseline is memory only, so a collector lost before a restart stays silent after it; persist the baseline if that matters.
+  if (snapshot.error === SMART_JSON_MISSING) {
+    if (verdicts.size > 0) hits.push({ subject: "smart-collector", severity: "warn", copy: smartLost() });
+  } else if (snapshot.error) hits.push({ subject: "smart-collector", severity: "warn", copy: smartUnreadable() });
   else if (!snapshot.error && snapshot.collectorAgeMs != null && snapshot.collectorAgeMs > SMART_COLLECTOR_STALE_MS) {
     hits.push({ subject: "smart-collector", severity: "warn", copy: smartStale(ago) });
   }

@@ -12,6 +12,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatBytes, relativeTime } from "@/lib/format";
 import { useSmart } from "@/lib/client";
+import { driveHeadline } from "@/lib/drive-health-headline";
 import type {
   AtaAttribute,
   DriveHealth,
@@ -46,23 +47,6 @@ const VERDICT_FILL: Record<HealthVerdict, string> = {
   bad: "var(--color-bad)",
   unknown: "var(--color-ink-faint)",
 };
-
-/**
- * Headline verdict. `unknown` deliberately does NOT become an alarm: this host
- * has a USB stick whose bridge cannot pass SMART commands through, so a naive
- * worst-of roll-up would pin the panel to "PARTIAL DATA" permanently — a
- * non-green state nobody can ever resolve, which is how people learn to ignore
- * a status line. Count instead, and let the drive's own row say it is unknowable.
- */
-function headline(drives: DriveHealth[], overall: HealthVerdict): { text: string; tone: HealthVerdict } {
-  if (overall === "bad") return { text: "ACTION NEEDED", tone: "bad" };
-  if (overall === "warn") return { text: "NEEDS ATTENTION", tone: "warn" };
-  const assessable = drives.filter((d) => d.verdict !== "unknown");
-  if (assessable.length < drives.length) {
-    return { text: `${assessable.length} OF ${drives.length} ASSESSABLE`, tone: "unknown" };
-  }
-  return { text: "ALL HEALTHY", tone: "ok" };
-}
 
 const BUS_LABEL: Record<DriveHealth["bus"], string> = {
   nvme: "NVMe",
@@ -672,7 +656,7 @@ export function DriveHealthPanel() {
   // dead and every figure below is a fossil. Say so rather than showing stale
   // numbers as if they were current.
   const stale = data.collectorAgeMs != null && data.collectorAgeMs > SMART_COLLECTOR_STALE_MS;
-  const verdictLine = headline(drives, data.overall);
+  const verdictLine = driveHeadline(drives, data.overall, data.error);
 
   return (
     <div className="panel p-4">
