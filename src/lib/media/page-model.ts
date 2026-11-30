@@ -474,6 +474,8 @@ export interface QueueView {
   current: QueueLine | null;
   queued: QueueLine[];
   recent: QueueLine[];
+  /** Why the strip is empty when that needs saying (unreadable list, Compress off). */
+  note?: string;
 }
 
 function queueLine(j: Job, ahead: number): QueueLine {
@@ -506,6 +508,11 @@ function withJobs(m: Model, i: ModelInput): Model {
     current: j.current ? queueLine(j.current, 0) : null,
     queued: j.queue.map((q) => queueLine(q, rj.ahead(q.id))),
     recent: j.recent.map((r) => queueLine(r, 0)),
+    note: unreadable
+      ? "Fix or move the job list file on the server, then restart the media worker."
+      : !j.compressEnabled
+        ? "Compress is off until calibration is done."
+        : undefined,
   };
   const lastSaved = j.recent.find((r) => r.state === "done" && savedOf(r));
   const state = j.current

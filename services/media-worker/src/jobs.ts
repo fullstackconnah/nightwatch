@@ -95,7 +95,11 @@ export function createQueue(opts: QueueOpts) {
   let unreadable = false;
   let loaded: JobRecord[] = [];
   try {
-    loaded = readJson<{ version: number; jobs: JobRecord[] }>(file, true)?.jobs ?? [];
+    const root = readJson<{ version: number; jobs: JobRecord[] }>(file, true);
+    const jl = root?.jobs ?? [];
+    // A parsed file of the wrong shape ({"jobs":"x"}, [null], []) is as unreadable as bad JSON.
+    if ((root !== null && (typeof root !== "object" || Array.isArray(root))) || !Array.isArray(jl) || jl.some((r) => r === null || typeof r !== "object")) throw new Error("jobs.json has the wrong shape");
+    loaded = jl;
   } catch (e) {
     unreadable = true;
     opts.log?.(`jobs.json can't be read, Compress paused until it is fixed: ${(e as Error).message}`);

@@ -685,6 +685,16 @@ describe("an unreadable jobs.json pauses Compress and is never overwritten [hunt
     assert.deepEqual([s.current, s.queue, s.recent], [null, [], []]);
     assert.equal(logs.filter((l) => l.startsWith("jobs.json can't be read, Compress paused until it is fixed: ")).length, 1);
   });
+  it("a parsed file of the wrong shape pauses too and its bytes stay [hunt183]", () => {
+    for (const bad of ['{"jobs":"x"}', '{"jobs":[null]}', "[]"]) {
+      const dir = tempDir("mw-jobs-shape-");
+      writeFileSync(join(dir, "jobs.json"), bad);
+      const { q } = make({ stateDir: dir });
+      assert.equal(q.snapshot(off).stateUnreadable, true, bad);
+      q.recoverOnce();
+      assert.equal(readFileSync(join(dir, "jobs.json"), "utf8"), bad);
+    }
+  });
   it("a readable or missing jobs.json has no stateUnreadable", () => {
     assert.equal("stateUnreadable" in make().q.snapshot(off), false);
   });
@@ -692,7 +702,11 @@ describe("an unreadable jobs.json pauses Compress and is never overwritten [hunt
     const { q, dir, started } = damaged();
     assert.throws(() => q.enqueueOne("movies/a.mkv"), (e: unknown) => e instanceof JobError && e.status === 503 && e.message === "state-unreadable");
     assert.throws(() => q.enqueueBatch(["movies/a.mkv"]), (e: unknown) => e instanceof JobError && e.status === 503);
+    const part = join(checkReady(root).dirs.work, "stray-hunt183.part"); // recovery would clear an unclaimed .part
+    mkdirSync(join(part, ".."), { recursive: true }); writeFileSync(part, "x");
     q.pump(); q.recoverOnce(); q.recover(); q.purgeDue();
+    assert.equal(existsSync(part), true, "recovery left work/ alone");
+    rmSync(part, { force: true });
     assert.throws(() => q.cancel("x"), (e: unknown) => e instanceof JobError && e.status === 404);
     assert.throws(() => q.dismiss("x"), (e: unknown) => e instanceof JobError && e.status === 404);
     assert.equal(readFileSync(join(dir, "jobs.json"), "utf8"), BAD);
