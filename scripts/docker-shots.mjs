@@ -314,7 +314,20 @@ try {
       await page.getByRole("button", { name: /^Yes, prune/ }).click();
       const onote = orow.locator(".dk-note").filter({ hasText: /^Removed 2 volumes\./ });
       await onote.waitFor();
-      check(`${name} h191: prune result line says "Removed 2 volumes."`, true, (await onote.innerText()).slice(0, 80));
+      // The orphans chore drops to 0 and the row FLIPs to the bottom: wait until it has stopped moving before the crop.
+      await orow.evaluate(async (el) => {
+        const top = () => el.getBoundingClientRect().top;
+        for (let still = 0, last = NaN; still < 3; ) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const t = top();
+          still = t === last && el.getAnimations({ subtree: true }).length === 0 ? still + 1 : 0;
+          last = t;
+        }
+      });
+      await orow.scrollIntoViewIfNeeded();
+      const rowText = await orow.locator("h3").innerText();
+      const noteText = await orow.locator(".dk-note").first().innerText();
+      check(`${name} h191: prune result line says "Removed 2 volumes." in the Orphan volumes row`, /^Removed 2 volumes\./.test(noteText.trim()) && /Orphan volumes/.test(rowText), `${rowText.trim().slice(0, 40)} | ${noteText.slice(0, 80)}`);
       check(`${name} h191: result line does not overflow`, await fitsRow());
       await cropEl(page, orow, join(OUT_DIR, `docker-h191-orphan-result-${name}.png`), `${name} h191 result`);
       check(`C16 ${name} full: 0 page errors`, errors.length === 0, errors.join("; "));
