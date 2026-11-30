@@ -41,12 +41,18 @@ export function PruneAction({
   count,
   bytes,
   onPruned,
+  onFailed,
+  onStart,
 }: {
   target: PruneTarget;
   itemLabel: string;
   count: number;
   bytes: number | null;
   onPruned: (result: PruneResult) => void;
+  /** A prune that failed part-way still removed some rows: the caller refreshes its list. */
+  onFailed?: () => void;
+  /** A new prune is starting: the caller drops the previous result. */
+  onStart?: () => void;
 }) {
   const [step, setStep] = useState<PruneStep>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +61,7 @@ export function PruneAction({
   async function handleConfirm() {
     setStep("busy");
     setError(null);
+    onStart?.();
     try {
       const result = await prune(target);
       setStep("idle");
@@ -62,8 +69,12 @@ export function PruneAction({
     } catch (e) {
       setStep("idle");
       setError(e instanceof Error ? e.message : "Couldn't prune — try again");
+      onFailed?.();
     }
   }
+
+  // Remove keeps a container's anonymous volumes; this is where they go, so say so.
+  const volumesNote = target === "volumes" ? " These volumes belong to no container, including removed ones. Their data is deleted." : "";
 
   if (step === "confirm") {
     return (
@@ -71,10 +82,10 @@ export function PruneAction({
         <span className="text-xs text-ink-dim">
           Prune {count} {itemLabel}
           {bytes == null ? (
-            "? Sizes still arriving. Can't be undone."
+            `? Sizes still arriving.${volumesNote} Can't be undone.`
           ) : (
             <>
-              , reclaim {reclaimPrefix(target) || "~"}<span className="font-mono">{formatBytes(bytes, 1)}</span>? Can&apos;t be undone.
+              , reclaim {reclaimPrefix(target) || "~"}<span className="font-mono">{formatBytes(bytes, 1)}</span>?{volumesNote} Can&apos;t be undone.
             </>
           )}
         </span>
