@@ -293,6 +293,22 @@ try {
         check("confirm 390: Yes and Cancel are visible in the viewport after scrollIntoView", vis);
       }
       await shot(page, "confirm");
+      // H191: the orphan-volume confirm says removed containers' volumes go too, and the result sits in the chore note.
+      await page.getByRole("button", { name: /^Cancel/ }).click();
+      await page.route("**/api/docker/prune", (route) => json(route, 200, { reclaimedBytes: 0, deleted: ["a", "b"] }));
+      await page.locator("[data-feature=prune-volumes]").click();
+      const orow = page.locator("[data-chore=orphans]");
+      const otext = (await orow.locator(".nw-confirm").innerText()).trim();
+      check(`${name} h191: orphan prune confirm names removed containers' volumes`, /belong to no container, including removed ones\. Their data is deleted\./.test(otext), otext.slice(0, 120));
+      const fitsRow = async () => orow.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1);
+      check(`${name} h191: orphan confirm does not overflow`, await fitsRow());
+      await cropEl(page, orow, join(OUT_DIR, `docker-h191-orphan-confirm-${name}.png`), `${name} h191 confirm`);
+      await page.getByRole("button", { name: /^Yes, prune/ }).click();
+      const onote = orow.locator(".dk-note").filter({ hasText: /^Removed 2 volumes\./ });
+      await onote.waitFor();
+      check(`${name} h191: prune result line says "Removed 2 volumes."`, true, (await onote.innerText()).slice(0, 80));
+      check(`${name} h191: result line does not overflow`, await fitsRow());
+      await cropEl(page, orow, join(OUT_DIR, `docker-h191-orphan-result-${name}.png`), `${name} h191 result`);
       check(`C16 ${name} full: 0 page errors`, errors.length === 0, errors.join("; "));
       check(`C16 ${name} full: 0 requests off origin`, off.length === 0, off.slice(0, 3).join(" "));
       await context.close();

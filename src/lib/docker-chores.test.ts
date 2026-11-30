@@ -225,6 +225,7 @@ test("the volume prune confirm warns removed containers' volumes go too; the cho
   const s = readFileSync(new URL("../components/resources/reclaim-shared.tsx", import.meta.url), "utf8");
   assert.match(s, /These volumes belong to no container, including removed ones\. Their data is deleted\./);
   assert.match(s, /onFailed\?\.\(\)/);
+  assert.match(readFileSync(new URL("../components/docker/chores.tsx", import.meta.url), "utf8"), /pruneResultText\(target, r\)/);
   const c = readFileSync(new URL("../components/docker/chores.tsx", import.meta.url), "utf8");
   assert.match(c, /onFailed=\{\(\) => pruned\(c\.id\)\}/);
 });

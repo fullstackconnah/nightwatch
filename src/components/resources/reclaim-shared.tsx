@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmFocus } from "@/components/use-confirm-focus";
 import { fetcher, postJson } from "@/lib/client";
 import { formatBytes } from "@/lib/format";
-import { pruneResultText, reclaimPrefix } from "@/lib/docker-chores";
+import { reclaimPrefix } from "@/lib/docker-chores";
 import type { DiskReclaimSnapshot, PruneResult, PruneTarget } from "@/lib/docker";
 
 export function useDiskReclaim(refreshMs = 30000) {
@@ -53,17 +53,14 @@ export function PruneAction({
 }) {
   const [step, setStep] = useState<PruneStep>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState("");
   const { trigger, cancel, onKeyDown } = useConfirmFocus(step === "confirm", () => setStep("idle"));
 
   async function handleConfirm() {
     setStep("busy");
     setError(null);
-    setDone("");
     try {
       const result = await prune(target);
       setStep("idle");
-      setDone(pruneResultText(target, result));
       onPruned(result);
     } catch (e) {
       setStep("idle");
@@ -118,11 +115,6 @@ export function PruneAction({
         )}
         {step === "busy" ? "Pruning…" : "Prune"}
       </Button>
-      {done && !error && (
-        <span role="status" data-kind="done" className="text-xs text-ink-dim">
-          {done}
-        </span>
-      )}
       {error && (
         <span key="error" data-kind="error" className="nw-confirm dk-failed">
           {error}
