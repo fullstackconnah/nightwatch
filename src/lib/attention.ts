@@ -242,8 +242,8 @@ async function probeSmart(isLate: () => boolean): Promise<RawHit[]> {
     advanceBaseline(snapshot, verdicts, sectors);
     const next = serializeBaseline({ verdicts, sectors });
     if (next !== globalForAttention.__attentionDriveSaved) {
-      globalForAttention.__attentionDriveSaved = next;
-      saveBaseline({ verdicts, sectors });
+      // Marked saved only on success, so a failed write is retried on the next probe.
+      if (saveBaseline({ verdicts, sectors })) globalForAttention.__attentionDriveSaved = next;
     }
   }
   return hits;

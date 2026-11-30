@@ -44,10 +44,11 @@ export function parseBaseline(text: string): DriveBaseline {
   return out;
 }
 
-let warned = false;
-const warnOnce = (msg: string, e: unknown): void => {
-  if (warned) return;
-  warned = true;
+// One flag per failure kind, so a read failure at boot does not silence a later write failure.
+const warned = { read: false, write: false };
+const warnOnce = (kind: "read" | "write", msg: string, e: unknown): void => {
+  if (warned[kind]) return;
+  warned[kind] = true;
   console.warn(msg, (e as Error).message);
 };
 
@@ -56,15 +57,17 @@ export function loadBaseline(file: string = defaultFile()): DriveBaseline {
     if (fs.statSync(file).size > MAX_BYTES) throw new Error("file too large");
     return parseBaseline(fs.readFileSync(file, "utf8"));
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") warnOnce("[attention] could not read the drive baseline, starting empty:", e);
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") warnOnce("read", "[attention] could not read the drive baseline, starting empty:", e);
     return empty();
   }
 }
 
-export function saveBaseline(b: DriveBaseline, file: string = defaultFile()): void {
+export function saveBaseline(b: DriveBaseline, file: string = defaultFile()): boolean {
   try {
     writeJsonAtomic(file, { verdicts: Object.fromEntries(b.verdicts), sectors: Object.fromEntries(b.sectors) });
+    return true;
   } catch (e) {
-    warnOnce("[attention] could not save the drive baseline, keeping it in memory:", e);
+    warnOnce("write", "[attention] could not save the drive baseline, keeping it in memory:", e);
+    return false;
   }
 }

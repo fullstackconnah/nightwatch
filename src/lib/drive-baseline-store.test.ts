@@ -47,11 +47,21 @@ describe("drive baseline store", () => {
   });
 });
 
+describe("saveBaseline result", () => {
+  it("returns true for a good path and false for an unwritable one", () => {
+    const d = tmp();
+    const b = { verdicts: new Map([["sda", "ok" as const]]), sectors: new Map() };
+    assert.equal(saveBaseline(b, path.join(d, "ok.json")), true);
+    fs.writeFileSync(path.join(d, "afile"), "x");
+    assert.equal(saveBaseline(b, path.join(d, "afile", "b.json")), false);
+  });
+});
+
 describe("probeSmart wiring", () => {
   const src = fs.readFileSync(new URL("./attention.ts", import.meta.url), "utf8");
-  it("loads the baseline lazily and saves only on change", () => {
+  it("saves inside the on-time block, after advanceBaseline, only on a changed serialisation, and marks saved only on success", () => {
     assert.match(src, /loadBaseline\(\)/);
-    assert.match(src, /serializeBaseline\(/);
-    assert.match(src, /saveBaseline\(/);
+    assert.match(src, /if \(!isLate\(\)\) \{\s*advanceBaseline[\s\S]*?!==[\s\S]*?saveBaseline\(/);
+    assert.match(src, /if \(saveBaseline\([^)]*\)\) globalForAttention\.__attentionDriveSaved = next/);
   });
 });

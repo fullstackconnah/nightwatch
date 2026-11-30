@@ -217,6 +217,7 @@ existed for host metrics, so **this needs no compose change, no `cap_add`, and n
 
 **Removal:** `sudo systemctl disable --now nightwatch-smart.timer`. The card then
 shows the collector as STALE and says which unit to check — it does not break.
+If you remove the collector for good, the "Disk health data stopped arriving" card stays across deploys; to clear it, delete `data/attention-drive-baseline.json` on the server and restart.
 
 ### Notes
 
