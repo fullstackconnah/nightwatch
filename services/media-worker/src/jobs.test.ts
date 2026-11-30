@@ -695,6 +695,25 @@ describe("an unreadable jobs.json pauses Compress and is never overwritten [hunt
       assert.equal(readFileSync(join(dir, "jobs.json"), "utf8"), bad);
     }
   });
+  it("a record missing id, state or path, or with a non-string id, pauses too and never throws in snapshot [hunt184]", () => {
+    const good = { id: "a", path: "movies/a.mkv", state: "failed", createdAt: "2026-11-01T00:00:00.000Z" };
+    for (const bad of [JSON.stringify({ version: 1, jobs: [{}, good] }), JSON.stringify({ version: 1, jobs: [{ ...good, id: 7 }] }), JSON.stringify({ version: 1, jobs: [{ ...good, path: "" }] })]) {
+      const dir = tempDir("mw-jobs-rec-");
+      writeFileSync(join(dir, "jobs.json"), bad);
+      const { q } = make({ stateDir: dir });
+      assert.equal(q.snapshot(off).stateUnreadable, true, bad);
+      q.recoverOnce();
+      assert.equal(readFileSync(join(dir, "jobs.json"), "utf8"), bad);
+    }
+  });
+  it("a good file is unchanged by the record check [hunt184]", () => {
+    const dir = tempDir("mw-jobs-good-");
+    const rec = { id: "a", path: "movies/a.mkv", state: "failed", createdAt: "2026-11-01T00:00:00.000Z", crf: 21, sourceBytes: 1, attempts: 0 };
+    writeFileSync(join(dir, "jobs.json"), JSON.stringify({ version: 1, jobs: [rec] }));
+    const s = make({ stateDir: dir }).q.snapshot(off);
+    assert.equal("stateUnreadable" in s, false);
+    assert.equal(s.recent.length, 1);
+  });
   it("a readable or missing jobs.json has no stateUnreadable", () => {
     assert.equal("stateUnreadable" in make().q.snapshot(off), false);
   });

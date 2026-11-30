@@ -98,7 +98,7 @@ export function createQueue(opts: QueueOpts) {
     const root = readJson<{ version: number; jobs: JobRecord[] }>(file, true);
     const jl = root?.jobs ?? [];
     // A parsed file of the wrong shape ({"jobs":"x"}, [null], []) is as unreadable as bad JSON.
-    if ((root !== null && (typeof root !== "object" || Array.isArray(root))) || !Array.isArray(jl) || jl.some((r) => r === null || typeof r !== "object")) throw new Error("jobs.json has the wrong shape");
+    if ((root !== null && (typeof root !== "object" || Array.isArray(root))) || !Array.isArray(jl) || jl.some((r) => r === null || typeof r !== "object" || !["id", "state", "path"].every((k) => typeof r[k as "id"] === "string" && r[k as "id"] !== ""))) throw new Error("jobs.json has the wrong shape");
     loaded = jl;
   } catch (e) {
     unreadable = true;
@@ -338,7 +338,7 @@ export function createQueue(opts: QueueOpts) {
     snapshot(compress: { enabled: boolean; ready: boolean; reason?: string }): JobsResponse {
       const current = jobs.find((j) => j.state === "encoding" || j.state === "verifying" || j.state === "swapping") ?? null;
       const recent = jobs.filter((j) => !ACTIVE.has(j.state))
-        .sort((a, b) => (b.finishedAt ?? b.createdAt).localeCompare(a.finishedAt ?? a.createdAt)).slice(0, 50);
+        .sort((a, b) => (b.finishedAt ?? b.createdAt ?? "").localeCompare(a.finishedAt ?? a.createdAt ?? "")).slice(0, 50);
       return {
         compressEnabled: compress.enabled, compressReady: compress.ready, ...(compress.reason ? { reason: compress.reason } : {}), ...(unreadable ? { stateUnreadable: true } : {}), ...(stateSaveFailed ? { stateSaveFailed: true } : {}),
         current: current ? publicJob(current) : null,

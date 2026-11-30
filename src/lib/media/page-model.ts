@@ -287,7 +287,7 @@ export function rowJobs(j: JobsResponse | null | undefined): RowJobs | null {
   if (!j) return null;
   const all = [...(j.current ? [j.current] : []), ...j.queue, ...j.recent];
   const order = [...(j.current ? [j.current] : []), ...j.queue].map((x) => x.id);
-  return { enabled: j.compressEnabled, ready: j.compressReady, reason: j.reason, byId: new Map(all.map((x) => [x.id, x])), ahead: (id) => Math.max(0, order.indexOf(id)) };
+  return { enabled: j.compressEnabled, ready: j.compressReady && !j.stateUnreadable, reason: j.stateUnreadable ? "the job list can’t be read" : j.reason, byId: new Map(all.map((x) => [x.id, x])), ahead: (id) => Math.max(0, order.indexOf(id)) };
 }
 
 const WORD = { compress: "Compress", ok: "OK", skip: "Skipped", cant: "Can’t compress" } as const;
