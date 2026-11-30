@@ -42,3 +42,17 @@ it("serves the last good forecast as stale after the TTL, then unreachable past 
   t += 2 * 3_600_000; // the last good forecast is now over 2 h old
   assert.equal((await getWeather()).status, "unreachable");
 });
+
+it("the 2 h limit counts from the last good fetch; a stale serve does not move it", async () => {
+  forecastDown = false;
+  let t = 100 * 3_600_000;
+  setWeatherClock(() => t);
+  assert.equal((await getWeather() as WeatherOk).stale, undefined); // good fetch at t0
+  forecastDown = true;
+  t += 119 * 60_000; // 1 h 59 m
+  const s = (await getWeather()) as WeatherOk;
+  assert.equal(s.status, "ok");
+  assert.equal(s.stale, true);
+  t += 2 * 60_000; // 2 h 01 m after the ORIGINAL good fetch
+  assert.equal((await getWeather()).status, "unreachable");
+});

@@ -198,11 +198,11 @@ export type KioskWeatherResponse =
 export const WEATHER_REFRESH_MS = 15 * 60_000;
 
 /** One time for every subscriber: SWR reports a deduped fetch to the instance that started it only,
- *  so a per-hook stamp goes stale or stays null. Stamped by the fetcher on every good answer. */
+ *  so a per-hook stamp goes stale or stays null. Stamped by the fetcher on every fresh answer (not a server-stale one). */
 let weatherLastOkAt: number | null = null;
 export const weatherFetcher = async (url: string) => {
   const res = await fetcher(url); // any, as before: each caller types its own slice
-  if (res && typeof res === "object" && res.status === "ok") weatherLastOkAt = Date.now();
+  if (res && typeof res === "object" && res.status === "ok" && !res.stale) weatherLastOkAt = Date.now();
   return res;
 };
 export const getWeatherLastOkAt = (): number | null => weatherLastOkAt;

@@ -41,3 +41,8 @@ test("admin panel clears its 4s timers on unmount", () => {
 test("error.tsx header describes the 5-minute window", () => {
   assert.match(src("../app/kiosk/error.tsx"), /wait out the 5-minute window/);
 });
+
+test("weather client clock: a server-stale answer does not stamp the last-ok time", () => {
+  const client = src("./kiosk-client.ts");
+  assert.match(client, /res\.status === "ok" && !res\.stale\) weatherLastOkAt = Date\.now\(\)/);
+});

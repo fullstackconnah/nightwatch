@@ -165,7 +165,7 @@ export function buildGlance(report: AttentionReport, vitals: KioskVitalsData | n
 
 /** Allowlist: today's numbers and the label only. No coordinates, place, humidity, wind or sun leave the box. */
 export function glanceWeather(w: WeatherResponse): GlanceWeather | null {
-  if (w.status !== "ok") return null;
+  if (w.status !== "ok" || w.stale) return null; // a 2 h old reading must not show as now
   const day = w.days[0];
   return {
     tempC: w.current.tempC,

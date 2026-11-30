@@ -195,3 +195,9 @@ test("glanceWeatherExtras calls weather once and fills both fields", { timeout: 
   assert.deepEqual(await glanceWeatherExtras(() => new Promise<WeatherResponse>(() => {}), 50), { weather: null, forecast: null });
   assert.deepEqual(await glanceWeatherExtras(() => Promise.reject(new Error("x")), 50), { weather: null, forecast: null });
 });
+
+test("a stale forecast gives no current weather on the desk, but the forecast days stay", () => {
+  const stale = wx({ stale: true, days: [{ date: "d0", maxC: 1, minC: 0 }, { date: "d1", code: "rain", maxC: 20, minC: 10, rainPct: 5 }] });
+  assert.equal(glanceWeather(stale), null);
+  assert.equal(glanceForecast(stale)?.length, 1);
+});
