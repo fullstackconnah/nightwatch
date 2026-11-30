@@ -89,6 +89,15 @@ public class StateTests
     }
 
     [Fact]
+    public void A_failed_poll_after_Unauthorized_keeps_WrongToken_and_raises_no_offline_toast()
+    {
+        var wrong = s.Apply(new Outcome.Unauthorized());
+        for (var i = 0; i < 4; i++) Assert.Equal(wrong, s.Apply(new Outcome.Failed()));
+        Assert.Null(ToastDiff.Compute(wrong, s.Current, "http://x", TimeZoneInfo.Utc));
+        Assert.IsType<View.Live>(s.Apply(new Outcome.Ok(g)));
+    }
+
+    [Fact]
     public void Repeated_Unauthorized_stays_WrongToken()
     {
         for (var i = 0; i < 5; i++) s.Apply(new Outcome.Unauthorized());

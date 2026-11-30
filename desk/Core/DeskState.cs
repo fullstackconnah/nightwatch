@@ -58,7 +58,8 @@ public sealed class DeskState
                 failures = 0; clientError = null; glance = ok.Glance; lastSuccess = clock();
                 break;
             case Outcome.Failed:
-                failures++; clientError = null;
+                // A bad token stays the shown cause until a good glance; DeskOff and TooNew clear as before.
+                failures++; if (clientError is not View.WrongToken) clientError = null;
                 break;
             default: // a reply from the box, so not a failure; its data (if any) is no longer trusted
                 failures = 0; glance = null; lastSuccess = null;
