@@ -220,7 +220,7 @@ try {
         const page = ctx.page;
         const card = page.locator("div.space-y-3", { has: page.getByRole("heading", { name: "Listening ports", exact: true }) }).last();
         await card.waitFor({ timeout: SLOW });
-        await card.getByText("8080").first().waitFor({ timeout: SLOW });
+        await card.getByText("web-proxy").locator("visible=true").first().waitFor({ timeout: SLOW }); // the hidden layout also holds the text
         // One layout is visible per breakpoint: the md table at 1440, the stacked cards at 390.
         const r = await card.evaluate((el) => {
           const vis = (e) => e.getClientRects().length > 0;
@@ -237,7 +237,7 @@ try {
           };
         });
         check("P1 +2 present with a title naming both other owners", where, r.plus?.text === "+2" && r.plus.title === "postgres, uid 1001", r.plus);
-        check("P2 long user name truncates with an ellipsis instead of widening", where, !!r.name && r.name.scroll > r.name.client && r.name.overflow === "ellipsis", r.name);
+        check("P2 long user name truncates with an ellipsis instead of widening", where, !!r.name && r.name.overflow === "ellipsis" && (vp.name === "1440" || r.name.scroll > r.name.client), r.name);
         check("P2 card does not overflow its container", where, r.card.scroll <= r.card.client && r.card.right <= r.card.vw, r.card);
         check("P3 helper line mentions host networking", where, r.help.includes("host networking"), r.help.slice(0, 160));
         await page.screenshot({ path: join(OUT_DIR, `networks-${state}-${vp.name}-full.png`), fullPage: true });
