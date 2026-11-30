@@ -86,3 +86,17 @@ test("trackBodySent is false until the stream is drained, and stays false when t
   await cut.body.cancel();
   assert.equal(cut.sent(), false);
 });
+
+test("a dropped browser upload (body unfinished, manager reachable) says the upload was cut off and frees the guard", async () => {
+  const release = tryBegin("upload")!;
+  const answer = await guardedUpload(release, () => Promise.reject(new TypeError("fetch failed", { cause: { code: "ECONNRESET" } })), () => false);
+  assert.deepEqual(answer, { status: 502, body: { error: NOT_SENT } });
+  assert.equal(isBusy(), false);
+});
+
+test("a refused connection with the body unsent still blames the manager", async () => {
+  const release = tryBegin("upload")!;
+  const answer = await guardedUpload(release, () => Promise.reject(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } })), () => false);
+  assert.deepEqual(answer, { status: 502, body: { error: "Could not reach the Minecraft manager." } });
+  assert.equal(isBusy(), false);
+});

@@ -11,7 +11,7 @@ export const isGuardedAction = (action: string) => action === "start" || action 
 export const guardsMinecraftStart = (action: string, name: string | undefined) =>
   isGuardedAction(action) && name === "minecraft";
 
-const g = globalThis as unknown as { __mcBusy?: { kind: McJob; token: object } | null };
+const g = globalThis as unknown as { __mcBusy?: { kind: McJob; token: object; heldUntil?: number } | null };
 
 /** A release function, or null when another job holds the guard. Call release in `finally`. */
 export function tryBegin(kind: McJob): (() => void) | null {
@@ -25,8 +25,15 @@ export function tryBegin(kind: McJob): (() => void) | null {
 
 export const isBusy = () => !!g.__mcBusy;
 
+const hhmm = (ms: number) => {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
 export const busyMessage = () =>
-  `Another Minecraft job is running (${g.__mcBusy?.kind ?? "unknown"}). Try again when it finishes.`;
+  g.__mcBusy?.heldUntil
+    ? `The last Minecraft job timed out, so new jobs wait until about ${hhmm(g.__mcBusy.heldUntil)} in case it is still running.`
+    : `Another Minecraft job is running (${g.__mcBusy?.kind ?? "unknown"}). Try again when it finishes.`;
 
 /** The manager's own compose timeout is 1800 s, so a job that outlived our fetch can run this long. */
 export const TIMEOUT_GRACE_MS = 30 * 60_000;
@@ -36,5 +43,6 @@ export const TIMEOUT_GRACE_MS = 30 * 60_000;
  * shortcut: per-process memory, so the hold is lost on a redeploy; the real fix is a manager lock plus a status route.
  */
 export function holdAfterTimeout(release: () => void): void {
+  if (g.__mcBusy) g.__mcBusy.heldUntil = Date.now() + TIMEOUT_GRACE_MS; // the caller still holds the guard here
   setTimeout(release, TIMEOUT_GRACE_MS).unref?.();
 }

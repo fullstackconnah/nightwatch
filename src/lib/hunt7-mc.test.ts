@@ -33,6 +33,6 @@ describe("hunt 7 minecraft and jellyfin", () => {
   });
   it("A8: rcon refuses a command over 1000 characters", () => {
     const s = read("../app/api/minecraft/rcon/route.ts");
-    assert.ok(s.includes("command.length > 1000") && s.includes("command too long"));
+    assert.ok(s.includes("command.length > 1000") && s.includes("command too long") && s.includes("Buffer.byteLength(command"));
   });
 });

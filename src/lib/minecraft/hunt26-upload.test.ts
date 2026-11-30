@@ -50,3 +50,12 @@ test("route wiring", () => {
   assert.match(route, /multipart\/form-data/);
   assert.match(route, /guardedUpload\(release,/);
 });
+
+test("a pack name with a control character is refused by packFieldsError and the upload route", () => {
+  const ok = { pageUrl: "https://modrinth.com/modpack/x" };
+  assert.equal(packFieldsError({ ...ok, name: "Pack" }), null);
+  for (const name of ["a\nb", "a\tb", "a\x00b", "a\x7fb"]) {
+    assert.equal(packFieldsError({ ...ok, name }), "name cannot contain control characters.");
+  }
+  assert.match(route, /CONTROL_CHARS_RE\.test\(name\)[\s\S]*name cannot contain control characters\./);
+});

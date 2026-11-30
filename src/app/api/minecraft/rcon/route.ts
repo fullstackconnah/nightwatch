@@ -12,7 +12,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "command is required" }, { status: 400 });
   }
 
-  if (command.length > 1000) {
+  // The cap is also in bytes: 1000 four-byte characters would overrun the RCON packet.
+  if (command.length > 1000 || Buffer.byteLength(command, "utf8") > 1400) {
     return NextResponse.json({ error: "command too long" }, { status: 400 });
   }
 

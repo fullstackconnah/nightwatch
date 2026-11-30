@@ -7,6 +7,9 @@ const TIMEOUT_COPY =
 const NOT_SENT_COPY =
   "The upload didn’t finish within 10 minutes, so it was cut off before the whole pack was sent. Try again on a faster connection.";
 
+const CONNECT_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+const isConnectFailure = (e: unknown) => CONNECT_CODES.has((e as { cause?: { code?: string } })?.cause?.code ?? "");
+
 /** Pipes a request body through and reports whether it was read to the end (flush runs only then). */
 export function trackBodySent(src: ReadableStream<Uint8Array>): { body: ReadableStream<Uint8Array>; sent: () => boolean } {
   let sent = false;
@@ -32,6 +35,8 @@ export async function guardedUpload(release: () => void, doFetch: () => Promise<
         timedOut = false;
         return { status: 504, body: { error: NOT_SENT_COPY } };
       }
+      // The body never finished and the manager was reachable: the browser dropped mid-upload.
+      if (!timedOut && !bodySent() && !isConnectFailure(e)) return { status: 502, body: { error: NOT_SENT_COPY } };
       return timedOut
         ? { status: 504, body: { error: TIMEOUT_COPY } }
         : { status: 502, body: { error: "Could not reach the Minecraft manager." } };
