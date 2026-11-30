@@ -45,7 +45,7 @@ const FULL = {
   hermes: { tier: "local", model: "m", openrouterApiKey: "", anthropicApiKey: "" },
   system: {
     mcpToken: "", deskToken: "", kioskPin: "", hermesApiUrl: "http://h.test", hermesApiToken: "", orchestraUrl: "http://o.test",
-    orchestraToken: "", oidcIssuer: "http://i.test", oidcClientId: "id", oidcClientSecret: "", adminPasswordHash: "",
+    orchestraToken: "", orchestraWriteToken: "", oidcIssuer: "http://i.test", oidcClientId: "id", oidcClientSecret: "", adminPasswordHash: "",
   },
 };
 

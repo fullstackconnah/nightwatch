@@ -68,7 +68,7 @@ describe("getOrchestraSnapshot", () => {
     assert.equal(snap.orchestrators.length, 1);
     assert.deepEqual(snap.orchestrators[0], {
       name: "dev", title: "Dev", state: "running", lastActivityAt: "2026-10-31T01:00:00Z", model: "opus",
-      home: "F:\\x", inFlightCount: 2, stalledCount: 1, watcher: "online", inFlight: [],
+      home: "F:\\x", inFlightCount: 2, stalledCount: 1, watcher: "online", inFlight: [], live: null,
     });
   });
   it("keeps each agent's valid waiting, turns every bad shape into null and drops where and costToday", async () => {
@@ -148,5 +148,38 @@ describe("getOrchestraSnapshot unreadable body (hunt 7 B4)", () => {
     const snap = await getOrchestraSnapshot({ url, token: TOKEN });
     assert.equal(snap.status, "unreachable");
     assert.match(snap.detail, /sent an unreadable answer/);
+  });
+});
+
+describe("canControl (B1)", () => {
+  it("is true only when a write token resolves for the URL in use, and false when unconfigured or unreachable", async () => {
+    const url = await stub(() => ({ code: 200, body: { orchestrators: [dev] } }));
+    const keep = [process.env.ORCHESTRA_URL, process.env.ORCHESTRA_WRITE_TOKEN];
+    try {
+      process.env.ORCHESTRA_URL = url;
+      delete process.env.ORCHESTRA_WRITE_TOKEN;
+      assert.equal((await getOrchestraSnapshot({ url, token: TOKEN })).canControl, false);
+      process.env.ORCHESTRA_WRITE_TOKEN = "write-tok-123456789";
+      const snap = await getOrchestraSnapshot({ url, token: TOKEN });
+      assert.equal(snap.canControl, true);
+      assert.equal(JSON.stringify(snap).includes("write-tok"), false);
+      assert.equal((await getOrchestraSnapshot(null)).canControl, false);
+      const dead = await getOrchestraSnapshot({ url: "http://127.0.0.1:1", token: TOKEN });
+      assert.equal(dead.canControl, false);
+    } finally {
+      for (const [i, k] of ["ORCHESTRA_URL", "ORCHESTRA_WRITE_TOKEN"].entries()) {
+        if (keep[i] === undefined) delete process.env[k];
+        else process.env[k] = keep[i];
+      }
+    }
+  });
+});
+
+describe("live (A1 field) in the summary (B1, F14)", () => {
+  it("maps live as a boolean or null, anything else is null", async () => {
+    const lanes = [{ ...dev, name: "aa", live: true }, { ...dev, name: "bb", live: false }, { ...dev, name: "cc" }, { ...dev, name: "dd", live: "yes" }];
+    const url = await stub(() => ({ code: 200, body: { orchestrators: lanes } }));
+    const snap = await getOrchestraSnapshot({ url, token: TOKEN });
+    assert.deepEqual(snap.orchestrators.map((o) => o.live), [true, false, null, null]);
   });
 });

@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import { saveConfig, secretForSettingUrl, systemSetting, systemSettingSaved } from "./config.ts";
 import type { AppConfig } from "./config.ts";
-import { orchestraCredentials, orchestraTokenSet } from "./orchestra.ts";
+import { orchestraCredentials, orchestraTokenSet, orchestraWriteCredentials, orchestraWriteTokenSet } from "./orchestra.ts";
 
-const ENV_KEYS = ["ORCHESTRA_URL", "ORCHESTRA_TOKEN", "HERMES_API_URL", "HERMES_API_TOKEN", "DATA_DIR"];
+const ENV_KEYS = ["ORCHESTRA_URL", "ORCHESTRA_TOKEN", "ORCHESTRA_WRITE_TOKEN", "HERMES_API_URL", "HERMES_API_TOKEN", "DATA_DIR"];
 const saved: Record<string, string | undefined> = {};
 let dir: string;
 
@@ -146,5 +146,23 @@ describe("hermes-ctl reads its token through the origin rule", () => {
   it("calls secretForSettingUrl for the token", () => {
     const src = readFileSync(new URL("./hermes-ctl.ts", import.meta.url), "utf8");
     assert.match(src, /secretForSettingUrl\("hermesApiUrl", "HERMES_API_URL", "hermesApiToken", "HERMES_API_TOKEN"\)/);
+  });
+});
+
+describe("orchestra write token follows the same origin rule (B1)", () => {
+  it("env write token with a saved URL on another origin is dropped; same origin or saved token is kept", () => {
+    process.env.ORCHESTRA_URL = "http://10.0.0.5:8001";
+    process.env.ORCHESTRA_TOKEN = "env-tok";
+    process.env.ORCHESTRA_WRITE_TOKEN = "env-write";
+    save({ orchestraUrl: "http://10.9.9.9:8001" });
+    assert.equal(orchestraWriteCredentials(), null);
+    assert.equal(orchestraWriteTokenSet(), false);
+    save({ orchestraUrl: "http://10.0.0.5:8001/x" });
+    assert.equal(orchestraWriteCredentials()?.token, "env-write");
+    assert.equal(orchestraWriteTokenSet(), true);
+    save({ orchestraUrl: "http://10.9.9.9:8001", orchestraWriteToken: "saved-write" });
+    assert.equal(orchestraWriteCredentials()?.token, "saved-write");
+    assert.equal(orchestraWriteCredentials()?.url, "http://10.9.9.9:8001");
+    delete process.env.ORCHESTRA_WRITE_TOKEN;
   });
 });

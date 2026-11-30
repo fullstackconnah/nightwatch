@@ -21,7 +21,7 @@ import { WIDGET_TYPE_NAMES } from "@/lib/widgets";
 import { isPasswordConfigured } from "@/lib/auth-server";
 import { mcpEnabled } from "@/lib/mcp/auth";
 import { hermesCredentials } from "@/lib/hermes-ctl";
-import { orchestraCredentials, orchestraTokenSet } from "@/lib/orchestra";
+import { orchestraCredentials, orchestraTokenSet, orchestraWriteTokenSet } from "@/lib/orchestra";
 import { mcSecretFlags } from "@/lib/mc-secret-flags";
 import { calendarMeta } from "@/lib/calendar-feed";
 import { oidcConfig, oidcIssuerHost } from "@/lib/oidc";
@@ -74,6 +74,8 @@ function systemMeta(config: AppConfig) {
     orchestraConfigured: orchestraConfigured(),
     orchestraTokenSet: orchestraTokenSet(),
     orchestraTokenSaved: systemSettingSaved("orchestraToken"),
+    orchestraWriteTokenSet: orchestraWriteTokenSet(),
+    orchestraWriteTokenSaved: systemSettingSaved("orchestraWriteToken"),
     outsideCheckConfigured: Boolean(systemSetting("outsideCheckHost", "OUTSIDE_CHECK_HOST")?.trim()),
     oidcClientSecretConfigured: Boolean(secretForSettingUrl("oidcIssuer", "OIDC_ISSUER", "oidcClientSecret", "OIDC_CLIENT_SECRET")),
     updatedAt: config.system?.updatedAt,
@@ -140,6 +142,8 @@ export async function GET(req: NextRequest) {
       orchestraConfigured: orchestraConfigured(),
       orchestraTokenSet: orchestraTokenSet(),
       orchestraTokenSaved: systemSettingSaved("orchestraToken"),
+      orchestraWriteTokenSet: orchestraWriteTokenSet(),
+      orchestraWriteTokenSaved: systemSettingSaved("orchestraWriteToken"),
       outsideCheckConfigured: Boolean(systemSetting("outsideCheckHost", "OUTSIDE_CHECK_HOST")?.trim()),
       ssoConfigured: oidcConfig() !== null,
       ssoIssuerHost: oidcIssuerHost(),

@@ -88,3 +88,22 @@ describe("middleware auth", () => {
     assert.equal(passes(await call("/login")), true);
   });
 });
+
+describe("middleware: orchestra actions", () => {
+  it("refuses a cross-site POST to the lane action path before any auth check (403)", async () => {
+    const cookies = { [SESSION_COOKIE]: await createSessionToken(sessionEpoch()) };
+    const res = await middleware(new NextRequest("http://localhost/api/orchestra/orchestrators/dev/action", {
+      method: "POST",
+      headers: { "sec-fetch-site": "cross-site", cookie: `${SESSION_COOKIE}=${cookies[SESSION_COOKIE]}`, "content-type": "application/json" },
+      body: "{}",
+    }));
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, "cross-site request refused");
+    const same = await middleware(new NextRequest("http://localhost/api/orchestra/orchestrators/dev/action", {
+      method: "POST",
+      headers: { "sec-fetch-site": "same-origin", cookie: `${SESSION_COOKIE}=${cookies[SESSION_COOKIE]}` },
+      body: "{}",
+    }));
+    assert.equal(passes(same), true);
+  });
+});

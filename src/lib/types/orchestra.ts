@@ -15,6 +15,8 @@ export interface OrchestratorSummary {
   watcher: string | null;
   /** Every agent in flight, from the list call (no path). Empty when the service sends none. */
   inFlight: OrchestratorInFlight[];
+  /** Whether the service saw a live session for the lane: true, false, or null when it could not tell. */
+  live?: boolean | null;
 }
 
 export interface OrchestratorInFlight {
@@ -36,6 +38,8 @@ export interface OrchestraSnapshot {
   detail: string;
   fetchedAt: string;
   orchestrators: OrchestratorSummary[];
+  /** True only when a write token resolves for the URL in use; the status route is already behind a full session. */
+  canControl?: boolean;
 }
 
 export interface OrchestraDetailResponse {

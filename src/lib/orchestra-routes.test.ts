@@ -15,3 +15,9 @@ test("detail route checks the full session first, then validates the name before
   assert.match(src, new RegExp(String.raw`export async function GET\(req: NextRequest, [^)]*\)[^{]*` + GUARD));
   assert.match(src, /ORCHESTRA_NAME\.test\(name\)[\s\S]*getOrchestraDetail\(name\)/);
 });
+
+test("action route (POST): the full-session guard is the first statement, then the thin lib call", () => {
+  const src = read("../app/api/orchestra/orchestrators/[name]/action/route.ts");
+  assert.match(src, new RegExp(String.raw`export async function POST\(req: NextRequest, [^)]*\)[^{]*` + GUARD));
+  assert.match(src, /orchestraActionResponse\(req, name\)/);
+});
