@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { pruneNames } from "./docker-chores.ts";
 import { isTimeout, unavailableBackoffMs } from "./gpu-failure.ts";
 
 const src = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -28,6 +29,7 @@ test("H203-2: a failed compute-apps query sets processesOk false; the view says 
   const v = src("../components/resources/gpu-view.tsx");
   assert.match(v, /device\.processesOk === false/);
   assert.match(v, /Process list unavailable\./);
+  assert.match(v, /value: device\.processesOk === false \? "—" : String\(device\.processes\.length\)/);
 });
 
 test("H203-4: the volumes list explains a proxy 403", () => {
@@ -37,13 +39,20 @@ test("H203-4: the volumes list explains a proxy 403", () => {
   assert.match(r, /Docker unreachable\./);
 });
 
+test("D-F1: Clear sends the held rows while open, the live list when closed", () => {
+  assert.deepEqual(pruneNames(true, ["a", "b"], ["a", "b", "c"], () => false), ["a", "b"]);
+  assert.deepEqual(pruneNames(false, ["a", "b"], ["a", "b", "c"], () => false), ["a", "b", "c"]);
+  assert.deepEqual(pruneNames(true, ["a", "b"], ["a", "b"], (id) => id === "a"), ["b"]);
+  assert.match(src("../components/docker/chores.tsx"), /count=\{isOpen \? names\.length : c\.count\}/);
+});
+
 test("H203-5: the prune route validates names; the client sends the shown names", () => {
   const r = src("../app/api/docker/prune/route.ts");
   assert.match(r, /parseVolumeNames\(/);
   assert.match(r, /status: 400/);
   assert.ok(r.indexOf("parseVolumeNames(") < r.indexOf("pruneReclaimable(target"));
   assert.match(src("../components/resources/reclaim-shared.tsx"), /postJson\("\/api\/docker\/prune", \{ target, names \}\)/);
-  assert.match(src("../components/docker/chores.tsx"), /names=\{c\.memberIds\}/);
+  assert.match(src("../components/docker/chores.tsx"), /names=\{names\}/);
   const d = src("./docker.ts");
   assert.match(d, /volumesToPrune\(shown, orphanVolumeNames\(/);
 });

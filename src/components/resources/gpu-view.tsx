@@ -97,7 +97,7 @@ function buildVramOverview(device: GpuDevice): OverviewModel {
       { label: "used", value: formatBytes(used) },
       { label: "free", value: formatBytes(free) },
       { label: "total", value: formatBytes(total) },
-      { label: "processes", value: String(device.processes.length) },
+      { label: "processes", value: device.processesOk === false ? "—" : String(device.processes.length) },
     ],
     // Only shown when something is actually unattributed — an idle GPU with nothing
     // to explain should not render three lines of amber about a segment that isn't there.
