@@ -16,14 +16,18 @@ const SSO_ERROR_COPY: Record<string, string> = {
   verify_failed: "The sign-in response could not be verified — try again.",
   config: "SSO is not available right now.",
   settings: "The saved settings can't be read, so SSO sign-in is off until they are restored.",
+  reauth: "Your provider didn't ask for your password, so this can't be confirmed. Try again, or set ADMIN_PASSWORD_HASH on the server.",
 };
 
 export function LoginForm({
   ssoConfigured,
   ssoError,
+  reauth = false,
 }: {
   ssoConfigured: boolean;
   ssoError: string | null;
+  /** Arrived from Settings "Sign in again": the SSO button asks the provider for a real re-sign-in. */
+  reauth?: boolean;
 }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +78,7 @@ export function LoginForm({
               size="lg"
               className="w-full"
               onClick={() => {
-                window.location.href = "/api/auth/oidc/login";
+                window.location.href = reauth ? "/api/auth/oidc/login?reauth=1" : "/api/auth/oidc/login";
               }}
             >
               <ShieldCheck size={15} />

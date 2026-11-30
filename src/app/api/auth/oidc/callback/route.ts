@@ -10,7 +10,8 @@ import {
   verifyOidcFlowToken,
 } from "@/lib/oidc";
 import { exchangeErrorCode, isSecureRequest, logOidcFailure, requestOrigin, ssoErrorUrl } from "@/lib/oidc-origin";
-import { SESSION_COOKIE, createSessionToken, isMissingSecretError, sessionCookieOptions } from "@/lib/auth";
+import { REAUTH_SKEW_S, SESSION_COOKIE, createSessionToken, isMissingSecretError, sessionCookieOptions } from "@/lib/auth";
+import { authTimeVerdict } from "@/lib/oidc-claims";
 import { sessionEpoch } from "@/lib/config";
 
 
@@ -20,8 +21,10 @@ export const dynamic = "force-dynamic";
  *  transient flow cookie always cleared (single-use, cleared on callback
  *  regardless of outcome — see src/lib/oidc.ts). The raw error never reaches
  *  the URL, only one of the four codes the login page knows how to render. */
-function ssoErrorRedirect(req: NextRequest, code: "denied" | "exchange_failed" | "verify_failed" | "config" | "settings") {
-  const res = NextResponse.redirect(ssoErrorUrl(req, code));
+function ssoErrorRedirect(req: NextRequest, code: "denied" | "exchange_failed" | "verify_failed" | "config" | "settings" | "reauth") {
+  const url = ssoErrorUrl(req, code);
+  if (code === "reauth") url.searchParams.set("reauth", "1"); // keeps the SSO button on the step-up flow
+  const res = NextResponse.redirect(url);
   res.cookies.set(OIDC_FLOW_COOKIE, "", clearedOidcFlowCookieOptions());
   return res;
 }
@@ -71,12 +74,19 @@ export async function GET(req: NextRequest) {
   const verdict = oidcAllowListCheck(payload);
   if (verdict !== "allowed") return ssoErrorRedirect(req, verdict);
 
+  // shortcut: assumes the IdP honours max_age=0 and sends auth_time (OIDC Core 3.1.2.1); an IdP that does not makes SSO-only step-up refuse every time, exit is ADMIN_PASSWORD_HASH.
+  const authTime = authTimeVerdict({ authTime: payload.auth_time, reauthAt: flow.reauthAt, nowS: Math.floor(Date.now() / 1000), skewS: REAUTH_SKEW_S });
+  if (!authTime.ok) {
+    logOidcFailure(new Error("step-up sign-in without a recent auth_time"));
+    return ssoErrorRedirect(req, "reauth");
+  }
+
   // Same session helper the password login mints from — no forked session
   // logic, no id_token/access_token ever set on any client-visible cookie.
   // Post-login destination is always "/", never a caller-supplied path.
   let token: string;
   try {
-    token = await createSessionToken(sessionEpoch());
+    token = await createSessionToken(sessionEpoch(), { authTime: authTime.aat });
   } catch (e) {
     // Production without SESSION_SECRET: the login page shows its "SSO is not available" copy, not a raw 500.
     if (!isMissingSecretError(e)) throw e;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { SignJWT } from "jose";
-import { REAUTH_WINDOW_S, sessionIsFresh } from "./auth.ts";
+import { REAUTH_WINDOW_S, createSessionToken, sessionIsFresh } from "./auth.ts";
 
 // Fake value only; real secrets never appear in tests.
 const SECRET = "test-only-session-fresh-secret";
@@ -37,4 +37,27 @@ describe("sessionIsFresh: a no-password install asks for a recent sign-in", () =
     assert.equal(await sessionIsFresh(await token({ typ: "kiosk" }, now()), 0), false);
     assert.equal(await sessionIsFresh(await token({ ep: 1 }, now()), 2), false);
   });
+});
+
+describe("sessionIsFresh: an SSO session is judged by the provider's auth_time, not iat", () => {
+  it("via sso with a fresh iat but an 11-minute-old or missing aat fails", async () => {
+    assert.equal(await sessionIsFresh(await token({ via: "sso", aat: now() - 660 }, now()), 0), false);
+    assert.equal(await sessionIsFresh(await token({ via: "sso" }, now()), 0), false);
+  });
+  it("via sso with an aat 2 minutes old passes, even when iat is old", async () => {
+    assert.equal(await sessionIsFresh(await token({ via: "sso", aat: now() - 120 }, now()), 0), true);
+    assert.equal(await sessionIsFresh(await token({ via: "sso", aat: now() - 120 }, now() - 660), 0), true);
+  });
+  it("via sso with an aat far in the future fails", async () => {
+    assert.equal(await sessionIsFresh(await token({ via: "sso", aat: now() + 600 }, now()), 0), false);
+  });
+  it("a session with no via keeps the iat rule, whatever aat says", async () => {
+    assert.equal(await sessionIsFresh(await token({}, now() - 300), 0), true);
+    assert.equal(await sessionIsFresh(await token({ aat: now() - 9999 }, now()), 0), true);
+  });
+});
+describe("sessionIsFresh: tokens from the real createSessionToken", () => {
+  it("an SSO token with a 2-minute-old authTime is fresh", async () => assert.equal(await sessionIsFresh(await createSessionToken(0, { authTime: now() - 120 }), 0), true));
+  it("an SSO token with no authTime is not fresh, even with a new iat", async () => assert.equal(await sessionIsFresh(await createSessionToken(0, {}), 0), false));
+  it("a password token (no sso) stays fresh by iat", async () => assert.equal(await sessionIsFresh(await createSessionToken(0), 0), true));
 });

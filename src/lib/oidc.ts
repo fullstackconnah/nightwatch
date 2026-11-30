@@ -172,7 +172,7 @@ function pkceChallenge(verifier: string): string {
   return createHash("sha256").update(verifier).digest().toString("base64url");
 }
 
-export async function buildAuthorizationUrl(redirectUri: string): Promise<AuthorizationRequest> {
+export async function buildAuthorizationUrl(redirectUri: string, reauth = false): Promise<AuthorizationRequest> {
   const cfg = oidcConfig();
   if (!cfg) throw new OidcError("config", "OIDC is not configured");
 
@@ -191,6 +191,10 @@ export async function buildAuthorizationUrl(redirectUri: string): Promise<Author
   url.searchParams.set("nonce", nonce);
   url.searchParams.set("code_challenge", pkceChallenge(codeVerifier));
   url.searchParams.set("code_challenge_method", "S256");
+  if (reauth) {
+    url.searchParams.set("prompt", "login");
+    url.searchParams.set("max_age", "0");
+  }
 
   return { url: url.toString(), state, nonce, codeVerifier };
 }
