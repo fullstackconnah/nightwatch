@@ -30,7 +30,8 @@
    stylesheets end up in. */
 
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { useKioskWeather } from "@/lib/kiosk-client";
+import { useKioskWeather, useWxParams } from "@/lib/kiosk-client";
+import { wxSunPinned } from "@/lib/kiosk-weather-fx";
 import { extrapolatedHourAngle } from "@/lib/kiosk/sunroom-sun";
 import { useSunAnchorMinutes } from "@/lib/kiosk/use-sunroom-sun";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
@@ -86,7 +87,9 @@ export function KioskSunroomLight() {
   const currentPrecipMm = ok?.current?.precipMm;
 
   // Minutes since the anchor landed; the timer runs only on the sunroom theme.
-  const tick = useSunAnchorMinutes(sun, theme === "sunroom");
+  // A ?wx= preview pins the sun, so it never extrapolates.
+  const { wx, wxsun } = useWxParams();
+  const tick = useSunAnchorMinutes(sun, theme === "sunroom" && !wxSunPinned(wx, wxsun));
 
   const out = useMemo(() => {
     if (!sun) return null;
