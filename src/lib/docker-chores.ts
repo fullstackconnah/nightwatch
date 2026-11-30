@@ -216,3 +216,10 @@ export type FindKind = "containers" | "images" | "volumes";
 export function findKind(v: string | null | undefined): FindKind {
   return v === "images" || v === "volumes" ? v : "containers";
 }
+
+/** The one status line after a prune: images report bytes, volumes a count (their reclaimedBytes is 0 by design). */
+export function pruneResultText(target: string, r: { reclaimedBytes: number; deleted: string[] }): string {
+  if (target === "images") return r.reclaimedBytes > 0 ? `Freed ${formatBytes(r.reclaimedBytes, 1)}` : "";
+  const n = r.deleted.length;
+  return n > 0 ? `Removed ${n} volume${n === 1 ? "" : "s"}` : "";
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { clampLogsTail, containerActionUrl, isContainerId, isImageId } from "./container-id.ts";
+import { capLogText, clampLogsTail, containerActionUrl, isContainerId, isImageId } from "./container-id.ts";
 
 /* No docker route test exists and node tests cannot import "@/" modules, so the routes and disk-scan are checked by source scan. */
 const SRC = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -62,5 +62,34 @@ describe("disk-scan job map", () => {
     const s = read("lib/disk-scan.ts");
     const sweep = s.indexOf("if (isExpired(j)) jobs().delete(jid)");
     assert.ok(sweep > 0 && sweep < s.indexOf("jobs().set(id, job)"));
+  });
+});
+
+describe("capLogText", () => {
+  it("leaves short text alone", () => {
+    assert.equal(capLogText("a\nb", 100), "a\nb");
+  });
+  it("keeps the newest end on a line boundary and says older lines were cut", () => {
+    const out = capLogText("old1\nold2\nnew1\nnew2", 12);
+    assert.equal(out, "Older lines were cut.\nnew1\nnew2");
+  });
+  it("one huge line is sliced, never returned whole", () => {
+    const out = capLogText("x".repeat(50), 10);
+    assert.equal(out, "Older lines were cut.\n" + "x".repeat(10));
+  });
+});
+
+describe("docker prune route", () => {
+  it("bounds the image prune and each volume remove, and maps a deadline to the prune copy", () => {
+    const d = read("lib/docker.ts");
+    assert.match(d, /pruneImages\(\{ filters: \{ dangling: \["true"\] \}, abortSignal: AbortSignal\.timeout\(DOCKER_ACTION_MS\) \}\)/);
+    assert.match(d, /docker\.getVolume\(name\)\.remove\(\{ abortSignal: AbortSignal\.timeout\(DOCKER_ACTION_MS\) \}\)/);
+    const r = read("app/api/docker/prune/route.ts");
+    assert.match(r, /if \(isDeadlineError\(e\)\) return PRUNE_TIMEOUT_MESSAGE;/);
+    assert.ok(r.indexOf("isDeadlineError(e)") < r.indexOf("Docker failed to prune"));
+    assert.match(r, /isDeadlineError\(e\) \? 504 :/);
+  });
+  it("the logs route caps the text", () => {
+    assert.match(read("app/api/docker/containers/[id]/logs/route.ts"), /logs: capLogText\(await containerLogs\(id, tail\)\)/);
   });
 });

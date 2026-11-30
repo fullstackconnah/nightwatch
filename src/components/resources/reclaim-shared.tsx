@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmFocus } from "@/components/use-confirm-focus";
 import { fetcher, postJson } from "@/lib/client";
 import { formatBytes } from "@/lib/format";
-import { reclaimPrefix } from "@/lib/docker-chores";
+import { pruneResultText, reclaimPrefix } from "@/lib/docker-chores";
 import type { DiskReclaimSnapshot, PruneResult, PruneTarget } from "@/lib/docker";
 
 export function useDiskReclaim(refreshMs = 30000) {
@@ -41,29 +41,39 @@ export function PruneAction({
   count,
   bytes,
   onPruned,
+  onFailed,
 }: {
   target: PruneTarget;
   itemLabel: string;
   count: number;
   bytes: number | null;
   onPruned: (result: PruneResult) => void;
+  /** A prune that failed part-way still removed some rows: the caller refreshes its list. */
+  onFailed?: () => void;
 }) {
   const [step, setStep] = useState<PruneStep>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState("");
   const { trigger, cancel, onKeyDown } = useConfirmFocus(step === "confirm", () => setStep("idle"));
 
   async function handleConfirm() {
     setStep("busy");
     setError(null);
+    setDone("");
     try {
       const result = await prune(target);
       setStep("idle");
+      setDone(pruneResultText(target, result));
       onPruned(result);
     } catch (e) {
       setStep("idle");
       setError(e instanceof Error ? e.message : "Couldn't prune — try again");
+      onFailed?.();
     }
   }
+
+  // Remove keeps a container's anonymous volumes; this is where they go, so say so.
+  const volumesNote = target === "volumes" ? " These volumes belong to no container, including removed ones. Their data is deleted." : "";
 
   if (step === "confirm") {
     return (
@@ -71,10 +81,10 @@ export function PruneAction({
         <span className="text-xs text-ink-dim">
           Prune {count} {itemLabel}
           {bytes == null ? (
-            "? Sizes still arriving. Can't be undone."
+            `? Sizes still arriving.${volumesNote} Can't be undone.`
           ) : (
             <>
-              , reclaim {reclaimPrefix(target) || "~"}<span className="font-mono">{formatBytes(bytes, 1)}</span>? Can&apos;t be undone.
+              , reclaim {reclaimPrefix(target) || "~"}<span className="font-mono">{formatBytes(bytes, 1)}</span>?{volumesNote} Can&apos;t be undone.
             </>
           )}
         </span>
@@ -108,6 +118,11 @@ export function PruneAction({
         )}
         {step === "busy" ? "Pruning…" : "Prune"}
       </Button>
+      {done && !error && (
+        <span role="status" data-kind="done" className="text-xs text-ink-dim">
+          {done}
+        </span>
+      )}
       {error && (
         <span key="error" data-kind="error" className="nw-confirm dk-failed">
           {error}

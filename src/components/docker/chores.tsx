@@ -22,7 +22,6 @@ import {
   type ImageItem,
 } from "@/lib/docker-chores";
 import type { TiledContainer } from "@/lib/client";
-import type { PruneResult } from "@/lib/docker";
 import { cn } from "@/lib/utils";
 import { ContainerRow, FoldList, ImageRow, Size, VolumeRow, imageName } from "./rows";
 import { useCountTo, useFlip } from "./motion";
@@ -138,7 +137,7 @@ export function Chores(p: ChoresProps) {
     };
   }
   const imageDeleted = (chore: ChoreId, id: string, _r: ImageDeleteResult) => ownerWrite(chore, id)();
-  const pruned = (chore: ChoreId, _r: PruneResult) => {
+  const pruned = (chore: ChoreId) => {
     void p.refresh().finally(() => setSnaps((s) => snapAfterWrite(s, chore, latest.current[chore])));
   };
 
@@ -229,7 +228,8 @@ export function Chores(p: ChoresProps) {
                       itemLabel={prune.label}
                       count={c.count}
                       bytes={c.bytes}
-                      onPruned={(r) => pruned(c.id, r)}
+                      onPruned={() => pruned(c.id)}
+                      onFailed={() => pruned(c.id)}
                     />
                   )}
                   {isOpen && (

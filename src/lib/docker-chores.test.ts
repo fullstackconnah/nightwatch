@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import {
   buildChores,
   choreOrder,
@@ -10,6 +11,7 @@ import {
   snapAfterWrite,
   heroBytes,
   heroLine,
+  pruneResultText,
   pillText,
   reclaimPrefix,
   slotItem,
@@ -209,4 +211,20 @@ test("H17BF S1: a Docker-down error that ends in a full stop gets no doubled ful
   const t = slotItem(sources({ containers: e, images: e, volumes: e })).text;
   assert.ok(t.startsWith("Docker unreachable. "), t);
   assert.ok(!t.includes(".."), t);
+});
+
+test("pruneResultText: images say freed bytes, volumes say how many, nothing removed says nothing", () => {
+  assert.equal(pruneResultText("images", { reclaimedBytes: 1536, deleted: ["a"] }), "Freed 1.5 KiB");
+  assert.equal(pruneResultText("volumes", { reclaimedBytes: 0, deleted: ["a", "b"] }), "Removed 2 volumes");
+  assert.equal(pruneResultText("volumes", { reclaimedBytes: 0, deleted: ["a"] }), "Removed 1 volume");
+  assert.equal(pruneResultText("images", { reclaimedBytes: 0, deleted: [] }), "");
+  assert.equal(pruneResultText("volumes", { reclaimedBytes: 0, deleted: [] }), "");
+});
+
+test("the volume prune confirm warns removed containers' volumes go too; the chores refresh on a failed prune", () => {
+  const s = readFileSync(new URL("../components/resources/reclaim-shared.tsx", import.meta.url), "utf8");
+  assert.match(s, /These volumes belong to no container, including removed ones\. Their data is deleted\./);
+  assert.match(s, /onFailed\?\.\(\)/);
+  const c = readFileSync(new URL("../components/docker/chores.tsx", import.meta.url), "utf8");
+  assert.match(c, /onFailed=\{\(\) => pruned\(c\.id\)\}/);
 });
