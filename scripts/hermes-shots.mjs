@@ -331,10 +331,13 @@ await each(async (s) => {
   await page.locator('[data-row-id="runs"] .st-slot').getByRole("button", { name: /Run digest/ }).click();
   await page.waitForTimeout(800);
   await page.clock.fastForward(10 * 60_000 + 5_000);
-  await page.waitForTimeout(1_000);
+  await page.waitForTimeout(500);
+  await page.clock.runFor(12_000); // one status poll lands, so the page is not stale after the jump
+  await page.waitForTimeout(800);
   const line = await text(page, '[data-row-id="runs"] .st-state');
   record("H194-1 digest past the cap says not reported back", s.name, /Last run failed: Hermes hasn’t reported back in 10 minutes/.test(line) ? "ok" : line);
   await openStrip(page, "runs");
+  record("H194-1 chip after the jump", s.name, (await text(page, "[data-feature=chip]")).trim());
   record("H194-1 writes are back on", s.name, await page.locator('[data-row-id="runs"] .st-slot').getByRole("button", { name: /Run digest/ }).isEnabled());
   record("H194-1 failed-run panel shows the copy", s.name, await detail(page).getByText(/you can start another job/).first().isVisible());
   await rowCrop(page, s, "runs", "expired-digest");
