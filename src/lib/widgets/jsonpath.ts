@@ -10,7 +10,8 @@ export function resolvePath(obj: unknown, path: string): unknown {
     .filter(Boolean);
   let cur: unknown = obj;
   for (const part of parts) {
-    if (cur == null || typeof cur !== "object") return undefined;
+    // Own keys only: "__proto__" and "constructor" must not reach Object.prototype.
+    if (cur == null || typeof cur !== "object" || !Object.hasOwn(cur, part)) return undefined;
     cur = (cur as Record<string, unknown>)[part];
   }
   return cur;
