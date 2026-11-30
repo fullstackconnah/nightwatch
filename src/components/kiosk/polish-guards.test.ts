@@ -230,3 +230,19 @@ test("auto-off unreadable: the pill takes its text, tone and label from autoOffP
   assert.match(src, /\{view\.text\}/);
   assert.match(src, /state\.unreadable === true && !saveError && <p className="text-xs text-warn">\{AUTO_OFF_UNREADABLE_NOTICE\}<\/p>/);
 });
+
+test("Kiosk climate: a dual-setpoint tap sends the entity's own step and shows the shared range nudge (P184)", () => {
+  const src = read("./kiosk-climate.tsx");
+  assert.match(src, /nudgedRange\(c\.targetTempLow, c\.targetTempHigh, delta, c\)/);
+  assert.match(src, /const step = tempStep\(climate\.targetTempStep, climate\.unit\)/);
+  assert.match(src, /nudge\(-step\)/);
+  assert.match(src, /nudge\(step\)/);
+  assert.doesNotMatch(src, /nudge\(-?NUDGE_STEP\)/);
+  assert.doesNotMatch(src, /targetTempLow \+ delta/);
+});
+
+test("Thermostat: a disabled Raise at max and Lower at min say why in a title (P184)", () => {
+  const src = read("../smarthome/climate.tsx");
+  assert.match(src, /title=\{atMax \? "At maximum" : undefined\}/);
+  assert.match(src, /title=\{atMin \? "At minimum" : undefined\}/);
+});

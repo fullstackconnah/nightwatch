@@ -24,15 +24,22 @@ export function nudgedTemp(target: number, delta: number, lim: TempLimits = {}):
 }
 
 /**
- * A range nudge: both ends move by the same amount, capped so neither passes min/max (the band keeps its width).
- * A capped move of 0 returns the range unchanged.
+ * Whether a tap of `delta` fits: one full step (as nudgedTemp counts it) from the lowest to the highest target stays inside min/max.
+ * A single setpoint passes the same value twice. Drives the disabled buttons, the kiosk and the range nudge.
+ */
+export function canNudge(low: number, high: number, delta: number, lim: TempLimits = {}): boolean {
+  const step = tempStep(lim.targetTempStep, lim.unit);
+  const move = Math.sign(delta) * Math.max(Math.abs(delta), step);
+  return low + move >= (lim.minTemp ?? -Infinity) - 1e-9 && high + move <= (lim.maxTemp ?? Infinity) + 1e-9;
+}
+
+/**
+ * A range nudge: both ends move by the same step, or not at all when either would pass min/max (the band keeps its width).
  */
 export function nudgedRange(low: number, high: number, delta: number, lim: TempLimits = {}): { low: number; high: number } {
+  if (!canNudge(low, high, delta, lim)) return { low, high };
   const step = tempStep(lim.targetTempStep, lim.unit);
-  let move = Math.sign(delta) * Math.max(Math.abs(delta), step);
-  if (move > 0) move = Math.min(move, Math.max(0, (lim.maxTemp ?? Infinity) - high));
-  else move = Math.max(move, Math.min(0, (lim.minTemp ?? -Infinity) - low));
-  if (move === 0) return { low, high };
+  const move = Math.sign(delta) * Math.max(Math.abs(delta), step);
   const snap = (n: number) => clampTemp(Math.round(Math.round((n + move) / step) * step * 1000) / 1000, lim);
   return { low: snap(low), high: snap(high) };
 }

@@ -59,11 +59,12 @@ export default function MediaPage() {
   const strips: StripSpec[] = model.strips.map((s) => {
     if (s.id === "queue" && model.queue) {
       const slot = model.cancelAll && <CancelAll say={model.cancelAll.say} ids={model.cancelAll.ids} off={off} onChanged={changed} />;
-      return { ...s, slot, body: <QueueBody queue={model.queue} off={off} onChanged={changed} /> };
+      return { ...s, tone: s.tone ?? null, slot, body: <QueueBody queue={model.queue} off={off} onChanged={changed} /> };
     }
     const titleId = model.idOf[s.id];
     return {
       ...s,
+      tone: s.tone ?? null,
       body: <TitleDetail titleId={titleId} kind={kindOf[titleId] ?? "movie"} scannedAt={data?.scannedAt ?? null} rj={rj} off={off} jobsSig={jobsSig} onChanged={changed} />,
     };
   });

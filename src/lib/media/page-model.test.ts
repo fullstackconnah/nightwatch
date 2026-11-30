@@ -200,7 +200,7 @@ test("strips: one per title, largest first, state lines, tone null", () => {
     "Show · 30.0 GB · 12 files · nothing to compress",
     "Movie · 5.0 GB · could save ~2.0 GB",
   ]);
-  assert.ok(m.strips.every((s) => s.tone === null));
+  assert.ok(m.strips.every((s) => s.tone === undefined));
   const multi = model(body(lib({ titles: [{ ...title("Box", "movie", 9), files: 3 }] })));
   assert.equal(multi.strips[0].state, "Movie · 9.0 GB · 3 files · nothing to compress");
 });

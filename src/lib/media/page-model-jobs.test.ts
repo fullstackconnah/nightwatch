@@ -288,3 +288,11 @@ test("the empty queue strip says why: unreadable, Compress off, or nothing [hunt
   assert.equal(note({ compressEnabled: false, compressReady: false }), "Compress is off until calibration is done.");
   assert.equal(note({ stateSaveFailed: true }), undefined);
 });
+
+test("the queue strip carries the warn tone while the job list can’t be saved or read, and none otherwise [P184]", () => {
+  const tone = (j: Parameters<typeof jobs>[0]) => mediaModel(input(jobs(j))).strips.find((s) => s.id === "queue")?.tone;
+  assert.equal(tone({ stateSaveFailed: true }), "warn");
+  assert.equal(tone({ queue: queued(2), stateSaveFailed: true }), "warn");
+  assert.equal(tone({ stateUnreadable: true }), "warn");
+  assert.equal(tone({ queue: queued(1) }), undefined);
+});

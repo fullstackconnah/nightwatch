@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { SegmentButton } from "@/components/ui/segment-button";
 import { RowError, useBusy } from "@/components/smarthome/shared";
-import { nudgedRange, nudgedTemp, tempStep } from "@/lib/ha-facts";
+import { canNudge, nudgedRange, nudgedTemp, tempStep } from "@/lib/ha-facts";
 import { acWrites } from "@/lib/smarthome/page-model";
 import type { HaClimate, HaEntities } from "@/lib/types/ha";
 import type { UseHaResult } from "@/lib/use-ha";
@@ -34,8 +34,8 @@ function ClimateRow({ climate, ha, entities, stale }: { climate: HaClimate; ha: 
     run(() => ha.runAction({ entityId: climate.entityId, action: "set_hvac_mode", hvacMode: mode }, patch((c) => ({ ...c, hvacMode: mode }))));
   const step = tempStep(climate.targetTempStep, climate.unit); // the same step and limits the server snaps to
   const [lo, hi] = dual ? [climate.targetTempLow!, climate.targetTempHigh!] : [climate.targetTemp, climate.targetTemp];
-  const atMin = lo != null && climate.minTemp != null && lo <= climate.minTemp;
-  const atMax = hi != null && climate.maxTemp != null && hi >= climate.maxTemp;
+  const atMin = lo != null && hi != null && !canNudge(lo, hi, -step, climate); // less than one step of room is at the limit
+  const atMax = lo != null && hi != null && !canNudge(lo, hi, step, climate);
   const nudge = (delta: number) =>
     run(() =>
       ha.runAction(
@@ -66,10 +66,10 @@ function ClimateRow({ climate, ha, entities, stale }: { climate: HaClimate; ha: 
           </div>
         </div>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMin} onClick={() => void nudge(-step)} aria-label={`Lower target temperature for ${climate.name}`}>
+          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMin} title={atMin ? "At minimum" : undefined} onClick={() => void nudge(-step)} aria-label={`Lower target temperature for ${climate.name}`}>
             −
           </Button>
-          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMax} onClick={() => void nudge(step)} aria-label={`Raise target temperature for ${climate.name}`}>
+          <Button size="icon" variant="outline" disabled={!can.nudge || busy || atMax} title={atMax ? "At maximum" : undefined} onClick={() => void nudge(step)} aria-label={`Raise target temperature for ${climate.name}`}>
             +
           </Button>
         </div>

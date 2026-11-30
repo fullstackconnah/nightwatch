@@ -30,7 +30,7 @@ export interface MediaStrip {
   id: string;
   title: string;
   state: string;
-  tone: null;
+  tone?: "warn"; // set while the job list can’t be saved or read, like the head chip
 }
 export interface Model {
   chip: { tone: Tone; label: string };
@@ -161,7 +161,7 @@ function libraryModel(i: ModelInput): Model {
       save: d.titles.filter((t) => t.compressible > 0).length,
     };
     const shown = ordered.filter((t) => (i.filter === "all" ? true : i.filter === "save" ? t.compressible > 0 : t.kind === i.filter));
-    const strips = shown.map((t): MediaStrip => ({ id: stripId(t.id), title: t.name, state: stripState(t), tone: null }));
+    const strips = shown.map((t): MediaStrip => ({ id: stripId(t.id), title: t.name, state: stripState(t) }));
     return {
       strips,
       idOf: Object.fromEntries(ordered.map((t) => [stripId(t.id), t.id])),
@@ -527,7 +527,7 @@ function withJobs(m: Model, i: ModelInput): Model {
             ? "Off until calibration"
             : `Nothing queued${lastSaved ? ` · last saved ${savedOf(lastSaved)}` : ""}`;
   const show = busy || stuck || unreadable || j.recent.length > 0 || !j.compressEnabled;
-  const strip: MediaStrip = { id: QUEUE_ID, title: "Compress queue", state, tone: null };
+  const strip: MediaStrip = { id: QUEUE_ID, title: "Compress queue", state, tone: stuck || unreadable ? "warn" : undefined };
   const strips = !show ? m.strips : busy ? [strip, ...m.strips] : [...m.strips, strip];
   const active = (j.current ? 1 : 0) + waiting;
   const cancelAll =
