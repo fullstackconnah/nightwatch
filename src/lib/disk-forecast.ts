@@ -1,8 +1,8 @@
 const DAY_MS = 86_400_000;
-/** Recording must be this old before any projection is made (shared THIN_HISTORY_MS is 24h; a forecast needs more). */
-export const FORECAST_MIN_HISTORY_MS = 72 * 3_600_000;
+/** Recording must be this old before any projection is made (longer than the 24h thin-history cut-offs kept in disk-growth.tsx and resource-overview.tsx). */
+const FORECAST_MIN_HISTORY_MS = 72 * 3_600_000;
 /** A forecast further out than this is not worth a wall alert. */
-export const GROWTH_HORIZON_DAYS = 30;
+const GROWTH_HORIZON_DAYS = 30;
 
 /**
  * Days until the disk is full, from the usage trend since the last clean-up
@@ -16,6 +16,7 @@ export function forecastDays(
   recordingSince: number | null,
   now: number,
 ): number | null {
+  if (remainingBytes <= 0) return null;
   if (recordingSince == null || now - recordingSince < FORECAST_MIN_HISTORY_MS) return null;
   if (points.length === 0) return null;
 

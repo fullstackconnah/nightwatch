@@ -19,7 +19,7 @@ test("(a) steady 1 GB/day, 10 GB left -> 10 days", () => {
   assert.equal(forecastDays(seg(120, 0, 100 * GB, 1), 10 * GB, since, now), 10);
 });
 
-test("(b) growth, 27 GB drop, flat 30h -> null", () => {
+test("(b) growth, 32 GB drop, flat 30h -> null", () => {
   const pts = [...seg(150, 31, 100 * GB, 1), ...seg(30, 0, 100 * GB - 27 * GB, 0)];
   assert.equal(forecastDays(pts, 10 * GB, since, now), null);
 });
@@ -45,4 +45,8 @@ test("(f) shrinking usage -> null", () => {
 test("(g) 4000 days -> null, 0.3 days -> 1", () => {
   assert.equal(forecastDays(seg(120, 0, 100 * GB, 1), 4000 * GB, since, now), null);
   assert.equal(forecastDays(seg(120, 0, 100 * GB, 10), 3 * GB, since, now), 1);
+});
+
+test("(h) full disk (0 bytes left) -> null, not 1 day", () => {
+  assert.equal(forecastDays(seg(120, 0, 100 * GB, 1), 0, since, now), null);
 });
