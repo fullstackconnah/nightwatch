@@ -512,6 +512,18 @@ await guarded("P47-A", () =>
   }),
 );
 
+// H189-8: a 60-character domain and a 70-character forward target (the last fixture route) stay inside the table's strip.
+await guarded("H189-8", () =>
+  each(async (s) => {
+    const { page } = await visit(s, "proxy", "calm");
+    await openStrip(page, "routes");
+    const fit = await detail(page).locator("table").first().evaluate((t) => ({ w: t.scrollWidth, strip: t.parentElement.clientWidth, visible: t.offsetParent !== null }));
+    record("H189-8 long route table fits its strip (table scrollWidth <= strip clientWidth; 390 uses cards)", s.name, !fit.visible || fit.w <= fit.strip);
+    record("H189-8 page scrollWidth <= innerWidth with the long route", s.name, (await overflow(page)) <= 0);
+    await page.close();
+  }),
+);
+
 // P47-B: a URL that does not exist shows the not-found page with a way back.
 await guarded("P47-B", () =>
   each(async (s) => {

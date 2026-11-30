@@ -495,6 +495,23 @@ async function nudgeClimateTemp(entityId: string, delta: number): Promise<HaActi
 }
 
 /**
+ * Absolute set: refuses (never clamps) a value outside the entity's min_temp/max_temp, so a voice
+ * request for 35 degrees is not silently written as 30. No limits or a failed state read pass through; HA still validates.
+ */
+async function setClimateTemp(entityId: string, temperature: number): Promise<HaActionResult> {
+  const probe = await ha.getJson<{ attributes?: Record<string, unknown> } | null>(
+    `/api/states/${encodeURIComponent(entityId)}`,
+  );
+  const attrs = probe.status === "ok" ? (probe.data?.attributes ?? {}) : {};
+  const min = numberOrNull(attrs.min_temp);
+  const max = numberOrNull(attrs.max_temp);
+  if (min != null && max != null && (temperature < min || temperature > max)) {
+    return { ok: false, status: "invalid", detail: `Set a temperature between ${min} and ${max}.` };
+  }
+  return callService("climate", "set_temperature", entityId, { temperature });
+}
+
+/**
  * Validates the request against its entity's own domain (never trusts the
  * client's claimed action-domain pairing) and dispatches to HA. Every branch
  * that fails returns ok:false with a status drawn from the same vocabulary
@@ -555,8 +572,8 @@ export async function performHaAction(req: HaActionRequest): Promise<HaActionRes
       return nudgeClimateTemp(req.entityId, req.delta);
 
     // Absolute counterpart to nudge_temp — see HaActionRequest.temperature's
-    // comment for why both exist. No read-current step here: the caller
-    // already knows the value it wants written.
+    // comment for why both exist. It reads the entity's limits only to refuse
+    // an out-of-range value; the caller already knows the value it wants written.
     case "set_temp":
       if (domain !== "climate") {
         return { ok: false, status: "invalid", detail: `set_temp is not valid for entity domain "${domain || "?"}"` };
@@ -564,7 +581,7 @@ export async function performHaAction(req: HaActionRequest): Promise<HaActionRes
       if (typeof req.temperature !== "number" || !Number.isFinite(req.temperature)) {
         return { ok: false, status: "invalid", detail: "set_temp requires a numeric temperature." };
       }
-      return callService("climate", "set_temperature", req.entityId, { temperature: req.temperature });
+      return setClimateTemp(req.entityId, req.temperature);
 
     case "set_fan_mode":
       if (domain !== "climate") {
