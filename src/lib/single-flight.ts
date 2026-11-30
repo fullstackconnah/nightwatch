@@ -75,8 +75,15 @@ export async function mapWithin<T, R>(items: T[], fn: (t: T) => Promise<R>, ms: 
   return done.filter((x): x is [T, R] => x !== null);
 }
 
-/** Wraps `fn` so callers that arrive while a call is unsettled share it; cleared on resolve or reject. */
-export function shareInflight<T>(fn: () => Promise<T>): () => Promise<T> {
-  let p: Promise<T> | undefined;
-  return () => (p ??= (async () => fn())().finally(() => (p = undefined)));
+/** Wraps `fn` so callers that arrive while a call is unsettled share it; cleared on resolve or reject. A call older than `maxAgeMs` is dropped (not awaited, not cancelled) and a fresh one is shared instead. */
+export function shareInflight<T>(fn: () => Promise<T>, maxAgeMs: number, now: () => number = Date.now): () => Promise<T> {
+  let cur: { p: Promise<T>; at: number } | undefined;
+  return () => {
+    if (cur && now() - cur.at < maxAgeMs) return cur.p;
+    const mine: { p: Promise<T>; at: number } = { at: now(), p: undefined as unknown as Promise<T> };
+    mine.p = (async () => fn())().finally(() => {
+      if (cur === mine) cur = undefined; // a late settle of a dropped call must not clear the newer one
+    });
+    return (cur = mine).p;
+  };
 }

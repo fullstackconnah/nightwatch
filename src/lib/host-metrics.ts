@@ -410,10 +410,12 @@ async function getStaticInfo() {
 }
 
 // Shared raw reads: a hung si call is reused by later polls instead of piling up another set (they clear on settle).
-const readCore = shareInflight(() => Promise.all([si.currentLoad(), si.mem(), Promise.resolve(si.time()), getStaticInfo()]));
-const readFsSize = shareInflight(() => si.fsSize());
-const readNetStats = shareInflight(() => si.networkStats());
-const readCpuTemp = shareInflight(() => si.cpuTemperature());
+// At most one fresh read per minute while a read hangs.
+const SHARE_MAX_AGE_MS = 60_000;
+const readCore = shareInflight(() => Promise.all([si.currentLoad(), si.mem(), Promise.resolve(si.time()), getStaticInfo()]), SHARE_MAX_AGE_MS);
+const readFsSize = shareInflight(() => si.fsSize(), SHARE_MAX_AGE_MS);
+const readNetStats = shareInflight(() => si.networkStats(), SHARE_MAX_AGE_MS);
+const readCpuTemp = shareInflight(() => si.cpuTemperature(), SHARE_MAX_AGE_MS);
 
 // --- main -------------------------------------------------------------------
 
