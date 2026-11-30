@@ -16,6 +16,7 @@ import { WriteAction } from "@/components/strips/write-action";
 import { Field, Input, Select } from "@/components/ui/input";
 import { ApiError, redirectOn401 } from "@/lib/client";
 import { memoryGbError } from "@/lib/minecraft/memory-gb";
+import { uploadFileError } from "@/lib/minecraft/upload-check";
 
 const LOADERS = ["neoforge", "forge", "fabric"] as const;
 
@@ -48,7 +49,8 @@ export function UploadPack({
 
   const slug = deriveSlug(name);
   const memoryError = memoryGbError(memoryGb);
-  const canSubmit = Boolean(file) && name.trim().length > 0 && mcVersion.trim().length > 0 && !memoryError;
+  const fileError = file ? uploadFileError(file) : null;
+  const canSubmit = Boolean(file) && !fileError && name.trim().length > 0 && mcVersion.trim().length > 0 && !memoryError;
   const off = busy || disabled;
 
   async function submit() {
@@ -82,7 +84,7 @@ export function UploadPack({
         Server Pack zip from a pack&apos;s CurseForge Files page. Installs without a CurseForge API key.
       </p>
 
-      <Field label="Server pack .zip">
+      <Field label="Server pack .zip" error={fileError} errorClassName="text-bad">
         <input
           type="file"
           accept=".zip"

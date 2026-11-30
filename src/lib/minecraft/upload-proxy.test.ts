@@ -54,6 +54,7 @@ test("a manager 401 reads as a 502 and the success body passes through", async (
 
 const NOT_SENT =
   "The upload didn’t finish within 10 minutes, so it was cut off before the whole pack was sent. Try again on a faster connection.";
+const DROPPED = "The upload stopped before the whole pack was sent. Check your connection and try again.";
 const timeout = () => Promise.reject(new DOMException("x", "TimeoutError"));
 
 test("a timeout while the body is still streaming frees the guard at once with the not-installed copy", async () => {
@@ -85,4 +86,18 @@ test("trackBodySent is false until the stream is drained, and stays false when t
   const cut = trackBodySent(src());
   await cut.body.cancel();
   assert.equal(cut.sent(), false);
+});
+
+test("a dropped browser upload (body unfinished, manager reachable) says the upload stopped (own copy, not the timeout copy) and frees the guard", async () => {
+  const release = tryBegin("upload")!;
+  const answer = await guardedUpload(release, () => Promise.reject(new TypeError("fetch failed", { cause: { code: "ECONNRESET" } })), () => false);
+  assert.deepEqual(answer, { status: 502, body: { error: DROPPED } });
+  assert.equal(isBusy(), false);
+});
+
+test("a refused connection with the body unsent still blames the manager", async () => {
+  const release = tryBegin("upload")!;
+  const answer = await guardedUpload(release, () => Promise.reject(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } })), () => false);
+  assert.deepEqual(answer, { status: 502, body: { error: "Could not reach the Minecraft manager." } });
+  assert.equal(isBusy(), false);
 });

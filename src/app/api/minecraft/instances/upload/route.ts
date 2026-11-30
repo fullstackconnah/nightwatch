@@ -7,13 +7,11 @@ import { sanitizeSlug } from "@/lib/minecraft/slug";
 import { mcManagerCredentials } from "@/lib/minecraft/manager";
 import { guardedUpload, trackBodySent } from "@/lib/minecraft/upload-proxy";
 import { MAX_MEMORY_GB, memoryGbInRange } from "@/lib/minecraft/memory-gb";
-import { uploadFieldsError } from "@/lib/minecraft/pack-check";
+import { CONTROL_CHARS_RE, uploadFieldsError } from "@/lib/minecraft/pack-check";
+import { PACK_MAX_BYTES } from "@/lib/minecraft/upload-check";
 import { contentLengthError } from "@/lib/upload-limit";
 
 export const dynamic = "force-dynamic";
-
-// The manager's own UPLOAD_MAX_BYTES.
-const PACK_MAX_BYTES = 2 * 1024 ** 3;
 
 const VALID_LOADERS = new Set(["forge", "neoforge", "fabric"]);
 
@@ -58,6 +56,9 @@ export async function POST(req: NextRequest) {
   }
   if (name.length > 100) {
     return NextResponse.json({ error: "name must be at most 100 characters" }, { status: 400 });
+  }
+  if (CONTROL_CHARS_RE.test(name)) {
+    return NextResponse.json({ error: "name cannot contain control characters." }, { status: 400 });
   }
   const loaderVersion = params.get("loaderVersion")?.trim();
   const fieldsError = uploadFieldsError(mcVersion, loaderVersion);
