@@ -184,7 +184,7 @@ describe("POST /api/orchestra/orchestrators/[name]/action", () => {
     }
   });
 
-  it("a network error or timeout is 502 orchestra-unreachable", async () => {
+  it("a network error is 502 orchestra-unreachable; a timeout is 504 orchestra-timeout", async () => {
     upstream = () => {
       throw new Error("connect ECONNREFUSED");
     };
@@ -194,11 +194,33 @@ describe("POST /api/orchestra/orchestrators/[name]/action", () => {
     upstream = () => {
       throw Object.assign(new Error("t"), { name: "TimeoutError" });
     };
-    assert.equal((await act({ action: "stop" })).status, 502);
+    const t = await act({ action: "stop" });
+    assert.equal(t.status, 504);
+    assert.equal((await t.json()).error, "orchestra-timeout");
+    upstream = () => {
+      throw Object.assign(new Error("fetch failed"), { cause: { name: "TimeoutError" } });
+    };
+    assert.equal((await act({ action: "stop" })).status, 504);
+  });
+
+  it("a redirect is not followed and maps to 502 orchestra-failed", async () => {
+    upstream = () => new Response(null, { status: 307, headers: { location: "http://198.51.100.9/x" } });
+    const res = await act({ action: "stop" });
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).error, "orchestra-failed");
+    assert.equal(calls[0].init.redirect, "manual");
   });
 
   it("no reply body ever carries a token", async () => {
-    for (const mk of [() => Response.json({ error: "unauthorized", echo: "write-token-bbbbbbbbbbbbbbb" }, { status: 401 })]) {
+    const echo = { echo: "write-token-bbbbbbbbbbbbbbb", agents: ["write-token-bbbbbbbbbbbbbbb"], token: "read-token-aaaaaaaaaaaaaaaa" };
+    const mks = [
+      () => Response.json({ error: "unauthorized", ...echo }, { status: 401 }),
+      () => Response.json({ error: "busy", ...echo }, { status: 409 }),
+      () => Response.json({ error: "stop-failed", ...echo }, { status: 500 }),
+      () => Response.json({ error: "not found", ...echo }, { status: 404 }),
+      () => Response.json({ ok: true, result: "stopped", ...echo }),
+    ];
+    for (const mk of mks) {
       upstream = mk;
       const text = await (await act({ action: "stop" })).text();
       assert.equal(text.includes("write-token-bbbb") || text.includes("read-token"), false);

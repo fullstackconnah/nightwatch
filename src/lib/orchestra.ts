@@ -179,7 +179,7 @@ export async function getOrchestraDetail(
 export const ORCHESTRA_ACTIONS = ["start", "stop", "restart"] as const;
 export type OrchestraAction = (typeof ORCHESTRA_ACTIONS)[number];
 
-const ACTION_TIMEOUT_MS = 15_000;
+const ACTION_TIMEOUT_MS = 30_000; // above orchestra's worst-case Restart
 const ACTION_BODY_MAX = 4096;
 const RESULTS: readonly string[] = ["stopped", "starting", "restarting"];
 const CONFLICTS: readonly string[] = ["already-running", "not-running", "in-flight", "busy", "ambiguous"];
@@ -207,8 +207,11 @@ export async function postOrchestraAction(
       body: JSON.stringify({ force }),
       signal: AbortSignal.timeout(ACTION_TIMEOUT_MS),
       cache: "no-store",
+      redirect: "manual", // a 3xx must not carry the write token elsewhere: it maps to orchestra-failed
     });
-  } catch {
+  } catch (e) {
+    const err = e as { name?: string; cause?: { name?: string } };
+    if (err?.name === "TimeoutError" || err?.cause?.name === "TimeoutError") return fail(504, "orchestra-timeout");
     return fail(502, "orchestra-unreachable");
   }
   let body: Raw = {};
@@ -225,6 +228,7 @@ export async function postOrchestraAction(
   }
   if (res.status === 404) return fail(404, "not-found");
   if (res.status === 401 || res.status === 403) {
+    // orchestra answers a write token with 401 when writes are off there, so this also covers "writes off on the PC"
     return code === "writes-disabled" ? fail(409, "writes-off") : fail(502, "orchestra-rejected-write-token");
   }
   if (res.status === 409 && code && CONFLICTS.includes(code)) {
