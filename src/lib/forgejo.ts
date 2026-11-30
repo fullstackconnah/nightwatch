@@ -265,12 +265,14 @@ async function compareGithubDefaultBranchRaw(
     token,
     `/repos/${enc(ghRepo.owner)}/${enc(ghRepo.repo)}/compare/${enc(branch.commit.sha)}...${enc(forgejoHeadSha)}`,
   );
-  if (!compareRes || !compareRes.ok) return { state: "diverged" };
+  // 404/422: GitHub lacks the Forgejo commit, which is real divergence. Any other failure says nothing about the mirror.
+  if (compareRes && (compareRes.status === 404 || compareRes.status === 422)) return { state: "diverged" };
+  if (!compareRes || !compareRes.ok) return { state: "unknown" };
   try {
     const compare = (await compareRes.json()) as GithubCompareRaw;
     return { state: "diverged", aheadBy: compare.ahead_by, behindBy: compare.behind_by };
   } catch {
-    return { state: "diverged" };
+    return { state: "unknown" };
   }
 }
 
@@ -400,8 +402,10 @@ function unconfiguredSnapshot(): GitSnapshot {
 }
 
 export async function buildGitSnapshot(creds: ForgejoCredentials): Promise<GitSnapshot> {
-  // shortcut: one page of 50 repos; follow pages if the forge ever has more than 50 repos
-  const searchRes = await forgejoFetch<ForgejoSearchReposResponse>(creds.url, creds.token, "/api/v1/repos/search?limit=50");
+  const searchRes = await fetchAllPages(async (p) => {
+    const r = await forgejoFetch<ForgejoSearchReposResponse>(creds.url, creds.token, `/api/v1/repos/search?limit=50&page=${p}`);
+    return r.ok ? { ok: true as const, data: r.data.data ?? [] } : r;
+  });
   if (!searchRes.ok) {
     return {
       // Folds forgejoFetch's generic "error" kind (a non-2xx status that
@@ -410,7 +414,7 @@ export async function buildGitSnapshot(creds: ForgejoCredentials): Promise<GitSn
       // "Forgejo answered but something is wrong" reads closer to
       // unreachable than to either of the setup states.
       status: searchRes.kind === "unauthorized" ? "unauthorized" : "unreachable",
-      forgejoUrl: creds.url,
+      forgejoUrl: maskCredentials(creds.url),
       detail: searchRes.detail,
       repos: [],
       stream: [],
@@ -421,7 +425,7 @@ export async function buildGitSnapshot(creds: ForgejoCredentials): Promise<GitSn
   }
 
   const repos: GitRepoSummary[] = [];
-  for (const r of searchRes.data.data ?? []) {
+  for (const r of searchRes.data) {
     const owner = r.owner?.login;
     if (!owner) continue;
     repos.push({
@@ -443,15 +447,13 @@ export async function buildGitSnapshot(creds: ForgejoCredentials): Promise<GitSn
 
   const stream = bundles
     .flatMap((b) => b.commits)
-    .sort(newestFirst)
+    .sort(newestFirst())
     .slice(0, STREAM_CAP);
 
   const allBranches = bundles.flatMap((b) => b.branches);
   const offDefaultCount = allBranches.filter((b) => !b.isDefault).length;
   const branches = allBranches
-    // Nulls (no reported commit timestamp) sort last rather than throwing —
-    // "" compares less than any real ISO string under localeCompare.
-    .sort((a, b) => (b.commitDate ?? "").localeCompare(a.commitDate ?? ""))
+    .sort((a, b) => (Date.parse(b.commitDate ?? "") || -Infinity) - (Date.parse(a.commitDate ?? "") || -Infinity) || 0)
     .slice(0, BRANCH_CAP);
 
   // Oldest first: a PR open for three weeks is the one worth noticing, not
@@ -462,7 +464,7 @@ export async function buildGitSnapshot(creds: ForgejoCredentials): Promise<GitSn
 
   const mirrors = bundles.map((b) => b.mirror).filter((m): m is GitMirror => m !== null);
 
-  return { status: "ok", partial: bundles.filter((b) => b.failed).length, forgejoUrl: creds.url, repos, stream, pulls, branches, offDefaultCount, mirrors };
+  return { status: "ok", partial: bundles.filter((b) => b.failed).length, forgejoUrl: maskCredentials(creds.url), repos, stream, pulls, branches, offDefaultCount, mirrors };
 }
 
 /** GET /api/git's data source. Cached ~30s server-side (per the spec's

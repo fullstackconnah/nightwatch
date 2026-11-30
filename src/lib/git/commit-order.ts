@@ -2,8 +2,8 @@
 export const commitDate = (d: string | undefined): string | null => d || null;
 
 /** Missing or unparseable (NaN) dates rank oldest, so the sort stays a strict weak order. */
-const rank = (d: string | null): number => (d ? Date.parse(d) : NaN) || -Infinity;
+const rank = (d: string | null, now: number): number => Math.min(d ? Date.parse(d) : NaN, now) || -Infinity;
 
-/** Newest first; null and unparseable dates last. */
-export const newestFirst = (a: { date: string | null }, b: { date: string | null }): number =>
-  (rank(b.date) - rank(a.date)) || 0;
+/** Newest first; null and unparseable dates last. One clock read per sort: call newestFirst() once per .sort(). */
+export const newestFirst = (now = Date.now()) => (a: { date: string | null }, b: { date: string | null }): number =>
+  (rank(b.date, now) - rank(a.date, now)) || 0;

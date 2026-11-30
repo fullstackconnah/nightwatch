@@ -3,6 +3,8 @@ import { triggerPushMirrorSync } from "@/lib/forgejo";
 
 export const dynamic = "force-dynamic";
 
+const isSafeName = (s: string) => s !== "." && s !== ".." && /^[A-Za-z0-9._-]+$/.test(s);
+
 /**
  * Force-syncs a repo's push mirror. Auth: middleware.ts requires a valid
  * admin session cookie for every /api/** path (this app has only one role —
@@ -18,6 +20,10 @@ export async function POST(req: NextRequest) {
   const repo = typeof body.repo === "string" ? body.repo.trim() : "";
   if (!owner || !repo) {
     return NextResponse.json({ error: "owner and repo are required" }, { status: 400 });
+  }
+  // "." and ".." would be folded out of the Forgejo path, aiming the token-bearing POST elsewhere.
+  if (!isSafeName(owner) || !isSafeName(repo)) {
+    return NextResponse.json({ error: "owner and repo are not valid names" }, { status: 400 });
   }
 
   const result = await triggerPushMirrorSync(owner, repo);
