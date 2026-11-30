@@ -6,7 +6,7 @@ import { afterEach, describe, it } from "node:test";
 
 /* Behavioural: stub global fetch, point DATA_DIR at a synthetic config, call the real forgejo.ts. */
 const dir = mkdtempSync(join(tmpdir(), "nw-forgejo-"));
-writeFileSync(join(dir, "config.json"), JSON.stringify({ forgejo: { url: "http://forge.test", token: "t" } }));
+writeFileSync(join(dir, "config.json"), JSON.stringify({ forgejo: { url: "http://forge.test", token: "t" }, github: { token: "gh" } }));
 process.env.DATA_DIR = dir;
 const { buildGitSnapshot, triggerPushMirrorSync } = await import("./forgejo.ts");
 
@@ -92,5 +92,65 @@ describe("buildGitSnapshot branch and pull counts", () => {
     const s = await buildGitSnapshot(creds);
     assert.equal(s.status === "ok" && s.offDefaultCount, 70);
     assert.equal(urls.filter((u) => u.includes("/branches")).length, 2);
+  });
+});
+
+describe("H196 repo paging, compare failures, masked url, branch order", () => {
+  it("follows every repo search page", async () => {
+    const mk = (i: number) => ({ ...repoRow, id: i, name: `r${i}`, full_name: `lab/r${i}`, html_url: `http://forge.test/lab/r${i}` });
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const u = String(input);
+      const m = /\/repos\/search\?limit=50&page=(\d+)/.exec(u);
+      if (m) return json({ data: Array.from({ length: Number(m[1]) === 1 ? 50 : 10 }, (_, i) => mk(Number(m[1]) * 100 + i)) });
+      return json([]);
+    }) as typeof fetch;
+    const s = await buildGitSnapshot(creds);
+    assert.equal(s.status === "ok" && s.repos.length, 60);
+  });
+
+  async function mirrorFor(compare: Response | null) {
+    const pm = { remote_address: "https://github.com/o/r.git", sync_on_commit: true };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const u = String(input);
+      if (u.includes("api.github.com")) {
+        if (u.includes("/compare/")) { if (!compare) throw new Error("net"); return compare.clone(); }
+        return json([{ name: "main", commit: { sha: "ghsha" } }]);
+      }
+      if (u.includes("/repos/search")) return json({ data: [repoRow] });
+      if (u.includes("/push_mirrors")) return json([pm]);
+      if (u.includes("/branches")) return json([{ name: "main", commit: { id: "fgsha", timestamp: "2026-11-01T00:00:00Z" } }]);
+      return json([]);
+    }) as typeof fetch;
+    return buildGitSnapshot(creds);
+  }
+  const state = (s: Awaited<ReturnType<typeof mirrorFor>>) => (s.status === "ok" ? s.mirrors[0]?.defaultBranch?.state : undefined);
+  it("reports unknown, not diverged, when the compare call fails", async () => {
+    for (const r of [json({}, 403), json({}, 429), json({}, 502), new Response("not json", { status: 200 }), null]) {
+      assert.equal(state(await mirrorFor(r)), "unknown");
+    }
+  });
+  it("keeps diverged for compare 404 and 422", async () => {
+    for (const code of [404, 422]) assert.equal(state(await mirrorFor(json({}, code))), "diverged");
+  });
+
+  it("masks userinfo in forgejoUrl", async () => {
+    stub();
+    const s = await buildGitSnapshot({ url: "https://u:tok@forge.test", token: "t" });
+    assert.ok(s.forgejoUrl && !s.forgejoUrl.includes("tok"));
+  });
+
+  it("sorts branches by real time across UTC offsets", async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const u = String(input);
+      if (u.includes("/repos/search")) return json({ data: [repoRow] });
+      if (u.includes("/branches")) return json([
+        { name: "z", commit: { timestamp: "2026-11-01T05:00:00Z" } },
+        { name: "a", commit: { timestamp: "2026-11-01T12:00:00+10:00" } },
+      ]);
+      return json([]);
+    }) as typeof fetch;
+    const s = await buildGitSnapshot(creds);
+    // a is 02:00Z, older than z (05:00Z), though its string sorts higher
+    assert.deepEqual(s.status === "ok" && s.branches.map((b) => b.name), ["z", "a"]);
   });
 });

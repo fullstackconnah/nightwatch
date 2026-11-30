@@ -12,12 +12,18 @@ export const dynamic = "force-dynamic";
  * auth check of its own either) — this route intentionally matches it
  * rather than adding a second, redundant check.
  */
+const isSafeName = (s: string) => s !== "." && s !== ".." && /^[A-Za-z0-9._-]+$/.test(s);
+
 export async function POST(req: NextRequest) {
   const body = ((await req.json().catch(() => null)) ?? {}) as { owner?: unknown; repo?: unknown };
   const owner = typeof body.owner === "string" ? body.owner.trim() : "";
   const repo = typeof body.repo === "string" ? body.repo.trim() : "";
   if (!owner || !repo) {
     return NextResponse.json({ error: "owner and repo are required" }, { status: 400 });
+  }
+  // "." and ".." would be folded out of the Forgejo path, aiming the token-bearing POST elsewhere.
+  if (!isSafeName(owner) || !isSafeName(repo)) {
+    return NextResponse.json({ error: "owner and repo are not valid names" }, { status: 400 });
   }
 
   const result = await triggerPushMirrorSync(owner, repo);
