@@ -32,7 +32,7 @@ export function LaneControls({ o, control }: { o: OrchestratorSummary; control: 
   const wasBusy = useRef(false);
   // The settle poll outlives the strip by up to 20 s; a result after leaving must not touch state.
   const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const names = o.inFlight.map((a) => a.name);
 
   // The pressed trigger can unmount with the state change (Stop to Start); focus never falls to the page.
