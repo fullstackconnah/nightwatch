@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { busyMessage, guardsMinecraftStart, isBusy, isGuardedAction, tryBegin } from "./minecraft-busy.ts";
+import { busyMessage, guardsMinecraftStart, isBusy, hhmm, isGuardedAction, tryBegin } from "./minecraft-busy.ts";
+
+test("hhmm shows Sydney time whatever the process time zone", () => {
+  assert.equal(hhmm(Date.UTC(2026, 11, 1, 3, 30)), "14:30");
+});
 
 test("only start and restart on the minecraft container are guarded", () => {
   assert.equal(guardsMinecraftStart("start", "minecraft"), true);
@@ -107,4 +111,21 @@ test("settings checks the base version before it saves; process names reload on 
   const s = src("../app/api/settings/route.ts");
   assert.ok(s.indexOf("checkBaseVersion(") < s.indexOf("saveConfig(merged"));
   assert.match(src("./processes.ts"), /isValid: \(cached\) => allResolve\(/);
+});
+
+test("after a manager timeout the message says when the hold ends, in local 24 h time", async () => {
+  const { mock } = await import("node:test");
+  const { holdAfterTimeout, TIMEOUT_GRACE_MS, hhmm: fmt } = await import("./minecraft-busy.ts");
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const release = tryBegin("upload")!;
+    assert.equal(busyMessage(), "Another Minecraft job is running (upload). Try again when it finishes.");
+    holdAfterTimeout(release);
+    const hhmm = fmt(Date.now() + TIMEOUT_GRACE_MS); // Sydney time (the hhmm test pins it); CI runs in UTC
+    assert.equal(busyMessage(), `The last Minecraft job timed out, so new jobs wait until about ${hhmm} in case it is still running.`);
+    mock.timers.tick(TIMEOUT_GRACE_MS);
+    assert.equal(isBusy(), false);
+  } finally {
+    mock.timers.reset();
+  }
 });
