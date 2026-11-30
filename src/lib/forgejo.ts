@@ -447,7 +447,7 @@ export async function buildGitSnapshot(creds: ForgejoCredentials): Promise<GitSn
 
   const stream = bundles
     .flatMap((b) => b.commits)
-    .sort(newestFirst)
+    .sort(newestFirst())
     .slice(0, STREAM_CAP);
 
   const allBranches = bundles.flatMap((b) => b.branches);

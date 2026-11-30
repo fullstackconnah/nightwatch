@@ -3,6 +3,8 @@ import { triggerPushMirrorSync } from "@/lib/forgejo";
 
 export const dynamic = "force-dynamic";
 
+const isSafeName = (s: string) => s !== "." && s !== ".." && /^[A-Za-z0-9._-]+$/.test(s);
+
 /**
  * Force-syncs a repo's push mirror. Auth: middleware.ts requires a valid
  * admin session cookie for every /api/** path (this app has only one role —
@@ -12,8 +14,6 @@ export const dynamic = "force-dynamic";
  * auth check of its own either) — this route intentionally matches it
  * rather than adding a second, redundant check.
  */
-const isSafeName = (s: string) => s !== "." && s !== ".." && /^[A-Za-z0-9._-]+$/.test(s);
-
 export async function POST(req: NextRequest) {
   const body = ((await req.json().catch(() => null)) ?? {}) as { owner?: unknown; repo?: unknown };
   const owner = typeof body.owner === "string" ? body.owner.trim() : "";

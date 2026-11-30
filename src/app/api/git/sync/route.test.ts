@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, describe, it } from "node:test";
 
 // The route imports "@/lib/..." and "next/server", which plain node cannot resolve; map them for this process only.
 const SRC = new URL("../../../../", import.meta.url).href;
@@ -20,6 +20,7 @@ process.env.DATA_DIR = dir;
 const { NextRequest } = await import("next/server");
 const { POST } = await import("./route.ts");
 
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
 const post = (body: unknown) => POST(new NextRequest("http://localhost/api/git/sync", { method: "POST", body: JSON.stringify(body) }));
