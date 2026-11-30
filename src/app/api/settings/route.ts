@@ -5,6 +5,7 @@ import {
   loadConfigForSave,
   saveConfig,
   saveErrorText,
+  secretForSettingUrl,
   readHermesModelFile,
   readHermesSettingsFile,
   systemSetting,
@@ -74,7 +75,7 @@ function systemMeta(config: AppConfig) {
     orchestraTokenSet: orchestraTokenSet(),
     orchestraTokenSaved: systemSettingSaved("orchestraToken"),
     outsideCheckConfigured: Boolean(systemSetting("outsideCheckHost", "OUTSIDE_CHECK_HOST")?.trim()),
-    oidcClientSecretConfigured: Boolean(systemSetting("oidcClientSecret", "OIDC_CLIENT_SECRET")),
+    oidcClientSecretConfigured: Boolean(secretForSettingUrl("oidcIssuer", "OIDC_ISSUER", "oidcClientSecret", "OIDC_CLIENT_SECRET")),
     updatedAt: config.system?.updatedAt,
   };
 }
