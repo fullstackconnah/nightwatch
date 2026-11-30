@@ -80,6 +80,10 @@ describe("the components", () => {
     assert.match(strip, /data-ctrl=\{control === "off" \? undefined : ""\}/);
   });
 
+  it("H192-4: every refusal but in-flight reads the status again", () => {
+    assert.match(read(CONTROLS), /code !== "in-flight" && alive\.current\) void refreshOrchestraStatus\(\)/);
+  });
+
   it("B2/S12: frozen disables the triggers and points them at the one guard line", () => {
     const c = read(CONTROLS);
     assert.match(c, /disabled=\{control === "frozen"\}/);

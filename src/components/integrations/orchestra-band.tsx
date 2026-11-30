@@ -6,11 +6,13 @@
 
 import Link from "next/link";
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
-import { bandView, partialBand } from "@/lib/orchestra-view";
+import { bandView, ownPollBand, partialBand } from "@/lib/orchestra-view";
 import type { OrchestraSnapshot } from "@/lib/types/orchestra";
 
-export function OrchestraBand({ snap, lastAge }: { snap: OrchestraSnapshot; lastAge?: string }) {
-  if (snap.status === "ok") {
+export function OrchestraBand({ snap, lastAge, pollError }: { snap: OrchestraSnapshot; lastAge?: string; pollError?: { status?: number } }) {
+  // Own poll failed with an ok snapshot still held: the lanes are old, and the reason is on nightwatch's side.
+  const own = snap.status === "ok" && pollError && lastAge !== undefined ? ownPollBand(pollError.status, lastAge) : null;
+  if (snap.status === "ok" && !own) {
     const partial = partialBand(snap.orchestrators);
     if (!partial) return null;
     return (
@@ -21,8 +23,8 @@ export function OrchestraBand({ snap, lastAge }: { snap: OrchestraSnapshot; last
       </section>
     );
   }
-  if (snap.status !== "unauthorized" && snap.status !== "unreachable") return null;
-  const b = bandView(snap.status, { detail: snap.detail, lastAge });
+  if (!own && snap.status !== "unauthorized" && snap.status !== "unreachable") return null;
+  const b = own ?? bandView(snap.status as "unauthorized" | "unreachable", { detail: snap.detail, lastAge });
   const band = snap.status === "unauthorized" ? "unauth" : b.stale ? "stale" : "error";
   return (
     <section aria-label="Orchestra service" data-band={band} className="panel p-4 space-y-1">
@@ -36,11 +38,11 @@ export function OrchestraBand({ snap, lastAge }: { snap: OrchestraSnapshot; last
       </p>
       <p className="text-[0.7rem] text-ink-dim">
         {b.hint}
-        {snap.status === "unauthorized" && (
+        {(snap.status === "unauthorized" || b.link) && (
           <>
             {" "}
-            <Link href="/settings#access" className="inline-flex min-h-11 items-center text-accent hover:underline">
-              Open settings
+            <Link href={b.link?.href ?? "/settings#access"} className="inline-flex min-h-11 items-center text-accent hover:underline">
+              {b.link?.text ?? "Open settings"}
             </Link>
           </>
         )}

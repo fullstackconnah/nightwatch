@@ -49,11 +49,15 @@ export default function OrchestratorsPage() {
             </p>
           )}
           <div className="mb-4 empty:hidden">
-            <OrchestraBand snap={data} lastAge={stale ? relativeTime(lastOk?.fetchedAt ?? "") : undefined} />
+            <OrchestraBand
+              snap={data}
+              lastAge={stale ? relativeTime(lastOk?.fetchedAt ?? "") : undefined}
+              pollError={error ? { status: error instanceof ApiError ? error.status : undefined } : undefined}
+            />
           </div>
           {control === "frozen" && (
             <p id="ol-guard" className="ol-guard">
-              Orchestra is not answering, so nothing can start or stop.
+              {error && data.status === "ok" ? "nightwatch is not getting fresh readings, so nothing can start or stop." : "Orchestra is not answering, so nothing can start or stop."}
             </p>
           )}
           {segments.length > 0 && (

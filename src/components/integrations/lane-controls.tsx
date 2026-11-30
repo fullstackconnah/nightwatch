@@ -15,8 +15,6 @@ import type { OrchestratorRunState, OrchestratorSummary } from "@/lib/types/orch
 const LABEL: Record<LaneAction, string> = { start: "Start", stop: "Stop", restart: "Restart" };
 // B1's upstream 30 s + the 20 s settle deadline + slack, so the route's answer always lands before the house failure frame.
 const WRITE_TIMEOUT_MS = 55_000;
-// A refusal that changed what the strip should show: read the status again.
-const REFRESH_ON = new Set(["already-running", "not-running", "controls-off"]);
 
 class Refusal extends Error {
   constructor(readonly code: string | undefined, readonly status: number, readonly agents: string[]) {
@@ -68,7 +66,8 @@ export function LaneControls({ o, control }: { o: OrchestratorSummary; control: 
     // The write may still land: wait for the strip to show it instead of calling it a failure.
     const unknown = isUnknownWrite(res.ok, res.status, code);
     if (!res.ok && !unknown) {
-      if (code && REFRESH_ON.has(code) && alive.current) void refreshOrchestraStatus();
+      // Every refusal but in-flight may have changed what the strip should show: read the status again.
+      if (code !== "in-flight" && alive.current) void refreshOrchestraStatus();
       if (code === "in-flight") retried.current[action] = true;
       const agents = Array.isArray(body.agents) ? body.agents.filter((a): a is string => typeof a === "string") : [];
       throw new Refusal(code, res.status, agents);
