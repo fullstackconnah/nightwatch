@@ -262,7 +262,7 @@ test("row: a dismissed failure past the recent list stays dismissed (the file's 
 test("head: a job list that can’t be saved gives the warn chip and holds the queue line [hunt182]", () => {
   const m = mediaModel(input(jobs({ queue: queued(2), stateSaveFailed: true })));
   assert.deepEqual(m.chip, { tone: "warn", label: "Job list can’t be saved" });
-  assert.equal(m.strips.find((s) => s.id === "queue")?.state, "2 queued · held: the job list can’t be saved");
+  assert.equal(m.strips.find((s) => s.id === "queue")?.state, "2 queued · held: can’t save job list");
 });
 
 test("head: a job list that can’t be saved beats Compress unavailable, and shows the strip when idle [hunt182]", () => {

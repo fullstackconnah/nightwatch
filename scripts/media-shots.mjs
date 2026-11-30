@@ -372,11 +372,14 @@ async function main() {
         if (open === "Compress queue") record("B7 queue strip present", `${name}@${s.name}`, (await stripByName(page, "Compress queue").count()) === 1 ? "ok" : "missing");
         // H182: a job list that can't be saved shows on the head chip and in the strip (curly apostrophe).
         if (name.startsWith("save-failed")) {
-          const want = name === "save-failed-queued" ? "2 queued · held: the job list can’t be saved" : "Job list can’t be saved";
+          const want = name === "save-failed-queued" ? "2 queued · held: can’t save job list" : "Job list can’t be saved";
           const chip = (await page.locator("[data-feature=chip]").innerText()).trim();
           const strip = (await stripByName(page, "Compress queue").innerText()).replace(/\s+/g, " ");
           record("H182 save-failed chip label", `${name}@${s.name}`, chip === "Job list can’t be saved" ? "ok" : `wrong: ${chip}`);
           record("H182 save-failed strip text", `${name}@${s.name}`, strip.includes(want) ? "ok" : `wrong: ${strip.slice(0, 120)}`);
+          // F1: the head chip and the strip in one frame, page scrolled to the top.
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.screenshot({ path: join(OUT_DIR, `${name}-top-${s.name}.png`), fullPage: true });
         }
         // B1: the act column lines up down the rows and stays inside them (1440 only; the stack at 390 has no columns).
         if (s.name === "1440" && !action) {

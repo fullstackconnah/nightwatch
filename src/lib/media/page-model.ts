@@ -509,7 +509,7 @@ function withJobs(m: Model, i: ModelInput): Model {
   const state = j.current
     ? `Compressing ${fileName(j.current.path)} · ${Math.round(j.current.progress?.pct ?? 0)}%`
     : waiting > 0
-      ? `${waiting} queued${stuck ? " · held: the job list can’t be saved" : ""}`
+      ? `${waiting} queued${stuck ? " · held: can’t save job list" : ""}`
       : stuck
         ? SAVE_FAILED
         : !j.compressEnabled
