@@ -7,6 +7,7 @@ import { kioskVoiceEntities } from "./ha-settings-entities.ts";
 import type { HaStatesResponse } from "./types/ha.ts";
 import type { KioskVitalsData } from "./kiosk-vitals-view.ts";
 import type { WeatherResponse } from "./weather.ts";
+import { localDateString } from "./local-time.ts";
 import type { KioskDownloadsResult } from "./types/downloads.ts";
 import type { NowPlayingSnapshot } from "./types/nowplaying.ts";
 
@@ -178,10 +179,12 @@ export function glanceWeather(w: WeatherResponse): GlanceWeather | null {
   };
 }
 
-/** Allowlist: the 4 days after today, each copied field by field. `[]` when only today came back. */
-export function glanceForecast(w: WeatherResponse): GlanceForecastDay[] | null {
+/** Allowlist: the 4 days after today, each copied field by field. `[]` when only today came back. A stale payload may begin yesterday, so the slice starts after the entry dated today in the owner's zone. */
+export function glanceForecast(w: WeatherResponse, now: Date = new Date()): GlanceForecastDay[] | null {
   if (w.status !== "ok") return null;
-  return w.days.slice(1, 5).map((d) => ({ day: d.date, icon: d.code ?? null, highC: d.maxC ?? null, lowC: d.minC ?? null, rainPct: d.rainPct ?? null }));
+  const today = localDateString(undefined, now) /* shortcut: the owner's default zone, not the configured display zone (the config alias does not load in lib tests); upgrade if the display zone moves */;
+  const i = w.stale ? w.days.findIndex((d) => d.date === today) : -1;
+  return w.days.slice(i < 0 ? 1 : i + 1, (i < 0 ? 1 : i + 1) + 4).map((d) => ({ day: d.date, icon: d.code ?? null, highC: d.maxC ?? null, lowC: d.minC ?? null, rainPct: d.rainPct ?? null }));
 }
 
 /** The route's one weather fetch feeds both fields; null for both when it is slow, down or unconfigured. */

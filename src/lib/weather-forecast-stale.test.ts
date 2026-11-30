@@ -17,7 +17,7 @@ before(() => {
   globalThis.fetch = (async (input: unknown) => {
     if (String(input).startsWith("https://air-quality-api.open-meteo.com/")) return new Response("{}", { status: 500 });
     if (forecastDown) return new Response("nope", { status: 503 });
-    return new Response(JSON.stringify({ current: { time: "2026-11-15T10:00", temperature_2m: 18 }, daily: { time: ["2026-11-15"] }, minutely_15: {}, hourly: {} }));
+    return new Response(JSON.stringify({ current: { time: "2026-11-15T18:30", temperature_2m: 18 }, daily: { time: ["2026-11-15"], sunrise: ["2026-11-15T05:55"], sunset: ["2026-11-15T19:25"] }, minutely_15: { time: ["2026-11-15T18:30", "2026-11-15T18:45", "2026-11-15T19:00", "2026-11-15T19:15", "2026-11-15T19:30"], precipitation: [0.5, 0.5, 0, 0, 0.3] }, hourly: {} }));
   }) as typeof fetch;
 });
 after(() => {
@@ -55,4 +55,38 @@ it("the 2 h limit counts from the last good fetch; a stale serve does not move i
   assert.equal(s.stale, true);
   t += 2 * 60_000; // 2 h 01 m after the ORIGINAL good fetch
   assert.equal((await getWeather()).status, "unreachable");
+});
+
+// H205-1: the stale payload's sun and nowcast move on with the clock instead of freezing at the fetch.
+it("a stale serve 90 min on has the sun for the new time and no past nowcast", async () => {
+  forecastDown = false;
+  let t = Date.UTC(2026, 10, 15, 7, 30); // 18:30 AEDT, before sunset
+  setWeatherClock(() => t);
+  const fresh = (await getWeather()) as WeatherOk;
+  assert.equal(fresh.sun.phase, "day");
+  assert.ok(fresh.rain.nowcast.length > 0);
+  forecastDown = true;
+  t += 90 * 60_000;
+  const stale = (await getWeather()) as WeatherOk;
+  assert.equal(stale.stale, true);
+  forecastDown = false;
+  t += 60_000; // a fresh fetch a minute later is the reference sun
+  const ref = (await getWeather()) as WeatherOk;
+  assert.notEqual(stale.sun.phase, fresh.sun.phase);
+  assert.ok(Math.abs(stale.sun.elevationDeg - ref.sun.elevationDeg) < 0.5);
+  assert.ok(stale.sun.progress01 > fresh.sun.progress01);
+  assert.deepEqual(stale.rain.nowcast, []);
+  assert.equal(stale.rain.summary, null);
+});
+
+it("a stale serve 20 min on keeps the buckets still ahead, re-based to now", async () => {
+  forecastDown = false;
+  let t = Date.UTC(2026, 10, 16, 7, 30);
+  setWeatherClock(() => t);
+  await getWeather();
+  forecastDown = true;
+  t += 20 * 60_000;
+  const stale = (await getWeather()) as WeatherOk;
+  assert.equal(stale.stale, true);
+  assert.deepEqual(stale.rain.nowcast.map((n) => n.minutesFromNow), [10, 25, 40]);
 });

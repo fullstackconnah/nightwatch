@@ -203,7 +203,8 @@ const cachedWeather = cachedByKey<WeatherResponse>((w) => (w.status === "ok" && 
 const cachedAir = cachedByKey<WeatherAir | null>((a) => (a ? CACHE_MS : 30_000), () => clock());
 const AIR_STALE_MS = 2 * 3_600_000;
 let lastAir: { key: string; at: number; air: WeatherAir } | null = null;
-let lastForecast: { key: string; at: number; w: WeatherOk } | null = null;
+// nowIso and points are the fetch-time inputs a stale serve needs to bring sun and nowcast up to date.
+let lastForecast: { key: string; at: number; w: WeatherOk; nowIso: string | null; points: NowcastPoint[] } | null = null;
 
 interface RawCurrent {
   time?: unknown;
@@ -348,8 +349,8 @@ function solarPosition(
  *  local timestamps in the config display timezone — diffing them directly
  *  (rather than converting through the server's own local clock) is what
  *  keeps `progress01` correct without a timezone library. */
-function buildSun(cfg: DisplayConfig, currentIso: string | null, sunriseIso: string | null, sunsetIso: string | null): WeatherSun {
-  const { elevationDeg, hourAngleDeg, azimuthDeg } = solarPosition(new Date(), cfg.lat, cfg.lon);
+function buildSun(cfg: DisplayConfig, currentIso: string | null, sunriseIso: string | null, sunsetIso: string | null, now = new Date(clock()), elapsedMs = 0): WeatherSun {
+  const { elevationDeg, hourAngleDeg, azimuthDeg } = solarPosition(now, cfg.lat, cfg.lon);
   const rising = hourAngleDeg < 0;
 
   let phase: WeatherSun["phase"];
@@ -361,7 +362,7 @@ function buildSun(cfg: DisplayConfig, currentIso: string | null, sunriseIso: str
   // daylight-elapsed extreme implied by the elevation reading alone.
   let progress01 = phase === "night" ? (rising ? 0 : 1) : 0.5;
   if (currentIso && sunriseIso && sunsetIso) {
-    const nowMs = Date.parse(currentIso);
+    const nowMs = Date.parse(currentIso) + elapsedMs;
     const sunriseMs = Date.parse(sunriseIso);
     const sunsetMs = Date.parse(sunsetIso);
     if (Number.isFinite(nowMs) && Number.isFinite(sunriseMs) && Number.isFinite(sunsetMs) && sunsetMs > sunriseMs) {
@@ -471,8 +472,7 @@ function buildRainSummary(points: NowcastPoint[]): string | null {
   return `rain in ${startPoint.minutesFromNow} min, done by ${formatClock12(points[endIdx].iso)}`;
 }
 
-function buildRain(minutely: RawMinutely15, hourly: RawHourly, nowIso: string | null): WeatherRain {
-  const points = buildNowcastPoints(minutely, nowIso);
+function buildRain(points: NowcastPoint[], hourly: RawHourly, nowIso: string | null): WeatherRain {
   return {
     nowcast: points.map(({ minutesFromNow, precipMmHr }) => ({ minutesFromNow, precipMmHr })),
     hours: buildHours(hourly, nowIso),
@@ -538,15 +538,30 @@ export async function getWeather(): Promise<WeatherResponse> {
   // A good air value under 2 h old stands in for a failed refresh and spares the request the air wait (the refresh runs on, one at a time, in cachedAir).
   const good = lastAir && lastAir.key === key && clock() - lastAir.at < AIR_STALE_MS ? lastAir.air : null;
   const [w, air] = await Promise.all([cachedWeather(key, async () => {
-    const f = await fetchWeather(cfg);
-    if (f.status === "ok") lastForecast = { key, at: clock(), w: f };
-    else if (lastForecast && lastForecast.key === key && clock() - lastForecast.at < AIR_STALE_MS) return { ...lastForecast.w, stale: true as const };
+    const { w: f, nowIso, points } = await fetchWeather(cfg);
+    if (f.status === "ok") lastForecast = { key, at: clock(), w: f, nowIso, points };
+    else if (lastForecast && lastForecast.key === key && clock() - lastForecast.at < AIR_STALE_MS) return staleForecast(cfg, lastForecast);
     return f;
   }), good ?? airP]);
   return w.status === "ok" ? { ...w, air } : w;
 }
 
-async function fetchWeather(cfg: DisplayConfig): Promise<WeatherResponse> {
+/** The cached forecast for a failed refresh: sun for now, and only the nowcast buckets still ahead (minutesFromNow re-based, summary rebuilt). */
+function staleForecast(cfg: DisplayConfig, last: NonNullable<typeof lastForecast>): WeatherOk {
+  const elapsedMs = clock() - last.at;
+  const elapsedMin = elapsedMs / 60000;
+  const points = last.points.filter((p) => p.minutesFromNow >= elapsedMin).map((p) => ({ ...p, minutesFromNow: Math.round(p.minutesFromNow - elapsedMin) }));
+  const { w } = last;
+  return {
+    ...w,
+    sun: buildSun(cfg, last.nowIso, w.days[0]?.sunrise ?? null, w.days[0]?.sunset ?? null, new Date(clock()), elapsedMs),
+    rain: { ...w.rain, nowcast: points.map(({ minutesFromNow, precipMmHr }) => ({ minutesFromNow, precipMmHr })), summary: buildRainSummary(points) },
+    stale: true,
+  };
+}
+
+async function fetchWeather(cfg: DisplayConfig): Promise<{ w: WeatherResponse; nowIso: string | null; points: NowcastPoint[] }> {
+  const fail = (w: WeatherResponse) => ({ w, nowIso: null, points: [] });
 
   const url =
     "https://api.open-meteo.com/v1/forecast" +
@@ -561,15 +576,15 @@ async function fetchWeather(cfg: DisplayConfig): Promise<WeatherResponse> {
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
   } catch (e) {
-    return { status: "unreachable", detail: isTimeout(e) ? `Open-Meteo did not respond within ${TIMEOUT_MS / 1000}s.` : "Open-Meteo is not reachable." };
+    return fail({ status: "unreachable", detail: isTimeout(e) ? `Open-Meteo did not respond within ${TIMEOUT_MS / 1000}s.` : "Open-Meteo is not reachable." });
   }
-  if (!res.ok) return { status: "unreachable", detail: `Open-Meteo returned HTTP ${res.status}.` };
+  if (!res.ok) return fail({ status: "unreachable", detail: `Open-Meteo returned HTTP ${res.status}.` });
 
   let body: unknown;
   try {
     body = await readJsonCapped<unknown>(res, 2 * 1024 * 1024);
   } catch {
-    return { status: "unreachable", detail: "Open-Meteo returned a non-JSON response." };
+    return fail({ status: "unreachable", detail: "Open-Meteo returned a non-JSON response." });
   }
   const b = (body ?? {}) as {
     current?: RawCurrent;
@@ -580,6 +595,7 @@ async function fetchWeather(cfg: DisplayConfig): Promise<WeatherResponse> {
 
   const days = mapDaily(b.daily ?? {});
   const nowIso = strOrNull(b.current?.time);
+  const points = buildNowcastPoints(b.minutely_15 ?? {}, nowIso);
 
   const data: WeatherResponse = {
     status: "ok",
@@ -587,8 +603,8 @@ async function fetchWeather(cfg: DisplayConfig): Promise<WeatherResponse> {
     current: mapCurrent(b.current ?? {}),
     days,
     sun: buildSun(cfg, nowIso, days[0]?.sunrise ?? null, days[0]?.sunset ?? null),
-    rain: buildRain(b.minutely_15 ?? {}, b.hourly ?? {}, nowIso),
+    rain: buildRain(points, b.hourly ?? {}, nowIso),
     uv: buildUv(b.daily ?? {}, days, nowIso),
   };
-  return data;
+  return { w: data, nowIso, points };
 }

@@ -186,6 +186,12 @@ test("forecast day has the exact key set and leaks nothing else", () => {
   for (const banned of ["sunrise", "sunset", "leak-me", "Secret label"]) assert.equal(text.includes(banned), false, banned);
 });
 
+test("a stale payload across midnight starts the forecast after the entry dated today", () => {
+  const stale = wx({ stale: true, days: days6 }); // days6[0] is 2026-01-01
+  const f = glanceForecast(stale, new Date("2026-01-02T00:00:00Z"))!; // midday in Sydney on the 2nd
+  assert.deepEqual(f.map((d) => d.day), days6.slice(2, 6).map((d) => d.date));
+});
+
 test("glanceWeatherExtras calls weather once and fills both fields", { timeout: 5000 }, async () => {
   let calls = 0;
   const r = await glanceWeatherExtras(async () => (calls++, wx({ days: days6 })), 50);
