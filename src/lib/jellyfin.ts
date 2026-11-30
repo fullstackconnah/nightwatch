@@ -224,6 +224,7 @@ function mapSession(session: JellyfinSession): TranscodeStream {
 function sortRank(s: TranscodeStream): number {
   if (s.isVideoTranscode) return 0;
   if (s.isAudioTranscode) return 1;
+  if (s.playMethod === "Transcode") return 1; // TranscodingInfo not arrived yet: a transcode of unknown kind
   return 2;
 }
 
