@@ -184,6 +184,17 @@ describe("POST /api/orchestra/orchestrators/[name]/action", () => {
     }
   });
 
+  it("an accepted action whose body cannot be read is 504 orchestra-timeout, so the client settles on the real state", async () => {
+    for (const status of [200, 202]) {
+      upstream = () => new Response("not json", { status });
+      const res = await act({ action: "stop" });
+      assert.equal(res.status, 504);
+      assert.equal((await res.json()).error, "orchestra-timeout");
+    }
+    upstream = () => new Response("not json", { status: 500 });
+    assert.equal((await act({ action: "stop" })).status, 502);
+  });
+
   it("a network error is 502 orchestra-unreachable; a timeout is 504 orchestra-timeout", async () => {
     upstream = () => {
       throw new Error("connect ECONNREFUSED");

@@ -4,6 +4,7 @@ import {
   agentLook,
   agentRowId,
   bandView,
+  ownPollBand,
   checkpointView,
   formatQuiet,
   holdMembers,
@@ -230,6 +231,23 @@ describe("bandView", () => {
     assert.equal(b.hint, "The PC is probably off or asleep. Showing what it last reported, 4m ago.");
     assert.equal(b.detail, "no answer");
     assert.equal(b.dot, "dot-dead");
+  });
+  it("own poll failed with 403 blames the sign-in and links to /login", () => {
+    const b = ownPollBand(403, "4m ago");
+    assert.equal(b.sentence, "Your sign-in has expired. Sign in again to see live lanes.");
+    assert.equal(b.stale, true);
+    assert.equal(b.dot, "dot-unhealthy");
+    assert.deepEqual(b.link, { href: "/login", text: "Sign in" });
+    assert.match(b.hint, /4m ago/);
+    assert.equal(b.detail, null);
+  });
+  it("own poll failed with any other error says nightwatch could not refresh, with the reading's age", () => {
+    for (const status of [500, undefined]) {
+      const b = ownPollBand(status, "4m ago");
+      assert.equal(b.sentence, "nightwatch could not refresh the lanes. Showing the reading from 4m ago.");
+      assert.equal(b.stale, true);
+      assert.equal(b.link, undefined);
+    }
   });
   it("unreachable with an HTTP answer says it answered with an error, not that the PC is off", () => {
     const detail = "The orchestra service answered HTTP 500.";

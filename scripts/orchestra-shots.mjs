@@ -502,6 +502,24 @@ try {
     await goto(s.page, "/orchestrators", strips(4));
     await s.page.waitForTimeout(11_000);
   });
+  // 15a H192-1: nightwatch's own poll fails after an ok reading (403 expired sign-in, then 500): the stale band says whose fault it is
+  stage = "step 15a";
+  for (const [code, key, needle] of [[403, "ownPoll403", "sign-in"], [500, "ownPoll500", "could not refresh"]]) {
+    await each(async (s) => {
+      const pat = "**/api/orchestra/status";
+      await s.page.route(pat, (route) => route.fulfill({ status: code, json: { error: "x" } }));
+      const band = s.page.locator("[data-band=stale]").filter({ hasText: needle });
+      await band.first().waitFor({ timeout: SLOW }).catch(() => {});
+      await shoot(s, `15a-${key}`, "[data-band=stale]");
+      record(key, s.name, {
+        bandVisible: await band.first().isVisible().catch(() => false),
+        sentenceHasNeedle: ((await band.first().locator("[role=status]").innerText().catch(() => "")).includes(needle)),
+        overflowPx: await overflow(s.page),
+        guard: await s.page.locator("#ol-guard").innerText().catch(() => ""),
+      });
+      await s.page.unroute(pat);
+    });
+  }
   // The token travels with the URL: a save that changes the origin drops the stored token (hunt 11), which would read as unauthorized.
   await setCfg(first, { orchestraToken: "mock-stuck", orchestraUrl: UNREACHABLE_URL });
   await each(async (s) => {

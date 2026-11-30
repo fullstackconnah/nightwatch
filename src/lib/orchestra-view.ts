@@ -50,6 +50,23 @@ export interface BandView {
   stale: boolean;
   /** The service's own error line (the true cause), shown with or without stale cards. */
   detail: string | null;
+  /** A way out, for causes the owner fixes by signing in. */
+  link?: { href: string; text: string };
+}
+
+/** nightwatch's own poll failed while an ok snapshot is still held: say whose fault it is. */
+export function ownPollBand(httpStatus: number | undefined, lastAge: string): BandView {
+  const expired = httpStatus === 403;
+  return {
+    dot: "dot-unhealthy",
+    label: expired ? "signed out" : "not refreshing",
+    tone: "warn",
+    sentence: expired ? "Your sign-in has expired. Sign in again to see live lanes." : `nightwatch could not refresh the lanes. Showing the reading from ${lastAge}.`,
+    hint: expired ? `Showing what it last reported, ${lastAge}.` : "This page tries again every 10 seconds.",
+    stale: true,
+    detail: null,
+    link: expired ? { href: "/login", text: "Sign in" } : undefined,
+  };
 }
 
 export function bandView(status: "unauthorized" | "unreachable", a: { detail: string; lastAge?: string }): BandView {

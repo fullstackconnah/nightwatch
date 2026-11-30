@@ -110,7 +110,7 @@ function mapInFlight(v: unknown): OrchestratorInFlight[] {
   return (Array.isArray(v) ? v : []).flatMap((e) => {
     const name = str(obj(e).name);
     const q = obj(e).quietMin;
-    return name ? [{ name, quietMin: typeof q === "number" && Number.isFinite(q) ? q : null, waiting: mapWaiting(obj(e).waiting) }] : [];
+    return name ? [{ name, quietMin: Number.isInteger(q) && (q as number) >= 0 ? (q as number) : null, waiting: mapWaiting(obj(e).waiting) }] : [];
   });
 }
 
@@ -215,14 +215,18 @@ export async function postOrchestraAction(
     return fail(502, "orchestra-unreachable");
   }
   let body: Raw = {};
+  let unreadable = false;
   try {
     body = obj(await readJsonCapped(res, ACTION_BODY_MAX));
   } catch {
     // an unreadable body leaves {}: the status alone decides below
+    unreadable = true;
     await res.body?.cancel().catch(() => {});
   }
   const code = str(body.error);
   if (res.status === 200 || res.status === 202) {
+    // accepted but unanswered: same outcome as a timeout, so the client settles on the real state
+    if (unreadable) return fail(504, "orchestra-timeout");
     const result = str(body.result);
     return result && RESULTS.includes(result) ? { status: res.status, body: { ok: true, action, lane: name, result } } : fail(502, "orchestra-failed");
   }

@@ -94,6 +94,12 @@ describe("getOrchestraSnapshot", () => {
     assert.ok(!JSON.stringify(snap).includes("secret"));
     assert.ok(!("costToday" in snap.orchestrators[0]));
   });
+  it("quietMin keeps a whole minute count and turns negative or fractional values into null", async () => {
+    const agents = [-3, 5.5, 0, 12].map((quietMin, i) => ({ name: `q${i}`, quietMin }));
+    const url = await stub(() => ({ code: 200, body: { orchestrators: [{ ...dev, inFlight: agents }] } }));
+    const snap = await getOrchestraSnapshot({ url, token: TOKEN });
+    assert.deepEqual(snap.orchestrators[0].inFlight.map((a) => a.quietMin), [null, null, 0, 12]);
+  });
   it("a missing or non-array inFlight is an empty list", async () => {
     const url = await stub(() => ({ code: 200, body: { orchestrators: [dev, { ...dev, name: "odip", inFlight: "x" }] } }));
     const snap = await getOrchestraSnapshot({ url, token: TOKEN });
