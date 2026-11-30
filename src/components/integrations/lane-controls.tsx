@@ -30,6 +30,9 @@ export function LaneControls({ o, control }: { o: OrchestratorSummary; control: 
   const root = useRef<HTMLDivElement>(null);
   const retried = useRef<Partial<Record<LaneAction, boolean>>>({});
   const wasBusy = useRef(false);
+  // The settle poll outlives the strip by up to 20 s; a result after leaving must not touch state.
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
   const names = o.inFlight.map((a) => a.name);
 
   // The pressed trigger can unmount with the state change (Stop to Start); focus never falls to the page.
@@ -65,13 +68,14 @@ export function LaneControls({ o, control }: { o: OrchestratorSummary; control: 
     // The write may still land: wait for the strip to show it instead of calling it a failure.
     const unknown = isUnknownWrite(res.ok, res.status, code);
     if (!res.ok && !unknown) {
-      if (code && REFRESH_ON.has(code)) void refreshOrchestraStatus();
+      if (code && REFRESH_ON.has(code) && alive.current) void refreshOrchestraStatus();
       if (code === "in-flight") retried.current[action] = true;
       const agents = Array.isArray(body.agents) ? body.agents.filter((a): a is string => typeof a === "string") : [];
       throw new Refusal(code, res.status, agents);
     }
     const want = action !== "stop";
-    const matched = await settle(async () => (await refreshOrchestraStatus())?.orchestrators.find((l) => l.name === o.name)?.live, want);
+    const matched = await settle(async () => (await refreshOrchestraStatus())?.orchestrators.find((l) => l.name === o.name)?.live, want, { stop: () => !alive.current });
+    if (!alive.current) return;
     const outcome: LaneOutcome = outcomeFor(unknown, matched, action);
     setNote({ text: noteFor(outcome, action, o.name), visible: outcome !== "matched" });
   }
