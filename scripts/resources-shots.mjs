@@ -385,6 +385,58 @@ async function seriesGap(run, w) {
   }, sgMock, (page) => sgStrip(page, "gapc"));
 }
 
+// disk-h195-ui (nw-disk-h195-ui): finished scan jobs say how many folders were unreadable; stale growth says so under the chart.
+const SK = (n) => (n === 1 ? "1 folder unreadable, not counted" : `${n} folders unreadable, not counted`);
+const skJobs = (lf, dup) => async (page) => {
+  await withDisk(["/mnt/test"])(page);
+  await page.route(/\/api\/resources\/disk-usage/, (route) => json(route, DISK_SCAN));
+  const base = (kind, result) => ({ id: "j-" + kind, kind, root: "/mnt/test", state: "done", progress: { entriesScanned: 1200 }, result, error: null, startedAt: Date.now(), finishedAt: Date.now() });
+  await page.route(/\/api\/resources\/scan\/largest-files/, (route) => json(route, base("largest-files", { root: "/mnt/test", files: [{ path: "/mnt/test/media/a.mkv", bytes: 4e9, mtime: Date.now() }], entriesScanned: 1200, skippedDirs: lf, capHit: null, durationMs: 900 })));
+  await page.route(/\/api\/resources\/scan\/duplicates/, (route) => json(route, base("duplicates", { root: "/mnt/test", groups: [], totalWastedBytes: 0, entriesScanned: 1200, filesHashed: 0, skippedDirs: dup, capHit: null, hashCapHit: false, durationMs: 900 })));
+};
+async function diskH195Ui(run, w) {
+  const skStep = (state, lf, dup, wantLf, wantDup) =>
+    run(state, "metric=disk", async (page) => {
+      await page.locator('button[aria-controls="disk-contents-/mnt/test"]').click({ timeout: SLOW });
+      await page.getByRole("button", { name: /Find largest files/ }).click({ timeout: SLOW });
+      await page.getByRole("button", { name: /Find duplicates/ }).click({ timeout: SLOW });
+      await page.getByText(/scan complete/).first().waitFor({ timeout: SLOW });
+      await page.waitForTimeout(800);
+      const lines = await page.getByText(/folders? unreadable, not counted/).allTextContents();
+      check(`largest-files shows "${wantLf}"`, `${state}@${w}`, lines.map((t) => t.trim()).includes(wantLf), lines);
+      check("duplicates line absent when skippedDirs is 0", `${state}@${w}`, lines.length === 1, lines);
+      const o = await page.evaluate(docOverflow);
+      check("no horizontal overflow", `${state}@${w}`, o.scroll <= o.client, o);
+    }, skJobs(lf, dup), (page) => page.locator('[id="disk-contents-/mnt/test"]'));
+  await skStep("scan-skipped", 3, 0, SK(3));
+  await skStep("scan-skipped-one", 1, 0, SK(1));
+  let calls = 0;
+  await run("growth-stale", "metric=disk", async (page) => {
+    const growth = page.locator(".panel", { has: page.getByText("DISK GROWTH", { exact: true }) }).last();
+    await growth.locator('svg[viewBox="0 0 600 140"] path').first().waitFor({ timeout: SLOW });
+    await page.clock.fastForward(61_000); // the panel's 60 s refreshInterval
+    for (let i = 0; i < 10 && calls < 2; i++) await page.waitForTimeout(500);
+    if (calls < 2) { // timer did not fire: SWR's focus revalidate is the second real trigger
+      await page.clock.fastForward(6_000);
+      await page.evaluate(() => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
+      for (let i = 0; i < 10 && calls < 2; i++) await page.waitForTimeout(500);
+    }
+    const line = growth.getByText("Growth history is out of date: the last refresh failed.");
+    await line.waitFor({ timeout: SLOW });
+    check("stale line visible", `growth-stale@${w}`, await line.isVisible(), null);
+    check("chart still visible", `growth-stale@${w}`, await growth.locator('svg[viewBox="0 0 600 140"]').first().isVisible(), null);
+    check("refetch happened (2+ growth calls)", `growth-stale@${w}`, calls >= 2, { calls });
+  }, async (page) => {
+    await page.clock.install();
+    await withDisk(["/mnt/test"])(page);
+    await page.route(/\/api\/resources\/growth/, (route) => {
+      if (++calls > 1) return json(route, { error: "unreachable" }, 500);
+      const now = Date.now();
+      return json(route, { recordingSince: now - 3 * 86_400_000, mounts: { "/mnt/test": Array.from({ length: 24 }, (_, k) => ({ t: now - (23 - k) * 3_600_000, usedBytes: 1e10 + k * 1e8 })) } });
+    });
+  }, (page) => page.locator(".panel", { has: page.getByText("DISK GROWTH", { exact: true }) }).last());
+}
+
 mkdirSync(OUT_DIR, { recursive: true });
 const browser = await chromium.launch();
 try {
@@ -441,6 +493,11 @@ try {
 
     if (ONLY === "scan-root") {
       await scanRoot(run, vp.name);
+      continue;
+    }
+
+    if (ONLY === "disk-h195-ui") {
+      await diskH195Ui(run, vp.name);
       continue;
     }
 
@@ -558,7 +615,7 @@ try {
 }
 check("page errors", "all", pageErrors.length === 0, pageErrors.slice(0, 10));
 // A mistyped SHOTS_ONLY would otherwise run the default sections and look green.
-check("SHOTS_ONLY names a known section", "all", !ONLY || ["hint-pages", "load-failed", "scan-root", "gpu-na", "processes-poll-failed", "series-gap"].includes(ONLY), ONLY);
+check("SHOTS_ONLY names a known section", "all", !ONLY || ["hint-pages", "load-failed", "scan-root", "gpu-na", "processes-poll-failed", "series-gap", "disk-h195-ui"].includes(ONLY), ONLY);
 if (ONLY === "hint-pages") {
   check("hint-pages ran every check", "all", hpRan === HP_PER_WIDTH * VIEWPORTS.length, { ran: hpRan, expected: HP_PER_WIDTH * VIEWPORTS.length });
   console.log(`hint-pages: ${hpPass}/${HP_PER_WIDTH * VIEWPORTS.length} pass`);
