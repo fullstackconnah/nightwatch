@@ -50,7 +50,7 @@ export function HermesAsk({ tier, run, enabled, reason }: { tier: string | null;
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <div className="flex items-start gap-2">
+        <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5">
           <textarea
             value={question}
             onChange={(e) => setQuestion(e.target.value)}

@@ -51,7 +51,7 @@ test("speak: only the newest call plays; stopSpeaking invalidates a pending one"
   // the check after res.json() is pinned too, before it reports the server's detail
   const json = speak.indexOf("res.json()");
   const afterJson = speak.indexOf("seq !== speakSeqRef.current", json);
-  assert.ok(json >= 0 && afterJson > json && afterJson < speak.indexOf("setPipelineError(data.detail"));
+  assert.ok(json >= 0 && afterJson > json && afterJson < speak.indexOf("setPipelineError(voiceAuthError(res.status) ?? data.detail"));
   // the first await (the fetch) is checked too
   const afterFetch = speak.indexOf("seq !== speakSeqRef.current");
   assert.ok(afterFetch > speak.indexOf("await fetch(") && afterFetch < blob);

@@ -57,7 +57,7 @@ test("polish7: a failed current speak stops the older answer; a stale one touche
   const body = SPEAK.exec(hook)?.[0] ?? "";
   const blob = body.indexOf("await res.blob()");
   // !res.ok path: stale check, then stopPlayback(), then the server's detail
-  const notOk = body.indexOf("setPipelineError(data.detail");
+  const notOk = body.indexOf("setPipelineError(voiceAuthError(res.status) ?? data.detail");
   const stopNotOk = body.lastIndexOf("stopPlayback();", notOk);
   assert.ok(stopNotOk > body.indexOf("res.json()") && stopNotOk < notOk && notOk < blob, "stopPlayback() before the !res.ok error");
   assert.ok(body.lastIndexOf("seq !== speakSeqRef.current", notOk) > body.indexOf("res.json()"));
