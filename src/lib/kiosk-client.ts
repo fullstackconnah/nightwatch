@@ -129,8 +129,8 @@ export function useKioskVitalsHistory(refreshMs = 5000): {
           ts: data.ts,
           cpu: data.cpu.percent,
           mem: data.memory.percent,
-          rx: data.network.rxPerSec,
-          tx: data.network.txPerSec,
+          rx: data.network?.rxPerSec ?? 0,
+          tx: data.network?.txPerSec ?? 0,
         },
       ];
       return next.length > HISTORY_CAPACITY ? next.slice(next.length - HISTORY_CAPACITY) : next;

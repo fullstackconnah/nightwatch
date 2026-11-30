@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import si from "systeminformation";
 import { Memo } from "@/lib/cache";
-import { sumHostNetCounters, statfsUsage, groupPercent, maxThermalC, isPartitionName } from "./host-metrics-pure.ts";
+import { sumHostNetCounters, createNetRateReader, withVitalsDeadline, statfsUsage, groupPercent, maxThermalC, isPartitionName } from "./host-metrics-pure.ts";
 import { statfsWithDeadline } from "./host-statfs.ts";
 
 /**
@@ -26,7 +26,8 @@ export interface HostVitals {
   memory: { total: number; used: number; available: number; percent: number };
   /** One entry per PHYSICAL disk (partitions on the same disk are grouped together). */
   disk: { mount: string; total: number; used: number; percent: number; mounts?: string[] }[];
-  network: { rxPerSec: number; txPerSec: number };
+  /** null = no rate measured (first sample, or unreadable): never a fake 0 B/s. */
+  network: { rxPerSec: number; txPerSec: number } | null;
   tempC: number | null;
   ts: number;
 }
@@ -41,29 +42,9 @@ function hostProcAvailable(): boolean {
   }
 }
 
-let lastNet: { rx: number; tx: number; ts: number } | null = null;
-
 // Reads PID 1's net/dev: the top-level path resolves to the READER's (container's)
 // network namespace, PID 1's to the host's (see getHostNetCounters).
-function readHostNetDev(): { rxPerSec: number; txPerSec: number } | null {
-  try {
-    const content = fs.readFileSync(`${HOST_PROC}/1/net/dev`, "utf8");
-    const counters = sumHostNetCounters(content);
-    if (!counters) return null;
-    const { rxBytes: rx, txBytes: tx } = counters;
-    const now = Date.now();
-    const prev = lastNet;
-    lastNet = { rx, tx, ts: now };
-    if (!prev || now <= prev.ts) return { rxPerSec: 0, txPerSec: 0 };
-    const dt = (now - prev.ts) / 1000;
-    return {
-      rxPerSec: Math.max(0, (rx - prev.rx) / dt),
-      txPerSec: Math.max(0, (tx - prev.tx) / dt),
-    };
-  } catch {
-    return null;
-  }
-}
+const readHostNetDev = createNetRateReader(() => fs.readFileSync(`${HOST_PROC}/1/net/dev`, "utf8"));
 
 export interface HostNetCounters {
   rxBytes: number; // cumulative since boot
@@ -431,12 +412,9 @@ async function getStaticInfo() {
 
 async function collectHostVitals(): Promise<HostVitals> {
   const inContainer = hostProcAvailable();
-  const [load, mem, time, statics] = await Promise.all([
-    si.currentLoad(),
-    si.mem(),
-    Promise.resolve(si.time()),
-    getStaticInfo(),
-  ]);
+  const [load, mem, time, statics] = await withVitalsDeadline(
+    Promise.all([si.currentLoad(), si.mem(), Promise.resolve(si.time()), getStaticInfo()]),
+  );
 
   // Disk: enumerate all real block-device mounts from host PID 1's mount
   // namespace (read through the /host/proc bind mount — /host/proc/mounts
@@ -488,16 +466,21 @@ async function collectHostVitals(): Promise<HostVitals> {
   }
 
   // Network: host's /proc when available, else systeminformation.
-  let network = inContainer ? readHostNetDev() : null;
-  if (!network) {
+  const hostNet = inContainer ? readHostNetDev() : null;
+  let network: HostVitals["network"] = hostNet ? hostNet.rate : null;
+  if (!hostNet) {
     try {
       const nets = await si.networkStats();
-      network = {
-        rxPerSec: nets.reduce((a, n) => a + (n.rx_sec ?? 0), 0),
-        txPerSec: nets.reduce((a, n) => a + (n.tx_sec ?? 0), 0),
-      };
+      // si reports a null or negative rate on its own first call: unmeasured, not 0.
+      const ok = nets.length > 0 && nets.every((n) => n.rx_sec != null && n.tx_sec != null && n.rx_sec >= 0 && n.tx_sec >= 0);
+      if (ok) {
+        network = {
+          rxPerSec: nets.reduce((a, n) => a + (n.rx_sec ?? 0), 0),
+          txPerSec: nets.reduce((a, n) => a + (n.tx_sec ?? 0), 0),
+        };
+      }
     } catch {
-      network = { rxPerSec: 0, txPerSec: 0 };
+      network = null;
     }
   }
 
