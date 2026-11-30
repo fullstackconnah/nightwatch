@@ -1,9 +1,8 @@
 import fs from "node:fs";
-import fsp from "node:fs/promises";
 import crypto from "node:crypto";
 import { HOST_ROOTFS } from "@/lib/host-metrics";
 import { getAllHostMountpoints, resolveAbsolutePath } from "@/lib/disk-usage";
-import { fileIdentity, newIdentityFilter, readWalkDir } from "./disk-scan-pure.ts";
+import { fileIdentity, hashHeadTail, isSaneClientPath, newIdentityFilter, readWalkDir } from "./disk-scan-pure.ts";
 
 /**
  * On-demand recursive scans for the CONTENTS drill-down's "Find largest
@@ -28,7 +27,6 @@ const JOB_TTL_MS = 30 * 60 * 1000;
 const TOP_FILES = 100;
 const TOP_GROUPS = 50;
 const MIN_DUP_SIZE = 1024 * 1024; // 1 MiB — smaller files aren't worth the hashing cost
-const HASH_CHUNK = 1024 * 1024; // 1 MiB head + 1 MiB tail
 const MAX_HASH_FILES = 5000; // bounds duplicate-hashing I/O independent of the walk's own caps
 
 export type ScanJobKind = "largest-files" | "duplicates";
@@ -46,6 +44,8 @@ export interface LargestFilesResult {
   root: string;
   files: LargestFileEntry[];
   entriesScanned: number;
+  /** Subfolders the walk could not read and skipped. */
+  skippedDirs: number;
   capHit: ScanCapReason;
   durationMs: number;
 }
@@ -65,6 +65,7 @@ export interface DuplicatesResult {
   totalWastedBytes: number;
   entriesScanned: number;
   filesHashed: number;
+  skippedDirs: number;
   capHit: ScanCapReason;
   /** True when MAX_HASH_FILES (or the walk's own time budget, doubled) cut the
    *  hashing pass short — a distinct cap from `capHit`, which is about the
@@ -153,14 +154,15 @@ function hostPathFor(absolutePath: string): string {
  */
 async function walkFiles(
   rootAbs: string,
-  onFile: (absPath: string, bytes: number, mtimeMs: number, identity: string | null) => void,
+  onFile: (absPath: string, bytes: number, mtimeMs: number, identity: string | null, logicalBytes: number) => void,
   onProgress: (entriesScanned: number) => void,
-): Promise<{ entriesScanned: number; capHit: ScanCapReason }> {
+): Promise<{ entriesScanned: number; capHit: ScanCapReason; skippedDirs: number }> {
   const started = Date.now();
   const mountpoints = getAllHostMountpoints();
   const stack: string[] = [rootAbs];
   let entries = 0;
   let capHit: ScanCapReason = null;
+  let skippedDirs = 0;
 
   outer: while (stack.length > 0) {
     if (Date.now() - started > SCAN_BUDGET_MS) {
@@ -175,7 +177,10 @@ async function walkFiles(
     const dirAbs = stack.pop()!;
     const dirHostPath = hostPathFor(dirAbs);
     const dirents = readWalkDir((p) => fs.readdirSync(p, { withFileTypes: true }), dirHostPath, dirAbs, rootAbs);
-    if (!dirents) continue; // deeper folder unreadable: skip silently (an unreadable root threw)
+    if (!dirents) {
+      skippedDirs++; // deeper folder unreadable: counted, not fatal (an unreadable root threw)
+      continue;
+    }
 
     for (const d of dirents) {
       if (Date.now() - started > SCAN_BUDGET_MS) {
@@ -203,7 +208,7 @@ async function walkFiles(
         const childHostPath = `${dirHostPath}/${d.name}`;
         try {
           const st = fs.lstatSync(childHostPath);
-          onFile(childAbs, st.blocks * 512, st.mtimeMs, fileIdentity(st));
+          onFile(childAbs, st.blocks * 512, st.mtimeMs, fileIdentity(st), st.size);
         } catch {
           // vanished or permission denied — skip
         }
@@ -213,7 +218,7 @@ async function walkFiles(
   }
 
   onProgress(entries);
-  return { entriesScanned: entries, capHit };
+  return { entriesScanned: entries, capHit, skippedDirs };
 }
 
 async function runLargestFiles(job: ScanJob, rootAbs: string): Promise<void> {
@@ -222,23 +227,24 @@ async function runLargestFiles(job: ScanJob, rootAbs: string): Promise<void> {
   // is cheap even across 100k files — no need for a real heap.
   const top: LargestFileEntry[] = [];
   function consider(absPath: string, bytes: number, mtimeMs: number) {
-    if (top.length >= TOP_FILES && bytes <= top[top.length - 1].bytes) return;
+    const last = top[top.length - 1];
+    if (top.length >= TOP_FILES && (bytes < last.bytes || (bytes === last.bytes && relFromRoot(rootAbs, absPath) >= last.path))) return;
     const entry: LargestFileEntry = { path: relFromRoot(rootAbs, absPath), bytes, mtime: mtimeMs };
-    const idx = top.findIndex((e) => e.bytes < bytes);
+    const idx = top.findIndex((e) => e.bytes < bytes || (e.bytes === bytes && e.path > entry.path));
     if (idx === -1) top.push(entry);
     else top.splice(idx, 0, entry);
     if (top.length > TOP_FILES) top.length = TOP_FILES;
   }
 
   try {
-    const { entriesScanned, capHit } = await walkFiles(
+    const { entriesScanned, capHit, skippedDirs } = await walkFiles(
       rootAbs,
       consider,
       (n) => {
         job.progress.entriesScanned = n;
       },
     );
-    job.result = { root: rootAbs, files: top, entriesScanned, capHit, durationMs: Date.now() - started };
+    job.result = { root: rootAbs, files: top, entriesScanned, skippedDirs, capHit, durationMs: Date.now() - started };
     job.state = "done";
   } catch (e) {
     job.error = errMsg(e);
@@ -248,53 +254,21 @@ async function runLargestFiles(job: ScanJob, rootAbs: string): Promise<void> {
   }
 }
 
-/** Hashes the first 1MiB and, for files larger than that, the last 1MiB —
- *  never the whole file, so a multi-GB media file costs at most 2MiB of
- *  reads. This is a strong "probably identical" signal, not a byte-exact
- *  comparison; results must always be labeled accordingly (see
- *  disk-scan-jobs.tsx's copy). The file handle is opened, read, and closed
- *  within this one call — never held open across a job's poll boundary. */
-async function hashHeadTail(hostPath: string, size: number): Promise<string | null> {
-  let fd: fsp.FileHandle | null = null;
-  try {
-    fd = await fsp.open(hostPath, "r");
-    const hash = crypto.createHash("sha256");
-
-    const headLen = Math.min(HASH_CHUNK, size);
-    const headBuf = Buffer.alloc(headLen);
-    await fd.read(headBuf, 0, headLen, 0);
-    hash.update(headBuf);
-
-    if (size > HASH_CHUNK) {
-      const tailLen = Math.min(HASH_CHUNK, size);
-      const tailStart = size - tailLen;
-      const tailBuf = Buffer.alloc(tailLen);
-      await fd.read(tailBuf, 0, tailLen, tailStart);
-      hash.update(tailBuf);
-    }
-
-    return hash.digest("hex");
-  } catch {
-    return null; // unreadable — skip silently, same posture as du's denied paths
-  } finally {
-    if (fd) await fd.close().catch(() => {});
-  }
-}
-
 async function runDuplicates(job: ScanJob, rootAbs: string): Promise<void> {
   const started = Date.now();
   const bySize = new Map<number, { hostPath: string; absPath: string }[]>();
 
   const isFirstPath = newIdentityFilter();
-  function consider(absPath: string, bytes: number, _mtimeMs: number, identity: string | null) {
-    if (bytes < MIN_DUP_SIZE || !isFirstPath(identity)) return;
-    const list = bySize.get(bytes) ?? [];
+  // Group and hash by the real byte length, not the allocated size (sparse or block-rounded files differ).
+  function consider(absPath: string, _allocated: number, _mtimeMs: number, identity: string | null, size: number) {
+    if (size < MIN_DUP_SIZE || !isFirstPath(identity)) return;
+    const list = bySize.get(size) ?? [];
     list.push({ hostPath: hostPathFor(absPath), absPath });
-    bySize.set(bytes, list);
+    bySize.set(size, list);
   }
 
   try {
-    const { entriesScanned, capHit } = await walkFiles(
+    const { entriesScanned, capHit, skippedDirs } = await walkFiles(
       rootAbs,
       consider,
       (n) => {
@@ -349,6 +323,7 @@ async function runDuplicates(job: ScanJob, rootAbs: string): Promise<void> {
       totalWastedBytes,
       entriesScanned,
       filesHashed,
+      skippedDirs,
       capHit,
       hashCapHit,
       durationMs: Date.now() - started,
@@ -378,7 +353,7 @@ export type StartJobResult = { ok: true; job: ScanJob } | { ok: false; status: 4
  * recordMetricsHistoryTick posture for background work).
  */
 export function startScanJob(kind: ScanJobKind, root: string): StartJobResult {
-  const validatedRoot = resolveAbsolutePath(root);
+  const validatedRoot = isSaneClientPath(root) ? resolveAbsolutePath(root) : null;
   if (!validatedRoot) return { ok: false, status: 400, error: "invalid or unsafe path" };
 
   const existing = getLatestJob(kind);
