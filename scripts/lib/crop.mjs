@@ -1,9 +1,12 @@
 // Padded element crop that never ships a shot with fixed or sticky chrome over the element.
 // Scrolls the element into view, retries once with the element clear of the chrome, and
-// returns { ok: false, coveredBy } (no screenshot) when it is still covered. Chrome is never hidden.
+// returns { ok: false, coveredBy, reason? } (no screenshot) when it is still covered or cannot fit whole. Chrome is never hidden.
+// Everything is in viewport coordinates and shot without fullPage (a full-page shot re-lays out fixed chrome away from where it was measured).
+// Chrome over the padding only is allowed.
 const measure = (el, pad) => {
   const b = el.getBoundingClientRect();
-  const x = Math.max(0, b.left - pad), y = b.top - pad, w = Math.min(b.width + 2 * pad, innerWidth - x), h = b.height + 2 * pad;
+  const x = Math.max(0, b.left - pad), y = Math.max(0, b.top - pad);
+  const w = Math.min(b.width + 2 * pad, innerWidth - x), h = Math.min(b.top + b.height + pad, innerHeight) - y;
   const hit = [...document.querySelectorAll("body *")].map((e) => {
     if (e.contains(el) || el.contains(e)) return null;
     const cs = getComputedStyle(e);
@@ -13,7 +16,7 @@ const measure = (el, pad) => {
     const covers = q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top;
     return { name: e.tagName.toLowerCase() + "." + String(e.className).slice(0, 30), covers, top: q.top, bottom: q.bottom };
   }).filter(Boolean);
-  return { clip: { x, y: Math.max(0, y + scrollY), width: w, height: h }, hit, box: { top: b.top, bottom: b.bottom }, vh: innerHeight };
+  return { clip: { x, y, width: w, height: h }, cut: b.top < 0 || b.bottom > innerHeight, hit, box: { top: b.top, bottom: b.bottom }, vh: innerHeight };
 };
 
 export async function cropElement(page, locator, path, { pad = 16 } = {}) {
@@ -30,7 +33,8 @@ export async function cropElement(page, locator, path, { pad = 16 } = {}) {
     r = await locator.evaluate(measure, pad);
   }
   const covered = r.hit.filter((h) => h.covers);
-  if (covered.length) return { ok: false, coveredBy: covered.map((h) => h.name) };
-  await page.screenshot({ path, fullPage: true, clip: r.clip });
+  if (covered.length) return { ok: false, coveredBy: covered.map((h) => h.name), reason: "taller than the clear viewport" };
+  if (r.cut) return { ok: false, coveredBy: [], reason: "taller than the clear viewport" };
+  await page.screenshot({ path, clip: r.clip });
   return { ok: true };
 }
