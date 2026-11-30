@@ -236,6 +236,17 @@ describe("hold clock and purge (B5)", () => {
     assert.equal(past.state, "purged");
   });
 
+  it("an unparsable heldUntil is never due, so the original stays [hunt184]", () => {
+    const { q, ready } = make();
+    mkdirSync(join(ready.dirs.hold, "hold-bad"), { recursive: true });
+    writeFileSync(join(ready.dirs.hold, "hold-bad", "a.mkv"), "ORIGINAL");
+    const rec = { id: "hold-bad", path: "movies/a.mkv", state: "done", createdAt: "x", crf: 22, sourceBytes: 1, attempts: 0, abs: join(root, "movies", "a.mkv"), container: "matroska", heldUntil: "soon" } as JobRecord;
+    q.all().push(rec);
+    assert.equal(q.purgeDue(), 0);
+    assert.equal(rec.state, "done");
+    assert.equal(existsSync(join(ready.dirs.hold, "hold-bad", "a.mkv")), true);
+  });
+
   it("Undo after a purge is a 410 with the date", async () => {
     const { q } = make();
     q.all().push({ id: "purged-1", path: "movies/a.mkv", state: "purged", createdAt: "x", crf: 22, sourceBytes: 1, attempts: 0, abs: "x", container: "matroska", heldUntil: "2026-11-04T00:00:00Z" } as JobRecord);
@@ -271,7 +282,7 @@ describe("hold clock and purge (B5)", () => {
 });
 
 const seed = (q: ReturnType<typeof make>["q"], id: string, state: JobRecord["state"], extra: Partial<JobRecord> = {}): JobRecord => {
-  const r = { id, path: "movies/a.mkv", state, createdAt: "x", crf: 22, sourceBytes: 1, attempts: 0, abs: join(root, "movies", "a.mkv"), container: "matroska", ...extra } as JobRecord;
+  const r = { id, path: "movies/a.mkv", state, createdAt: "2026-11-01T00:00:00.000Z", crf: 22, sourceBytes: 1, attempts: 0, abs: join(root, "movies", "a.mkv"), container: "matroska", ...extra } as JobRecord;
   q.all().push(r);
   q.patch(id, {});
   return r;
@@ -331,7 +342,7 @@ describe("boot recovery (M2, N4)", () => {
 
   it("a done record whose recovery throws is left exactly as it was", () => {
     const first = make();
-    const rec = seed(first.q, "done-1", "done", { abs: undefined as unknown as string, finishedAt: "f" });
+    const rec = seed(first.q, "done-1", "done", { abs: undefined as unknown as string, finishedAt: "2026-11-02T00:00:00.000Z" });
     const before = JSON.stringify(rec);
     const again = createQueue({ ...second(first), run: async () => undefined });
     assert.doesNotThrow(() => again.recover());
@@ -437,7 +448,7 @@ describe("dismiss a failed job (H174-1)", () => {
   });
 
   it("pruneFinished treats a dismissed job like any other: superseded ones go past the cap, the newest of a path stays", () => {
-    const rec = (i: number, extra: Partial<JobRecord> = {}) => ({ id: `d-${i}`, path: `movies/f${i}.mkv`, state: "failed", createdAt: "x", finishedAt: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString(), dismissedAt: T0, ...extra }) as JobRecord;
+    const rec = (i: number, extra: Partial<JobRecord> = {}) => ({ id: `d-${i}`, path: `movies/f${i}.mkv`, state: "failed", createdAt: "2026-11-01T00:00:00.000Z", finishedAt: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString(), dismissedAt: T0, ...extra }) as JobRecord;
     const all: JobRecord[] = [];
     for (let i = 0; i < KEEP_FINISHED + 5; i++) all.push(rec(i), rec(i + 1000, { path: `movies/f${i}.mkv`, id: `n-${i}`, dismissedAt: undefined, state: "done" }));
     const kept = pruneFinished(all);
@@ -699,6 +710,18 @@ describe("an unreadable jobs.json pauses Compress and is never overwritten [hunt
     const good = { id: "a", path: "movies/a.mkv", state: "failed", createdAt: "2026-11-01T00:00:00.000Z" };
     for (const bad of [JSON.stringify({ version: 1, jobs: [{}, good] }), JSON.stringify({ version: 1, jobs: [{ ...good, id: 7 }] }), JSON.stringify({ version: 1, jobs: [{ ...good, path: "" }] })]) {
       const dir = tempDir("mw-jobs-rec-");
+      writeFileSync(join(dir, "jobs.json"), bad);
+      const { q } = make({ stateDir: dir });
+      assert.equal(q.snapshot(off).stateUnreadable, true, bad);
+      q.recoverOnce();
+      assert.equal(readFileSync(join(dir, "jobs.json"), "utf8"), bad);
+    }
+  });
+  it("a heldUntil, createdAt or finishedAt that is not a parsable date string pauses too and its bytes stay [hunt184]", () => {
+    const good = { id: "a", path: "movies/a.mkv", state: "done", createdAt: "2026-11-01T00:00:00.000Z" };
+    for (const extra of [{ heldUntil: "soon" }, { finishedAt: 5 }, { createdAt: {} }]) {
+      const bad = JSON.stringify({ version: 1, jobs: [{ ...good, ...extra }] });
+      const dir = tempDir("mw-jobs-date-");
       writeFileSync(join(dir, "jobs.json"), bad);
       const { q } = make({ stateDir: dir });
       assert.equal(q.snapshot(off).stateUnreadable, true, bad);
