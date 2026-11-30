@@ -138,7 +138,9 @@ test("health unknown on some: Up, not All up; all unknown claims nothing", () =>
   assert.deepEqual(unprobed.chip, { tone: "neutral", label: "No health" });
   assert.equal(unprobed.answer, "Redirections and disabled routes are not health-checked.");
   const mixed = proxyModel(input({ data: ok({ routes: [route(1), route(2, { kind: "redirection", health: "unknown" }), route(3, { enabled: false, health: "unknown" })] }) }));
-  assert.ok(mixed.answer.startsWith("All 3 routes are up."), "unprobed routes do not hold back All up");
+  assert.ok(mixed.answer.startsWith("The checked route is up; 2 are not health-checked."), "unprobed routes are named, not counted as up");
+  const three = proxyModel(input({ data: ok({ routes: [route(1), route(2), route(3), route(4, { kind: "redirection", health: "unknown" })] }) }));
+  assert.ok(three.answer.startsWith("All 3 checked routes are up; 1 is not health-checked."));
 });
 
 test("a certificate no enabled route uses neither sets the chip nor the next-to-expire line", () => {

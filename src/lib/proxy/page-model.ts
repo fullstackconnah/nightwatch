@@ -123,7 +123,10 @@ export function proxyModel(i: ModelInput): Model {
     chip = { tone: "ok", label: "Up" };
     answer = `${plural(up, "route is", "routes are")} up; ${pending} ${pending === 1 ? "has" : "have"} no health result yet.`;
   } else {
-    answer = `${routes.length === 1 ? "The route is" : `All ${routes.length} routes are`} up.` +
+    const unchecked = routes.length - probeable.length;
+    answer = (unchecked === 0
+      ? `${routes.length === 1 ? "The route is" : `All ${routes.length} routes are`} up.`
+      : `${probeable.length === 1 ? "The checked route is" : `All ${probeable.length} checked routes are`} up; ${unchecked} ${unchecked === 1 ? "is" : "are"} not health-checked.`) +
       (next ? ` The next certificate to expire is ${nextName}, in ${days(next.daysLeft!)}.` : "");
   }
   const detailLead = autoTarget ? answer : null;
