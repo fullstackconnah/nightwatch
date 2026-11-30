@@ -63,8 +63,14 @@ describe("hunt 8 A1: every save path reads strictly", () => {
   walk(fileURLToPath(new URL("../app", import.meta.url)));
   const calls = (src: string) => src.split("\n").some((l) => /\bsaveConfig\(/.test(l) && !/^\s*(\*|\/\/|\/\*)/.test(l));
   const savers = files.filter((f) => calls(readFileSync(f, "utf8")));
-  it("there are exactly 7 routes that call saveConfig", () => {
-    assert.equal(savers.length, 7, savers.join("\n"));
+  // The password route saves through bumpSessionEpoch (lib/config.ts), which reads with loadConfigForSave().
+  it("there are exactly 6 routes that call saveConfig; the password route saves via bumpSessionEpoch", () => {
+    assert.equal(savers.length, 6, savers.join("\n"));
+    const pw = readFileSync(fileURLToPath(new URL("../app/api/settings/password/route.ts", import.meta.url)), "utf8");
+    assert.ok(pw.includes("bumpSessionEpoch("));
+    const cfg = readFileSync(fileURLToPath(new URL("./config.ts", import.meta.url)), "utf8");
+    const b = cfg.slice(cfg.indexOf("export function bumpSessionEpoch"));
+    assert.ok(b.slice(0, b.indexOf("\n}\n")).includes("loadConfigForSave()"));
   });
   for (const f of savers) {
     it(`${f.split(/[\\/]app[\\/]/).pop()} loads with loadConfigForSave`, () => {
