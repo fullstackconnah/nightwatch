@@ -27,7 +27,7 @@ const STATES = [
   { key: "images-failed", setup: (p) => p.route("**/api/docker/images", fail500), target: "header", expect: /images unavailable/ },
   { key: "volumes-failed", setup: (p) => p.route("**/api/docker/volumes", fail500), target: "header", expect: /volumes unavailable/ },
   // r2: images answer ~6 s late (margin over the ~1.5 s the crops take), so the shot lands before it answers
-  { key: "images-loading", noSettle: true, setup: (p) => p.route("**/api/docker/images", async (route) => { await new Promise((ok) => setTimeout(ok, 6000)); await route.continue(); }), target: "header", expect: /^d+ containers · reading images… · / },
+  { key: "images-loading", noSettle: true, setup: (p) => p.route("**/api/docker/images", async (route) => { await new Promise((ok) => setTimeout(ok, 6000)); await route.continue(); }), target: "header", expect: /^\d+ containers · reading images… · / },
   { key: "all-ok", setup: async () => {}, target: "header", expect: /^\d+ containers · \d+ images · \d+ volumes$/ },
   {
     key: "delete-confirm",
