@@ -85,8 +85,7 @@ describe("hunt 22 server cost", () => {
 
   it("gpu caches the error reason with a short backoff", () => {
     const src = read("./gpu.ts");
-    assert.match(src, /^const UNAVAILABLE_ERROR_BACKOFF_MS = 10_000;/m);
-    assert.ok(src.includes('cached.reason === "error" ? UNAVAILABLE_ERROR_BACKOFF_MS : UNAVAILABLE_BACKOFF_MS'));
+    assert.ok(src.includes("unavailableBackoffMs(cached.reason, cached.timedOut)"));
     assert.doesNotMatch(src, /isCacheableGpuReason/);
   });
 

@@ -97,7 +97,7 @@ function buildVramOverview(device: GpuDevice): OverviewModel {
       { label: "used", value: formatBytes(used) },
       { label: "free", value: formatBytes(free) },
       { label: "total", value: formatBytes(total) },
-      { label: "processes", value: String(device.processes.length) },
+      { label: "processes", value: device.processesOk === false ? "—" : String(device.processes.length) },
     ],
     // Only shown when something is actually unattributed — an idle GPU with nothing
     // to explain should not render three lines of amber about a segment that isn't there.
@@ -323,6 +323,7 @@ export function GpuView({ samples, status }: { samples: TelemetrySample[]; statu
           {/* d2. per-process VRAM — precision beside the bar's proportion. Quieter than
               the transcode table below: this is supporting detail, not the payoff. Renders
               nothing when there is nothing itemized — no empty-state panel, no zero row. */}
+          {device.processesOk === false && <div className="text-xs text-ink-dim">Process list unavailable.</div>}
           {device.processes.length > 0 && (
             <div className="space-y-1.5">
               <div className="panel overflow-x-auto hidden md:block">

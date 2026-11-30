@@ -71,6 +71,8 @@ export interface GpuDevice {
    * process or silently rescale.
    */
   processes: GpuProcess[];
+  /** false when the compute-apps query failed or timed out: an empty `processes` then means unknown, not none. */
+  processesOk: boolean;
 }
 
 export interface GpuAvailable {

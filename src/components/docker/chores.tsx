@@ -13,6 +13,7 @@ import {
   buildChores,
   choreOrder,
   heldMembers,
+  pruneNames,
   snapAfterWrite,
   pillText,
   pruneResultText,
@@ -193,6 +194,7 @@ export function Chores(p: ChoresProps) {
           const live = c.memberIds.filter((id) => !ownerGone.has(`${c.id}-${id}`));
           const snap = snaps[c.id] ?? null;
           const m = heldMembers(snap, live);
+          const names = pruneNames(isOpen, m.rows, c.memberIds, (id) => ownerGone.has(`${c.id}-${id}`));
           const pill = isOpen ? pillText(m.newIds.length, m.goneIds.length) : "";
           const entries = m.rows
             .filter((id) => !ownerGone.has(`${c.id}-${id}`))
@@ -238,7 +240,8 @@ export function Chores(p: ChoresProps) {
                     <PruneAction
                       target={prune.target}
                       itemLabel={prune.label}
-                      count={c.count}
+                      count={isOpen ? names.length : c.count}
+                      names={names}
                       bytes={c.bytes}
                       onStart={() => setDoneNote((s) => ({ ...s, [c.id]: undefined }))}
                       onPruned={(r) => pruned(c.id, r)}
