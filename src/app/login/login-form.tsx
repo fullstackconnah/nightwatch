@@ -16,7 +16,7 @@ const SSO_ERROR_COPY: Record<string, string> = {
   verify_failed: "The sign-in response could not be verified — try again.",
   config: "SSO is not available right now.",
   settings: "The saved settings can't be read, so SSO sign-in is off until they are restored.",
-  reauth: "Your sign-in provider didn't ask for your password again, so this change can't be confirmed. Try again. If it keeps happening, set ADMIN_PASSWORD_HASH on the server.",
+  reauth: "Your provider didn't ask for your password, so this can't be confirmed. Try again, or set ADMIN_PASSWORD_HASH on the server.",
 };
 
 export function LoginForm({

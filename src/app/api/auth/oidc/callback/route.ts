@@ -22,7 +22,9 @@ export const dynamic = "force-dynamic";
  *  regardless of outcome — see src/lib/oidc.ts). The raw error never reaches
  *  the URL, only one of the four codes the login page knows how to render. */
 function ssoErrorRedirect(req: NextRequest, code: "denied" | "exchange_failed" | "verify_failed" | "config" | "settings" | "reauth") {
-  const res = NextResponse.redirect(ssoErrorUrl(req, code));
+  const url = ssoErrorUrl(req, code);
+  if (code === "reauth") url.searchParams.set("reauth", "1"); // keeps the SSO button on the step-up flow
+  const res = NextResponse.redirect(url);
   res.cookies.set(OIDC_FLOW_COOKIE, "", clearedOidcFlowCookieOptions());
   return res;
 }

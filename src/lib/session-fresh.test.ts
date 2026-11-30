@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { SignJWT } from "jose";
-import { REAUTH_WINDOW_S, sessionIsFresh } from "./auth.ts";
+import { REAUTH_WINDOW_S, createSessionToken, sessionIsFresh } from "./auth.ts";
 
 // Fake value only; real secrets never appear in tests.
 const SECRET = "test-only-session-fresh-secret";
@@ -55,4 +55,9 @@ describe("sessionIsFresh: an SSO session is judged by the provider's auth_time, 
     assert.equal(await sessionIsFresh(await token({}, now() - 300), 0), true);
     assert.equal(await sessionIsFresh(await token({ aat: now() - 9999 }, now()), 0), true);
   });
+});
+describe("sessionIsFresh: tokens from the real createSessionToken", () => {
+  it("an SSO token with a 2-minute-old authTime is fresh", async () => assert.equal(await sessionIsFresh(await createSessionToken(0, { authTime: now() - 120 }), 0), true));
+  it("an SSO token with no authTime is not fresh, even with a new iat", async () => assert.equal(await sessionIsFresh(await createSessionToken(0, {}), 0), false));
+  it("a password token (no sso) stays fresh by iat", async () => assert.equal(await sessionIsFresh(await createSessionToken(0), 0), true));
 });

@@ -26,10 +26,13 @@ describe("SSO step-up: the flag and the provider prompt", () => {
     assert.ok(callback.includes("authTimeVerdict("));
     assert.ok(callback.includes('ssoErrorRedirect(req, "reauth")'));
   });
+  it("a reauth refusal keeps reauth=1 on the error URL so Try again re-runs the step-up", () => {
+    assert.ok(callback.includes('if (code === "reauth") url.searchParams.set("reauth", "1")'));
+  });
   it("the login page passes only the exact flag on, and the form sends the SSO button to the step-up route", () => {
     assert.ok(page.includes('reauth === "1"'));
     assert.ok(page.includes('"reauth"'));
     assert.ok(form.includes('"/api/auth/oidc/login?reauth=1"'));
-    assert.match(form, /reauth: "Your sign-in provider didn't ask for your password again, so this change can't be confirmed\. Try again\. If it keeps happening, set ADMIN_PASSWORD_HASH on the server\."/);
+    assert.match(form, /reauth: "Your provider didn't ask for your password, so this can't be confirmed. Try again, or set ADMIN_PASSWORD_HASH on the server."/);
   });
 });
