@@ -18,7 +18,7 @@ import { relativeTime } from "@/lib/format";
 const SWR_SLOW = { refreshInterval: 30000, keepPreviousData: true };
 
 // A failed source that never loaded reads "unavailable", not a false "0".
-const count = (n: number, noun: string, data: unknown, error: string | null) => (data ? `${n} ${noun}` : error ? `${noun} unavailable` : `0 ${noun}`);
+const count = (n: number, noun: string, data: unknown, error: string | null) => (data ? `${n} ${noun}` : error ? `${noun} unavailable` : `reading ${noun}…`);
 
 function DockerPage() {
   const find = useSearchParams().get("find");

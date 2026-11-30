@@ -3677,6 +3677,9 @@ body {
   /* One action stays on the name line (as at 1440); several wrap to a second line. */
   .dk-row:has(.dk-row-acts > :nth-child(2)) { flex-wrap: wrap; }
   .dk-row-acts:has(> :nth-child(2)) { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  /* An open delete confirm wraps and takes the full row so it cannot push past the viewport. */
+  .dk-row:has(.nw-confirm) { flex-wrap: wrap; }
+  .dk-row-acts:has(.nw-confirm) { flex: 1 1 100%; min-width: 0; justify-content: flex-end; flex-wrap: wrap; }
   .dk-name { white-space: normal; overflow-wrap: anywhere; }
   .dk-link { min-height: 2.75rem; }
   .dk-disclose { min-height: 2.75rem; }
