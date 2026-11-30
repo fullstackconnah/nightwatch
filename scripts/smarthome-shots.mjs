@@ -12,7 +12,8 @@
  * Checks: C10 duplicate ids, C11 honest chip and answer, C12 reduced motion, C13 every feature visible, C14 page errors
  * and foreign requests, C15 calm paint, C16 answer at most 2 lines at 390, C17 clipped content, CL lock rules, then
  * C18-C29 (scroll, raw text, strip opens, tap targets, lock question, stale).
- * Captures, per width: calm, ac-on-autooff, problem-jammed, device-unavailable, ac-off, stale, write-failed,
+ * CLX: with the lounge AC target on its max, Raise is disabled and Lower is enabled.
+ * Captures, per width: calm, climate-at-max (climate strip open), ac-on-autooff, problem-jammed, device-unavailable, ac-off, stale, write-failed,
  * lock-confirm, unconfigured, unreachable, unauthorized, loading (plus empty, lowBattery, noAutoOff).
  */
 
@@ -36,6 +37,7 @@ const STATES = [
   ["unreachable", "Not answering", "isn’t answering", null],
   ["empty", "Connected", "shares no devices", null],
   ["calm", "Connected", "Front door locked. 1 of 4 ACs on, turning off at 23:00.", null],
+  ["climateAtMax", "Connected", "Front door locked. 1 of 4 ACs on, turning off at 23:00.", null],
   ["acOff", "Connected", "Front door locked. 0 of 4 ACs on.", null],
   ["jammed", "Lock jammed", "The front door lock is jammed.", "lock"],
   ["deviceDown", "Partial", "Lounge isn’t answering.", "lights"],
@@ -43,7 +45,7 @@ const STATES = [
   ["noAutoOff", "Connected", "Front door locked. 1 of 4 ACs on.", null],
 ];
 // Capture names from the design note's state line; anything not listed keeps its fixture name.
-const SHOT = { tokenRejected: "unauthorized", jammed: "problem-jammed", deviceDown: "device-unavailable", acOff: "ac-off" };
+const SHOT = { climateAtMax: "climate-at-max", tokenRejected: "unauthorized", jammed: "problem-jammed", deviceDown: "device-unavailable", acOff: "ac-off" };
 
 // C13: the 20 features of today's five panels, each looked up after opening its strip (report, feature list).
 const detail = (p) => p.locator(".st-pane, .st-body");
@@ -295,6 +297,12 @@ for (const [key, chip, phrase, open] of STATES) {
     const { page } = await visit(s, key);
     const answer = await text(page, "[data-feature=answer]");
     record("C11 honest chip and answer", `${name}@${s.name}`, (await text(page, "[data-feature=chip]")).trim() === chip && answer.includes(phrase));
+    if (key === "climateAtMax") {
+      await openStrip(page, "climate");
+      const raise = page.getByRole("button", { name: /^Raise target temperature for Lounge AC$/ });
+      const lower = page.getByRole("button", { name: /^Lower target temperature for Lounge AC$/ });
+      record("CLX at max: Raise is off, Lower is on", s.name, { raiseDisabled: await raise.isDisabled(), lowerEnabled: await lower.isEnabled() });
+    }
     const a = await perState(page, name, s.name);
     if (key === "calm") record("C15 calm paint (no bad or warn)", s.name, a.painted ? { n: a.painted, sample: a.paintedSample } : 0);
     if (open) record("C20 answer strip opens by itself", `${name}@${s.name}`, (await page.locator(`[data-row-id=${open}] [aria-expanded=true]`).count()) > 0 || (await page.locator("#st-pane h2").innerText()).toLowerCase() === open);
