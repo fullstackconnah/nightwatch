@@ -26,3 +26,38 @@ export function classifyScope(address: string): SocketScope {
 export function isLoopbackAddress(address: string, family: "v4" | "v6"): boolean {
   return family === "v4" ? address.startsWith("127.") : address.toLowerCase() === "::1";
 }
+
+/**
+ * Formats a 32-hex-char address (already in correct network byte order: if_inet6 is, a
+ * tcp6 column needs a per-word byte swap first) into canonical IPv6 notation, collapsing
+ * the single longest run of two-or-more all-zero groups into "::". This naturally gives
+ * "::" for an all-zero address and "::1" for loopback with no special-casing.
+ */
+export function formatIPv6(bytesHex32: string): string {
+  const groups: string[] = [];
+  for (let i = 0; i < 32; i += 4) {
+    const g = bytesHex32.slice(i, i + 4).replace(/^0+(?=.)/, "");
+    groups.push(g.length ? g : "0");
+  }
+  let bestStart = -1;
+  let bestLen = 0;
+  let curStart = -1;
+  let curLen = 0;
+  for (let i = 0; i < groups.length; i++) {
+    if (groups[i] === "0") {
+      if (curStart === -1) curStart = i;
+      curLen++;
+      if (curLen > bestLen) {
+        bestLen = curLen;
+        bestStart = curStart;
+      }
+    } else {
+      curStart = -1;
+      curLen = 0;
+    }
+  }
+  if (bestLen < 2) return groups.join(":");
+  const head = groups.slice(0, bestStart).join(":");
+  const tail = groups.slice(bestStart + bestLen).join(":");
+  return `${head}::${tail}`;
+}

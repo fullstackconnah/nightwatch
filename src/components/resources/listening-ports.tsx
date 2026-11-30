@@ -30,27 +30,48 @@ function ownerName(owner: SocketOwner | null): string {
   return owner.kind === "container" ? owner.container : (owner.user ?? `uid ${owner.uid}`);
 }
 
-function OwnerCell({ owner }: { owner: SocketOwner | null }) {
+function OwnerCell({ owner, others }: { owner: SocketOwner | null; others?: string[] }) {
+  // More than one host user holds this port: the first owns the row, the rest ride along as "+N".
+  const more = others?.length ? (
+    <>
+      <span aria-hidden="true" className="font-mono text-[0.65rem] text-ink-faint whitespace-nowrap" title={others.join(", ")}>
+        +{others.length}
+      </span>
+      <span className="sr-only">, also held by {others.join(", ")}</span>
+    </>
+  ) : null;
+  // Block-level flex on purpose: an inline-level flex box keeps its max-content width
+  // (nowrap text has a full min-content), so a long name never shrank to truncate.
+  const wrap = "flex items-baseline gap-1.5 min-w-0 max-w-full";
   if (!owner) {
     // Never guessed from a well-known-ports table: the host's socket tables give a
     // uid and an inode, and mapping inode → process needs /proc/<pid>/fd, which the
     // dashboard cannot read. "Unattributed" is the true answer.
-    return <span className="text-xs text-ink-faint italic">unattributed</span>;
+    return (
+      <span className={wrap}>
+        <span className="text-xs text-ink-faint italic">unattributed</span>
+        {more}
+      </span>
+    );
   }
   if (owner.kind === "container") {
     return (
-      <span className="inline-flex items-baseline gap-1.5 min-w-0">
+      <span className={wrap}>
         <span className="font-mono text-xs text-accent truncate">{owner.container}</span>
         <span className="font-mono text-[0.65rem] text-ink-faint whitespace-nowrap">
           →&nbsp;{owner.containerPort}
         </span>
+        {more}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-baseline gap-1.5">
-      <span className="font-mono text-xs text-ink-dim">{owner.user ?? "unknown user"}</span>
-      <span className="font-mono text-[0.65rem] text-ink-faint">uid&nbsp;{owner.uid}</span>
+    <span className={wrap}>
+      <span className="font-mono text-xs text-ink-dim truncate" title={owner.user ?? undefined}>
+        {owner.user ?? "unknown user"}
+      </span>
+      <span className="font-mono text-[0.65rem] text-ink-faint whitespace-nowrap">uid&nbsp;{owner.uid}</span>
+      {more}
     </span>
   );
 }
@@ -77,7 +98,7 @@ function PortRow({ s }: { s: ListeningSocket }) {
         </span>
       </td>
       <td className="px-3 py-2 min-w-0">
-        <OwnerCell owner={s.owner} />
+        <OwnerCell owner={s.owner} others={s.otherOwners} />
       </td>
     </tr>
   );
@@ -88,7 +109,7 @@ function PortCard({ s }: { s: ListeningSocket }) {
     <div className="flex items-center gap-3 px-3 py-2.5 border-b border-line/50 last:border-0">
       <div className="font-mono text-sm tabular-nums w-14 shrink-0">{s.port}</div>
       <div className="min-w-0 flex-1">
-        <OwnerCell owner={s.owner} />
+        <OwnerCell owner={s.owner} others={s.otherOwners} />
         <div className="font-mono text-[0.65rem] text-ink-faint truncate mt-0.5">
           {s.protocol} · {s.addresses.join("  ")}
         </div>
@@ -185,7 +206,7 @@ export function ListeningPorts({
           <h2 className="text-sm font-semibold tracking-tight">Listening ports</h2>
           <p className="text-[0.7rem] text-ink-faint mt-0.5">
             {sockets.length} sockets bound on the host · ports published by docker name their
-            container
+            container · containers on host networking show as their host user
           </p>
         </div>
         <input

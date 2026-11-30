@@ -132,6 +132,8 @@ export interface ListeningSocket {
   /** ipv4, ipv6, or both. */
   families: ("v4" | "v6")[];
   owner: SocketOwner | null;
+  /** Other host users holding the same protocol:port (user name, else "uid N"); absent when one uid. */
+  otherOwners?: string[];
 }
 
 /** Threshold Rule: a single remote holding more concurrent connections than

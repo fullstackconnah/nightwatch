@@ -4,7 +4,15 @@ import path from "node:path";
 import { Memo } from "@/lib/cache";
 import { docker, DOCKER_CALL_MS, listContainers } from "@/lib/docker";
 import { capConnections } from "@/lib/server-cost";
-import { classifyScope, decodeSocketTableIPv4Hex, isLoopbackAddress, unmapSocketHex } from "@/lib/socket-addr";
+import { decodeSocketTableIPv4Hex, formatIPv6, isLoopbackAddress } from "@/lib/socket-addr";
+import {
+  attributeOwner,
+  decodeSocketAddress,
+  groupListeningSockets,
+  listInterfaceNames,
+  parseSocketTableText,
+  type RawSocketRow,
+} from "@/lib/network-sockets";
 import { HOST_PROC, HOST_ROOTFS, HOST_SYS } from "@/lib/host-metrics";
 import type {
   EstablishedConnectionGroup,
@@ -15,7 +23,6 @@ import type {
   NetworkSnapshot,
   SocketOwner,
   SocketProtocol,
-  SocketScope,
 } from "@/lib/types/network";
 
 /**
@@ -154,43 +161,6 @@ export function getInterfaceCounters(): Record<string, { rxBytes: number; txByte
 }
 
 // --- IPv6: /proc/net/if_inet6 (interface addresses) --------------------------
-
-/**
- * Formats a 32-hex-char address (already in correct network byte order — see
- * decodeIfInet6Hex vs decodeSocketTableIPv6Hex below, they are NOT the same
- * transform) into canonical IPv6 notation, collapsing the single longest run
- * of two-or-more all-zero groups into "::". This naturally produces "::" for
- * an all-zero address and "::1" for the loopback address — no special-casing
- * needed, the general algorithm already gets both right.
- */
-function formatIPv6(bytesHex32: string): string {
-  const groups: string[] = [];
-  for (let i = 0; i < 32; i += 4) {
-    const g = bytesHex32.slice(i, i + 4).replace(/^0+(?=.)/, "");
-    groups.push(g.length ? g : "0");
-  }
-  let bestStart = -1;
-  let bestLen = 0;
-  let curStart = -1;
-  let curLen = 0;
-  for (let i = 0; i < groups.length; i++) {
-    if (groups[i] === "0") {
-      if (curStart === -1) curStart = i;
-      curLen++;
-      if (curLen > bestLen) {
-        bestLen = curLen;
-        bestStart = curStart;
-      }
-    } else {
-      curStart = -1;
-      curLen = 0;
-    }
-  }
-  if (bestLen < 2) return groups.join(":");
-  const head = groups.slice(0, bestStart).join(":");
-  const tail = groups.slice(bestStart + bestLen).join(":");
-  return `${head}::${tail}`;
-}
 
 /**
  * /proc/net/if_inet6 addresses are printed via the kernel's %pi6 format,
@@ -572,85 +542,6 @@ async function buildInterface(name: string, ctx: BuildContext): Promise<NetInter
 
 // --- listening sockets: /proc/net/{tcp,tcp6,udp,udp6} ------------------------
 
-const TCP_LISTEN = "0A";
-const UDP_UNCONNECTED = "07";
-
-/**
- * /proc/net/tcp6 and udp6 print each __be32 word of the address as a
- * native-endian integer, which on this (little-endian) host byte-swaps each
- * 4-byte word relative to network order — the opposite transform from
- * if_inet6's %pi6-formatted addresses (see decodeIfInet6Hex above). Getting
- * this backwards silently produces a different-but-plausible address.
- */
-function decodeSocketTableIPv6Hex(hex: string): string {
-  if (!/^[0-9a-fA-F]{32}$/.test(hex)) return hex; // doesn't decode cleanly — emit raw hex, never drop the row
-  let networkOrder = "";
-  for (let w = 0; w < 4; w++) {
-    const word = hex.slice(w * 8, w * 8 + 8);
-    for (let i = 6; i >= 0; i -= 2) networkOrder += word.slice(i, i + 2);
-  }
-  return formatIPv6(networkOrder.toLowerCase());
-}
-
-/** A tcp6/udp6 address column. An IPv4-mapped address (::ffff:a.b.c.d) is decoded to dotted
- *  v4 with family "v4": it IS a v4 peer on a dual-stack socket, so loopback, scope, public
- *  and the group key all see the same form as the tcp table. */
-function decodeSocketAddress(family: "v4" | "v6", hex: string): { family: "v4" | "v6"; address: string } {
-  if (family === "v4") return { family, address: decodeSocketTableIPv4Hex(hex) ?? hex };
-  const mapped = unmapSocketHex(hex);
-  return mapped ? { family: "v4", address: mapped } : { family, address: decodeSocketTableIPv6Hex(hex) };
-}
-
-interface RawSocketRow {
-  protocol: SocketProtocol;
-  family: "v4" | "v6";
-  address: string;
-  port: number;
-  uid: number;
-}
-
-/**
- * Parses one /proc/net/{tcp,tcp6,udp,udp6}-style table. Columns (whitespace-
- * separated, header line skipped): sl local_address rem_address st
- * tx_queue:rx_queue tr:tm->when retrnsmt uid timeout inode ... — tx_queue and
- * rx_queue are ':'-joined into ONE whitespace column, likewise tr/tm->when,
- * which is why uid lands at index 7, not further right.
- */
-async function parseSocketTable(
-  filePath: string,
-  protocol: SocketProtocol,
-  family: "v4" | "v6",
-): Promise<RawSocketRow[] | null> {
-  const content = await readTextFile(filePath);
-  if (content === null) return null;
-  const out: RawSocketRow[] = [];
-  for (const line of content.split("\n").slice(1)) {
-    const cols = line.trim().split(/\s+/);
-    if (cols.length < 8) continue;
-    const [localAddr, remAddr, st] = [cols[1], cols[2], cols[3]];
-    const uidStr = cols[7];
-    const [localHex, localPortHex] = localAddr.split(":");
-    if (!localHex || !localPortHex) continue;
-
-    if (protocol === "tcp") {
-      if (st !== TCP_LISTEN) continue;
-    } else {
-      if (st !== UDP_UNCONNECTED) continue;
-      const remHex = remAddr.split(":")[0];
-      if (!remHex || !/^0+$/.test(remHex)) continue; // must be bound-and-unconnected, not a peer
-    }
-
-    const port = parseInt(localPortHex, 16);
-    if (!Number.isFinite(port)) continue;
-
-    const { family: rowFamily, address } = decodeSocketAddress(family, localHex);
-    const uid = Number(uidStr);
-
-    out.push({ protocol, family: rowFamily, address, port, uid: Number.isFinite(uid) ? uid : -1 });
-  }
-  return out;
-}
-
 /** uid -> username, from `${HOST_ROOTFS}/etc/passwd` ("name:x:uid:..."). */
 async function readUidToUser(): Promise<Map<number, string>> {
   const map = new Map<number, string>();
@@ -664,8 +555,6 @@ async function readUidToUser(): Promise<Map<number, string>> {
   }
   return map;
 }
-
-const SOCKET_SCOPE_RANK: Record<SocketScope, number> = { "all-interfaces": 2, specific: 1, loopback: 0 };
 
 /**
  * Owner attribution, shared by listening sockets AND established connections
@@ -703,23 +592,6 @@ async function readOwnerMaps(warnings: string[]): Promise<{
   return { portOwner, uidToUser };
 }
 
-/** Shared by listening-socket and established-connection attribution: docker's
- *  binding wins (names the container *holding* the port — see SocketOwner's
- *  doc comment for the gluetun case), else the uid resolves through passwd,
- *  else null. Never a well-known-ports guess. */
-function attributeOwner(
-  protocol: SocketProtocol,
-  port: number,
-  uid: number,
-  portOwner: Map<string, { container: string; containerPort: number }>,
-  uidToUser: Map<number, string>,
-): SocketOwner | null {
-  const bound = portOwner.get(`${protocol}:${port}`);
-  if (bound) return { kind: "container", container: bound.container, containerPort: bound.containerPort };
-  if (uid >= 0) return { kind: "host", uid, user: uidToUser.get(uid) ?? null };
-  return null;
-}
-
 async function buildListeningSockets(
   warnings: string[],
   portOwner: Map<string, { container: string; containerPort: number }>,
@@ -734,57 +606,15 @@ async function buildListeningSockets(
 
   const allRows: RawSocketRow[] = [];
   for (const f of files) {
-    const rows = await parseSocketTable(f.path, f.protocol, f.family);
-    if (rows === null) {
+    const content = await readTextFile(f.path);
+    if (content === null) {
       warnings.push(`Could not read the ${f.protocol}${f.family === "v6" ? "6" : ""} socket table.`);
       continue;
     }
-    allRows.push(...rows);
+    allRows.push(...parseSocketTableText(content, f.protocol, f.family));
   }
 
-  const groups = new Map<
-    string,
-    { protocol: SocketProtocol; port: number; addresses: Set<string>; families: Set<"v4" | "v6">; scopes: Set<SocketScope>; uid: number }
-  >();
-  for (const row of allRows) {
-    const key = `${row.protocol}:${row.port}`;
-    const g = groups.get(key) ?? {
-      protocol: row.protocol,
-      port: row.port,
-      addresses: new Set<string>(),
-      families: new Set<"v4" | "v6">(),
-      scopes: new Set<SocketScope>(),
-      uid: row.uid,
-    };
-    g.addresses.add(row.address);
-    g.families.add(row.family);
-    g.scopes.add(classifyScope(row.address));
-    groups.set(key, g);
-  }
-
-  const sockets: ListeningSocket[] = [];
-  for (const g of groups.values()) {
-    let widest: SocketScope = "loopback";
-    for (const s of g.scopes) if (SOCKET_SCOPE_RANK[s] > SOCKET_SCOPE_RANK[widest]) widest = s;
-
-    const owner = attributeOwner(g.protocol, g.port, g.uid, portOwner, uidToUser);
-
-    sockets.push({
-      protocol: g.protocol,
-      port: g.port,
-      addresses: [...g.addresses],
-      scope: widest,
-      families: [...g.families],
-      owner,
-    });
-  }
-
-  sockets.sort((a, b) => {
-    const rank = (s: SocketScope) => (s === "all-interfaces" ? 0 : s === "specific" ? 1 : 2);
-    return rank(a.scope) - rank(b.scope) || a.port - b.port;
-  });
-
-  return sockets;
+  return groupListeningSockets(allRows, portOwner, uidToUser);
 }
 
 // --- established connections: /proc/net/{tcp,tcp6}, state 01 ----------------
@@ -948,27 +778,13 @@ async function collectNetworkSnapshot(): Promise<NetworkSnapshot> {
   const warnings: string[] = [];
 
   try {
-    let names: string[];
+    let names: string[] = [];
     try {
-      const entries = await fsp.readdir(`${HOST_SYS}/class/net`);
-      // /sys/class/net entries are normally symlinks to a device directory,
-      // but `bonding_masters` is a plain control file (not a real interface)
-      // that appears here whenever the bonding module is loaded — verified
-      // live on this host. Left in, it would report as a garbage "other"-
-      // role interface with every field null. stat() follows the symlink,
-      // so this only excludes stray flat files, never a real device.
-      names = [];
-      for (const name of entries) {
-        try {
-          const stat = await fsp.stat(`${HOST_SYS}/class/net/${name}`);
-          if (stat.isDirectory()) names.push(name);
-        } catch {
-          // unreadable entry — skip rather than fail the whole listing
-        }
-      }
+      names = await listInterfaceNames(`${HOST_SYS}/class/net`);
     } catch (err) {
+      // The sockets and connections read separate /proc files, so a failed /sys listing
+      // costs the interface cards only, not the whole snapshot.
       warn(warnings, "Could not list the network interfaces.", err);
-      return { ts, interfaces: [], sockets: [], connections: [], truncated: 0, truncatedConnections: 0, connectionsAvailable: false, warnings };
     }
 
     const devCounters = await readNetDevFull();

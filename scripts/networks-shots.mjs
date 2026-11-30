@@ -3,7 +3,7 @@
  * the numeric checks as one JSON object on the last line (FAIL lines before it). Opens no images itself.
  *
  *   BASE_URL=http://host:3006 OUT_DIR=shots node scripts/networks-shots.mjs
- *   SHOTS_ONLY=normal | nets-failed | nets-loading | containers-failed   (one state alone; nets-failed also reads the normal row heights first)
+ *   SHOTS_ONLY=normal | nets-failed | nets-loading | containers-failed | listening-ports-owners   (one state alone; nets-failed also reads the normal row heights first)
  *
  * Needs the test stack and Playwright, which is not a dependency of this repo; run it where one is installed.
  * Fails (rather than passing on zero rows) when the stack shows no bridge rows.
@@ -18,7 +18,7 @@ const VIEWPORTS = [
   { name: "1440", viewport: { width: 1440, height: 900 } },
   { name: "390", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 ];
-const STATES = ["normal", "nets-failed", "nets-loading", "containers-failed"];
+const STATES = ["normal", "nets-failed", "nets-loading", "containers-failed", "listening-ports-owners"];
 const ONLY = process.env.SHOTS_ONLY || process.env.ONLY;
 const SLOW = 40_000;
 const results = {};
@@ -199,6 +199,58 @@ try {
       check("footprint says it could not read the container list", where, text.includes("Could not read the container list"), text.slice(0, 120));
       check("footprint does not say no container traffic", where, !text.includes("No container traffic"), text.slice(0, 120));
     }, (page) => page.route(/\/api\/docker\/containers(\?|$)/, (route) => json(route, { error: "unreachable" }, 502)), (page) => footprint(page));
+
+    // Listening ports card on a mocked snapshot: container owner, a long host user name, "+2" extra owners, a plain host socket.
+    if (!ONLY || ONLY === "listening-ports-owners") {
+      const state = "listening-ports-owners";
+      const where = `${state}@${vp.name}`;
+      const sk = (port, scope, owner, extra = {}) => ({ protocol: "tcp", port, addresses: ["0.0.0.0"], scope, families: ["v4"], owner, ...extra });
+      const snapshot = {
+        ts: Date.now(), interfaces: [], connections: [], truncated: 0, truncatedConnections: 0, connectionsAvailable: true, warnings: [],
+        sockets: [
+          sk(8080, "all-interfaces", { kind: "container", container: "web-proxy", containerPort: 80 }),
+          sk(9100, "all-interfaces", { kind: "host", uid: 1000, user: "svc-account-with-a-very-long-service-name-for-backups" }),
+          sk(5432, "all-interfaces", { kind: "host", uid: 999, user: "postgres-primary" }, { otherOwners: ["postgres", "uid 1001"] }),
+          sk(22, "all-interfaces", { kind: "host", uid: 0, user: "root" }),
+        ],
+      };
+      let ctx;
+      try {
+        ctx = await open(browser, vp, state, (page) => page.route(/\/api\/network(\?|$)/, (route) => json(route, snapshot)));
+        const page = ctx.page;
+        const card = page.locator("div.space-y-3", { has: page.getByRole("heading", { name: "Listening ports", exact: true }) }).last();
+        await card.waitFor({ timeout: SLOW });
+        await card.getByText("web-proxy").locator("visible=true").first().waitFor({ timeout: SLOW }); // the hidden layout also holds the text
+        // One layout is visible per breakpoint: the md table at 1440, the stacked cards at 390.
+        const r = await card.evaluate((el) => {
+          const vis = (e) => e.getClientRects().length > 0;
+          const rows = [...el.querySelectorAll("tr, div.flex.items-center.gap-3")].filter(vis);
+          const row = rows.find((e) => e.textContent.includes("5432"));
+          const plus = row && [...row.querySelectorAll("span")].find((e) => e.textContent.trim() === "+2");
+          const nameEl = [...el.querySelectorAll("span.truncate")].filter(vis).find((e) => e.textContent.startsWith("svc-account-with-a-very-long-service-name-for-backups"));
+          const box = el.getBoundingClientRect();
+          return {
+            plus: plus ? { text: plus.textContent.trim(), title: plus.getAttribute("title") } : null,
+            name: nameEl ? { scroll: nameEl.scrollWidth, client: nameEl.clientWidth, overflow: getComputedStyle(nameEl).textOverflow } : null,
+            card: { scroll: el.scrollWidth, client: el.clientWidth, right: box.right, vw: innerWidth },
+            help: el.querySelector("p")?.textContent ?? "",
+          };
+        });
+        check("P1 +2 present with a title naming both other owners", where, r.plus?.text === "+2" && r.plus.title === "postgres, uid 1001", r.plus);
+        check("P2 long user name truncates with an ellipsis instead of widening", where, !!r.name && r.name.overflow === "ellipsis" && (vp.name === "1440" || r.name.scroll > r.name.client), r.name);
+        check("P2 card does not overflow its container", where, r.card.scroll <= r.card.client && r.card.right <= r.card.vw, r.card);
+        check("P3 helper line mentions host networking", where, r.help.includes("host networking"), r.help.slice(0, 160));
+        await page.screenshot({ path: join(OUT_DIR, `networks-${state}-${vp.name}-full.png`), fullPage: true });
+        await cropElement(page, card, state, vp.name);
+        const o = await page.evaluate(docOverflow);
+        check("document overflow", where, o.scroll <= o.client, o);
+      } catch (e) {
+        check("state reached", where, false, String(e).slice(0, 200));
+        await ctx?.page.screenshot({ path: join(OUT_DIR, `networks-${state}-FAIL-${vp.name}.png`), fullPage: true }).catch(() => {});
+      } finally {
+        await ctx?.context.close();
+      }
+    }
   }
 } finally {
   await browser.close();
