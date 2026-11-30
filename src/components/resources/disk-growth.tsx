@@ -166,7 +166,7 @@ export function DiskGrowthPanel({ mountpoints }: { mountpoints: string[] }) {
         <>
           <GrowthChart data={data!} mountpoints={capped} />
           {error && data && (
-            <div className="microlabel">Growth history is out of date: the last refresh failed.</div>
+            <div className="microlabel !text-warn/80">Growth history is out of date: the last refresh failed.</div>
           )}
         </>
       )}
