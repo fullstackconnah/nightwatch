@@ -118,6 +118,8 @@ export interface JobsResponse {
   compressEnabled: boolean;
   compressReady: boolean;
   reason?: string;
+  /** The last save of jobs.json failed (a full or read-only state volume). */
+  stateSaveFailed?: boolean;
   current: Job | null;
   queue: Job[];
   recent: Job[];

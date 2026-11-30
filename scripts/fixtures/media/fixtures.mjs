@@ -183,6 +183,8 @@ const queuedMany = Array.from({ length: 6 }, (_, i) => job(10 + i, `tv/A  B/Seas
 export const JOB_FIXTURES = {
   compressOffCalibration: withJobFiles([], { ...idle, compressEnabled: false, compressReady: false, reason: "Off until calibration" }),
   notReady: withJobFiles([], { ...idle, compressReady: false, reason: "Hold folder missing or not writable" }),
+  saveFailedQueued: withJobFiles([job(1, P.alien, "queued"), job(2, P.psycho, "queued")], { ...idle, queue: [job(1, P.alien, "queued"), job(2, P.psycho, "queued")], stateSaveFailed: true }),
+  saveFailedIdle: withJobFiles([], { ...idle, stateSaveFailed: true }),
   compressConfirm: withJobFiles([]),
   queued: withJobFiles([job(1, P.alien, "queued")], { ...idle, queue: [job(1, P.alien, "queued")] }),
   encoding: withJobFiles([running("encoding", 42)], { ...idle, current: running("encoding", 42) }),

@@ -491,11 +491,13 @@ function queueLine(j: Job, ahead: number): QueueLine {
 }
 
 const QUEUE_ID = "queue";
+const SAVE_FAILED = "Job list can’t be saved";
 /** The jobs answer layered over the library model: the queue strip, the Compressing chip, the queued count. */
 function withJobs(m: Model, i: ModelInput): Model {
   const j = i.jobs;
   if (!j || i.body?.worker !== "ok" || m.stale) return m;
   const waiting = j.queue.length;
+  const stuck = j.stateSaveFailed === true;
   const busy = j.current !== null || waiting > 0;
   const rj = rowJobs(j) as RowJobs;
   const queue: QueueView = {
@@ -507,11 +509,13 @@ function withJobs(m: Model, i: ModelInput): Model {
   const state = j.current
     ? `Compressing ${fileName(j.current.path)} · ${Math.round(j.current.progress?.pct ?? 0)}%`
     : waiting > 0
-      ? `${waiting} queued`
-      : !j.compressEnabled
-        ? "Off until calibration"
-        : `Nothing queued${lastSaved ? ` · last saved ${savedOf(lastSaved)}` : ""}`;
-  const show = busy || j.recent.length > 0 || !j.compressEnabled;
+      ? `${waiting} queued${stuck ? " · held: can’t save job list" : ""}`
+      : stuck
+        ? SAVE_FAILED
+        : !j.compressEnabled
+          ? "Off until calibration"
+          : `Nothing queued${lastSaved ? ` · last saved ${savedOf(lastSaved)}` : ""}`;
+  const show = busy || stuck || j.recent.length > 0 || !j.compressEnabled;
   const strip: MediaStrip = { id: QUEUE_ID, title: "Compress queue", state, tone: null };
   const strips = !show ? m.strips : busy ? [strip, ...m.strips] : [...m.strips, strip];
   const active = (j.current ? 1 : 0) + waiting;
@@ -529,6 +533,8 @@ function withJobs(m: Model, i: ModelInput): Model {
     out.chip = { tone: "ok", label: "Compressing" };
     out.answer = `Compressing ${fileName(j.current.path)}: ${Math.round(j.current.progress?.pct ?? 0)}%.${waiting > 0 ? ` ${waiting} more queued.` : ""}`;
     out.autoTarget = QUEUE_ID;
+  } else if (stuck) {
+    out.chip = { tone: "warn", label: SAVE_FAILED };
   } else if (waiting > 0 && j.compressEnabled && !j.compressReady) {
     out.chip = { tone: "warn", label: "Compress unavailable" };
   }
