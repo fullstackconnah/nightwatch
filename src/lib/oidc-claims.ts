@@ -12,3 +12,15 @@ export async function checkIdToken(idToken: string, jwks: JWTVerifyGetKey, issue
   if (typeof payload.nonce !== "string" || payload.nonce !== expectedNonce) throw new Error("nonce mismatch");
   return payload;
 }
+
+/**
+ * What the callback does with the id_token's auth_time (OIDC Core 2). No `reauthAt` (the signed flow cookie's step-up
+ * mark) is an ordinary sign-in: always ok, and `aat` is kept only when auth_time is a sane number. A step-up is ok only
+ * when auth_time is valid AND not older than the flow's start (less the skew). The skew is a parameter so this file stays alias-free.
+ */
+export function authTimeVerdict(a: { authTime: unknown; reauthAt?: number; nowS: number; skewS: number }): { ok: true; aat?: number } | { ok: false } {
+  const valid = typeof a.authTime === "number" && Number.isFinite(a.authTime) && a.authTime - a.nowS <= a.skewS;
+  const aat = valid ? { aat: a.authTime as number } : {};
+  if (a.reauthAt === undefined) return { ok: true, ...aat };
+  return valid && (a.authTime as number) >= a.reauthAt - a.skewS ? { ok: true, ...aat } : { ok: false };
+}

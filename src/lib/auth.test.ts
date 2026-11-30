@@ -115,6 +115,13 @@ describe("auth", () => {
       assert.deepEqual(await verifyOidcFlowToken(await createOidcFlowToken(claims)), claims);
       assert.equal(await verifyOidcFlowToken(await createSessionToken(0)), null);
     });
+
+    it("carries reauthAt only when it is a finite number", async () => {
+      const claims = { state: "s", nonce: "n", verifier: "v" };
+      assert.deepEqual(await verifyOidcFlowToken(await createOidcFlowToken({ ...claims, reauthAt: 1234 })), { ...claims, reauthAt: 1234 });
+      const bad = await verifyOidcFlowToken(await createOidcFlowToken({ ...claims, reauthAt: "1234" as unknown as number }));
+      assert.equal(bad !== null && "reauthAt" in bad, false);
+    });
   });
 
   describe("isRequestAuthenticated", () => {

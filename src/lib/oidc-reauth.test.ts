@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+// Source scans: these files import "@/" aliases, so node:test cannot load them.
+const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const oidc = read("./oidc.ts");
+const login = read("../app/api/auth/oidc/login/route.ts");
+const callback = read("../app/api/auth/oidc/callback/route.ts");
+const page = read("../app/login/page.tsx");
+const form = read("../app/login/login-form.tsx");
+
+describe("SSO step-up: the flag and the provider prompt", () => {
+  it("only a step-up authorize URL carries prompt=login and max_age=0", () => {
+    assert.match(oidc, /buildAuthorizationUrl\(redirectUri: string, reauth = false\)/);
+    assert.match(oidc, /if \(reauth\) \{\s*url\.searchParams\.set\("prompt", "login"\);\s*url\.searchParams\.set\("max_age", "0"\);\s*\}/);
+    assert.equal((oidc.match(/"max_age"/g) ?? []).length, 1);
+  });
+  it("the login route reads the exact flag and stores reauthAt in the signed flow cookie", () => {
+    assert.ok(login.includes('searchParams.get("reauth") === "1"'));
+    assert.match(login, /reauthAt: Math\.floor\(Date\.now\(\) \/ 1000\)/);
+  });
+  it("the callback decides from the flow cookie and never reads reauth from its own URL", () => {
+    assert.ok(!callback.includes('searchParams.get("reauth")'));
+    assert.ok(callback.includes("flow.reauthAt"));
+    assert.ok(callback.includes("authTimeVerdict("));
+    assert.ok(callback.includes('ssoErrorRedirect(req, "reauth")'));
+  });
+  it("the login page passes only the exact flag on, and the form sends the SSO button to the step-up route", () => {
+    assert.ok(page.includes('reauth === "1"'));
+    assert.ok(page.includes('"reauth"'));
+    assert.ok(form.includes('"/api/auth/oidc/login?reauth=1"'));
+    assert.match(form, /reauth: "Your sign-in provider didn't ask for your password again, so this change can't be confirmed\. Try again\. If it keeps happening, set ADMIN_PASSWORD_HASH on the server\."/);
+  });
+});

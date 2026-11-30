@@ -17,12 +17,15 @@ export async function GET(req: NextRequest) {
 
   const redirectUri = `${requestOrigin(req)}/api/auth/oidc/callback`;
 
+  // Exact "1" only; anything else is an ordinary sign-in. A forged flag can only make sign-in stricter.
+  const reauth = req.nextUrl.searchParams.get("reauth") === "1";
+
   try {
-    const { url, state, nonce, codeVerifier } = await buildAuthorizationUrl(redirectUri);
+    const { url, state, nonce, codeVerifier } = await buildAuthorizationUrl(redirectUri, reauth);
     const res = NextResponse.redirect(url, { status: 302 });
     res.cookies.set(
       OIDC_FLOW_COOKIE,
-      await createOidcFlowToken({ state, nonce, verifier: codeVerifier }),
+      await createOidcFlowToken({ state, nonce, verifier: codeVerifier, ...(reauth ? { reauthAt: Math.floor(Date.now() / 1000) } : {}) }),
       oidcFlowCookieOptions(isSecureRequest(req)),
     );
     return res;

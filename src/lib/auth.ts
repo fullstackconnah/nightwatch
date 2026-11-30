@@ -26,8 +26,9 @@ export const isMissingSecretError = (e: unknown): boolean => e instanceof Error 
 // try-both-hashes lockout-safety design.
 
 // `ep` is the session epoch stored in config (bumped by a password change); epoch is required so tsc flags every caller.
-export async function createSessionToken(epoch: number): Promise<string> {
-  return new SignJWT({ sub: "admin", typ: "session", ep: epoch })
+// `sso` is passed only by the SSO callback: `via` marks the session, `aat` is the provider's auth_time (only when valid).
+export async function createSessionToken(epoch: number, sso?: { authTime?: number }): Promise<string> {
+  return new SignJWT({ sub: "admin", typ: "session", ep: epoch, ...(sso ? { via: "sso", ...(sso.authTime !== undefined ? { aat: sso.authTime } : {}) } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
@@ -52,12 +53,14 @@ export async function verifySessionToken(token: string | undefined, epoch: numbe
 
 /** A no-password install has no password to ask for, so a settings change that needs step-up asks for a recent sign-in instead. */
 export const REAUTH_WINDOW_S = 600;
-const REAUTH_SKEW_S = 60;
+export const REAUTH_SKEW_S = 60;
 
-/** True when the session cookie is valid (same rule as verifySessionToken) and was issued within the window; a future iat beyond the skew fails. */
+/** True when the session cookie is valid (same rule as verifySessionToken) and was issued within the window; a future iat beyond the skew fails.
+ *  An SSO session is judged by the provider's auth_time (`aat`) instead: the IdP cookie can mint a fresh iat without the person re-entering anything. */
 export async function sessionIsFresh(token: string | undefined, epoch: number, nowS = Math.floor(Date.now() / 1000)): Promise<boolean> {
-  const iat = (await verifiedSession(token, epoch))?.iat;
-  return typeof iat === "number" && nowS - iat <= REAUTH_WINDOW_S && iat - nowS <= REAUTH_SKEW_S;
+  const p = await verifiedSession(token, epoch);
+  const t = p?.via === "sso" ? p.aat : p?.iat;
+  return typeof t === "number" && nowS - t <= REAUTH_WINDOW_S && t - nowS <= REAUTH_SKEW_S;
 }
 
 export function sessionCookieOptions(secure: boolean) {
@@ -156,6 +159,8 @@ export interface OidcFlowClaims {
   state: string;
   nonce: string;
   verifier: string;
+  /** Epoch seconds the step-up flow began; only on `/api/auth/oidc/login?reauth=1`. The callback trusts this, never its own URL. */
+  reauthAt?: number;
 }
 
 export async function createOidcFlowToken(claims: OidcFlowClaims): Promise<string> {
@@ -174,7 +179,7 @@ export async function verifyOidcFlowToken(token: string | undefined): Promise<Oi
     if (typeof payload.state !== "string" || typeof payload.nonce !== "string" || typeof payload.verifier !== "string") {
       return null;
     }
-    return { state: payload.state, nonce: payload.nonce, verifier: payload.verifier };
+    return { state: payload.state, nonce: payload.nonce, verifier: payload.verifier, ...(typeof payload.reauthAt === "number" && Number.isFinite(payload.reauthAt) ? { reauthAt: payload.reauthAt } : {}) };
   } catch {
     return null;
   }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 
-import { checkIdToken } from "./oidc-claims.ts";
+import { authTimeVerdict, checkIdToken } from "./oidc-claims.ts";
 import { logOidcFailure } from "./oidc-origin.ts";
 
 const ISS = "https://idp.example.test";
@@ -55,5 +55,25 @@ describe("logOidcFailure (hunt 186 F4)", () => {
     logOidcFailure("a string");
     assert.equal((warn.mock.calls[0].arguments[2] as string).length, 200);
     assert.deepEqual(warn.mock.calls[1].arguments, ["oidc callback", "error", "unknown error"]);
+  });
+});
+
+describe("authTimeVerdict: a step-up needs a real, recent auth_time", () => {
+  const NOW = 1_000_000;
+  const SKEW = 60;
+  const v = (authTime: unknown, reauthAt?: number) => authTimeVerdict({ authTime, reauthAt, nowS: NOW, skewS: SKEW });
+  it("a step-up refuses a missing, string, NaN, stale or far-future auth_time", () => {
+    for (const bad of [undefined, "999990", NaN, Infinity, null, NOW - 100, NOW + 61]) assert.deepEqual(v(bad, NOW - 10), { ok: false }, String(bad));
+  });
+  it("a step-up accepts an auth_time since the flow began, a float, and one inside the skew", () => {
+    assert.deepEqual(v(NOW - 5, NOW - 10), { ok: true, aat: NOW - 5 });
+    assert.deepEqual(v(NOW - 5.5, NOW - 10), { ok: true, aat: NOW - 5.5 });
+    assert.deepEqual(v(NOW - 10 - SKEW, NOW - 10), { ok: true, aat: NOW - 10 - SKEW });
+  });
+  it("a flow with no reauthAt is ordinary: always ok, aat only when auth_time is valid", () => {
+    assert.deepEqual(v(undefined), { ok: true });
+    assert.deepEqual(v("x"), { ok: true });
+    assert.deepEqual(v(NOW + 61), { ok: true });
+    assert.deepEqual(v(NOW - 9999), { ok: true, aat: NOW - 9999 });
   });
 });

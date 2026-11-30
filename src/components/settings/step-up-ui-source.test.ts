@@ -127,7 +127,7 @@ test("a reauth refusal (no admin password, stale sign-in) shows Sign in again be
     assert.ok(c.includes('"reauth"'));
   }
   assert.match(src, /export function SignInAgain\(\)/);
-  assert.ok(src.includes('fetch("/api/auth/logout", { method: "POST" })') && src.includes('window.location.href = "/login"'));
+  assert.ok(src.includes('fetch("/api/auth/logout", { method: "POST" })') && src.includes('window.location.href = "/login?reauth=1"'));
   // Hermes must not open the password field for a reauth refusal (askedAt is what shows it).
   assert.match(hermes, /e\.stepUp === "reauth"\) setReauthMsg\(e\.message\);[^\n]*\n\s*else if \(isStepUpRefusal\(e\)\) \{\n\s*setAskedAt\(draftKey\)/);
 });
