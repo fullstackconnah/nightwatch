@@ -205,7 +205,7 @@ function daysUntil(iso: string | null): number | null {
   return Number.isFinite(ms) ? Math.floor(ms / 86_400_000) : null;
 }
 
-function mapCertificate(raw: NpmCertificateRaw): ProxyCertificate {
+function mapCertificate(raw: NpmCertificateRaw, inUse: boolean): ProxyCertificate {
   const expiresOn = parseNpmDate(raw.expires_on);
   return {
     id: raw.id,
@@ -213,6 +213,7 @@ function mapCertificate(raw: NpmCertificateRaw): ProxyCertificate {
     provider: raw.provider || "unknown",
     expiresOn,
     daysLeft: daysUntil(expiresOn),
+    inUse,
   };
 }
 
@@ -253,7 +254,14 @@ function mapRedirectionHost(raw: NpmRedirectionHostRaw, certById: Map<number, Pr
 
 // --- health probing: concurrent, capped, short-TTL cached ----------------------
 
-/** Any HTTP response — including 401/403/500 — means the upstream is alive.
+/** A failed certificate check (self-signed, private CA, expired, wrong name) happens after the TCP and TLS handshake, so the upstream answered. */
+const TLS_CERT_CODES = new Set(["DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "ERR_TLS_CERT_ALTNAME_INVALID"]);
+function isTlsCertError(e: unknown): boolean {
+  const code = (e as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof code === "string" && (code.startsWith("CERT_") || TLS_CERT_CODES.has(code));
+}
+
+/** Any HTTP response — including 401/403/500 — and a failed TLS certificate check both mean the upstream is alive.
  *  Only a transport-level failure (refused, timed out, DNS) means "down". HEAD
  *  first (cheap), falling back to GET for upstreams that refuse HEAD outright. */
 async function probeTargetUncached(target: string): Promise<RouteHealth> {
@@ -266,12 +274,13 @@ async function probeTargetUncached(target: string): Promise<RouteHealth> {
   } catch (e) {
     // A timed-out HEAD means the upstream is dead; a GET would only burn another timeout.
     if (e instanceof Error && e.name === "TimeoutError") return "down";
+    if (isTlsCertError(e)) return "up";
     try {
       const r = await attempt("GET");
       r.body?.cancel().catch(() => {});
       return "up";
-    } catch {
-      return "down";
+    } catch (e2) {
+      return isTlsCertError(e2) ? "up" : "down";
     }
   }
 }
@@ -373,16 +382,18 @@ export async function getProxyManagerSnapshot(): Promise<ProxyManagerSnapshot> {
     return { status: "unreachable", detail: failed.detail, routes: [], certificates: [], npmUrl: creds.url };
   }
 
+  const hostRows = hosts.kind === "ok" ? hosts.data : [];
+  const redirRows = redirs.kind === "ok" ? redirs.data : [];
+  // A certificate only matters while an enabled route serves it.
+  const used = new Set([...hostRows, ...redirRows].filter((h) => h.enabled).map((h) => Number(h.certificate_id)));
   const certRows = certs.kind === "ok" ? certs.data : [];
-  const certificates = certRows.map(mapCertificate).sort((a, b) => {
+  const certificates = certRows.map((c) => mapCertificate(c, used.has(c.id))).sort((a, b) => {
     if (a.daysLeft === null) return 1;
     if (b.daysLeft === null) return -1;
     return a.daysLeft - b.daysLeft;
   });
   const certById = new Map(certificates.map((c) => [c.id, c]));
 
-  const hostRows = hosts.kind === "ok" ? hosts.data : [];
-  const redirRows = redirs.kind === "ok" ? redirs.data : [];
   const routes = [
     ...hostRows.map((h) => mapProxyHost(h, certById)),
     ...redirRows.map((h) => mapRedirectionHost(h, certById)),

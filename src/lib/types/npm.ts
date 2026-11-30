@@ -52,6 +52,8 @@ export interface ProxyCertificate {
   provider: string;
   expiresOn: string | null;
   daysLeft: number | null;
+  /** True when an enabled route serves it; an unused certificate is listed but never warned about. */
+  inUse: boolean;
 }
 
 export interface ProxyManagerSnapshot {

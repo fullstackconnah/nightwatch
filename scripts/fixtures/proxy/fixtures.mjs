@@ -9,7 +9,7 @@ const route = (id, over = {}) => ({
   id, kind: "proxy", domains: [`app${id}.example.test`], target: `http://upstream${id}.example.test:8080`, enabled: true, health: "up",
   cert: { provider: "letsencrypt", expiresOn: null, daysLeft: 41 }, ...over,
 });
-const cert = (id, daysLeft, domain = `app${id}.example.test`) => ({ id, domains: [domain], provider: "letsencrypt", expiresOn: null, daysLeft });
+const cert = (id, daysLeft, domain = `app${id}.example.test`) => ({ id, domains: [domain], provider: "letsencrypt", expiresOn: null, daysLeft, inUse: true });
 const routes = (n, over = {}) => Array.from({ length: n }, (_, i) => route(i + 1, over[i + 1]));
 
 export const ok = (over = {}) => ({ status: "ok", npmUrl: NPM, routes: routes(12), certificates: [cert(1, 41), cert(2, 60)], ...over });

@@ -87,9 +87,11 @@ export function proxyModel(i: ModelInput): Model {
   const routes: ProxyRoute[] = data.routes;
   const down = routes.filter((r) => r.health === "down");
   const up = routes.filter((r) => r.health === "up").length;
-  const unknown = routes.filter((r) => r.health === "unknown").length;
-  // C23: the soonest certificate with a known expiry; a null never counts as expiring.
-  const next = data.certificates.reduce<ProxyCertificate | null>(
+  // Redirections and disabled hosts are never probed, so "no health result yet" only fits the probeable rest.
+  const probeable = routes.filter((r) => r.kind === "proxy" && r.enabled);
+  const pending = probeable.filter((r) => r.health === "unknown").length;
+  // C23: the soonest in-use certificate with a known expiry; a null never counts as expiring.
+  const next = data.certificates.filter((c) => c.inUse).reduce<ProxyCertificate | null>(
     (a, c) => (c.daysLeft === null || (a !== null && a.daysLeft! <= c.daysLeft) ? a : c), null);
   const nextName = next ? domainOf(next, "an unnamed certificate") : "";
   const tone = next ? certVariant(next.daysLeft) : "neutral";
@@ -110,14 +112,20 @@ export function proxyModel(i: ModelInput): Model {
     chip = tone === "bad" ? { tone: "bad", label: "Cert expiring" } : { tone: "warn", label: "Cert soon" };
     answer = `The certificate for ${nextName} ${expiry(next.daysLeft!)}.`;
     autoTarget = "certs";
+  } else if (probeable.length === 0) {
+    chip = { tone: "neutral", label: "No health" };
+    answer = "Redirections and disabled routes are not health-checked.";
   } else if (up === 0) {
     chip = { tone: "neutral", label: "No health" };
-    answer = `None of the ${routes.length} routes has a health result yet.`;
-  } else if (unknown > 0) {
+    answer = probeable.length === 1 ? "The checked route has no health result yet." : `None of the ${probeable.length} checked routes has a health result yet.`;
+  } else if (pending > 0) {
     chip = { tone: "ok", label: "Up" };
-    answer = `${plural(up, "route is", "routes are")} up; ${unknown} ${unknown === 1 ? "has" : "have"} no health result yet.`;
+    answer = `${plural(up, "route is", "routes are")} up; ${pending} ${pending === 1 ? "has" : "have"} no health result yet.`;
   } else {
-    answer = `${routes.length === 1 ? "The route is" : `All ${routes.length} routes are`} up.` +
+    const unchecked = routes.length - probeable.length;
+    answer = (unchecked === 0
+      ? `${routes.length === 1 ? "The route is" : `All ${routes.length} routes are`} up.`
+      : `${probeable.length === 1 ? "The checked route is" : `All ${probeable.length} checked routes are`} up; ${unchecked} ${unchecked === 1 ? "is" : "are"} not health-checked.`) +
       (next ? ` The next certificate to expire is ${nextName}, in ${days(next.daysLeft!)}.` : "");
   }
   const detailLead = autoTarget ? answer : null;
@@ -133,7 +141,7 @@ export function proxyModel(i: ModelInput): Model {
   }
 
   // ---- strips (none for an NPM with no routes) ----
-  const routeParts = [down.length ? `${down.length} down` : null, up ? `${up} up` : null, unknown ? `${unknown} unknown` : null].filter(Boolean);
+  const routeParts = [down.length ? `${down.length} down` : null, up ? `${up} up` : null, pending ? `${pending} unknown` : null, routes.length > probeable.length ? `${routes.length - probeable.length} not checked` : null].filter(Boolean);
   const certState = data.certificates.length === 0 ? "None" : !next ? "No expiry dates"
     : tone === "neutral" ? `Next: ${nextName} in ${days(next.daysLeft!)}` : `${nextName} ${expiry(next.daysLeft!)}`;
   const strips: Strip[] = routes.length === 0 ? [] : [

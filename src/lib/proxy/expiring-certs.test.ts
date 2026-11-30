@@ -5,7 +5,7 @@ import { certificateExpiring } from "../attention-copy.ts";
 import { ownerFor } from "../attention-report.ts";
 
 const snap = (daysLeft: Array<number | null>, status = "ok" as string) =>
-  ({ status, certificates: daysLeft.map((d) => ({ daysLeft: d })) }) as Parameters<typeof expiringCerts>[0];
+  ({ status, certificates: daysLeft.map((d) => ({ daysLeft: d, inUse: true })) }) as Parameters<typeof expiringCerts>[0];
 
 test("14 days is the line: 13 counts, 14 does not", () => {
   assert.equal(WARN_DAYS, 14);
@@ -38,6 +38,43 @@ function reader(fetch: () => Promise<Parameters<typeof expiringCerts>[0]>) {
 test("a fetch that throws gives 0", async () => {
   assert.deepEqual(await reader(async () => { throw new Error("boom"); }).read(), { count: 0, soonest: null });
   assert.deepEqual(await reader(async () => snap([2])).read(), { count: 1, soonest: 2 });
+});
+
+test("a certificate no enabled route uses is never counted", () => {
+  const s = { status: "ok", certificates: [{ daysLeft: 2, inUse: false }, { daysLeft: 9, inUse: true }] } as Parameters<typeof expiringCerts>[0];
+  assert.deepEqual(expiringCerts(s), { count: 1, soonest: 9 });
+});
+
+test("an NPM outage holds the last good warning, and the retry still runs", async () => {
+  let status = "ok";
+  const { t, read } = reader(async () => snap([2], status));
+  assert.deepEqual(await read(), { count: 1, soonest: 2 });
+  status = "unreachable";
+  t.ms = CERTS_TTL_MS;
+  await read(); // stale reading returned, refresh runs behind it
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(await read(), { count: 1, soonest: 2 }, "held through the outage");
+  t.ms += CERTS_RETRY_MS;
+  await read();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(await read(), { count: 1, soonest: 2 }, "still held on the next failed retry");
+  assert.equal(t.calls, 3, "the retry interval still applies");
+  status = "ok";
+  t.ms += CERTS_RETRY_MS;
+  await read();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(await read(), { count: 1, soonest: 2 });
+});
+
+test("an outage with a throwing fetch also holds the last good warning", async () => {
+  let boom = false;
+  const { t, read } = reader(async () => { if (boom) throw new Error("down"); return snap([2]); });
+  await read();
+  boom = true;
+  t.ms = CERTS_TTL_MS;
+  await read();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(await read(), { count: 1, soonest: 2 });
 });
 
 test("two reads inside the hour call the snapshot once", async () => {

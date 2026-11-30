@@ -12,10 +12,10 @@ export interface ExpiringCerts {
   soonest: number | null;
 }
 
-/** Not-ok snapshots (not set up, unreachable, login refused) count 0: the Proxy page already says so. A null daysLeft is never counted. */
+/** Not-ok snapshots (not set up, unreachable, login refused) count 0: the Proxy page already says so. A null daysLeft and a certificate no enabled route uses are never counted. */
 export function expiringCerts(s: Pick<ProxyManagerSnapshot, "status" | "certificates">): ExpiringCerts {
   if (s.status !== "ok") return { count: 0, soonest: null };
-  const left = s.certificates.map((c) => c.daysLeft).filter((d): d is number => d !== null && d < WARN_DAYS);
+  const left = s.certificates.filter((c) => c.inUse).map((c) => c.daysLeft).filter((d): d is number => d !== null && d < WARN_DAYS);
   return { count: left.length, soonest: left.length ? Math.min(...left) : null };
 }
 
@@ -44,11 +44,16 @@ export function cachedExpiringCerts(
     now,
     isValid: (r) => r.ok || now() - r.at < CERTS_RETRY_MS,
     load: async () => {
+      // An outage keeps the last good reading (still retried every CERTS_RETRY_MS) so a real warning does not vanish while NPM is down.
+      const held = (): Reading => {
+        const { count, soonest } = memo.peek() ?? { count: 0, soonest: null }; // a held reading carries the good values, a first failure carries 0
+        return { count, soonest, ok: false, at: now() };
+      };
       try {
         const snap = await fetchSnapshot();
-        return { ...expiringCerts(snap), ok: snap.status === "ok", at: now() };
+        return snap.status === "ok" ? { ...expiringCerts(snap), ok: true, at: now() } : held();
       } catch {
-        return { count: 0, soonest: null, ok: false, at: now() };
+        return held();
       }
     },
   });

@@ -57,7 +57,7 @@ const STATES = [
   ["proxy", "unauthorized", "Token rejected", "rejected", null],
   ["proxy", "unreachable", "Not answering", "isn’t answering", null],
   ["proxy", "calm", "All up", "All 12 routes are up. The next certificate to expire is app1.example.test, in 41 days.", null],
-  ["proxy", "healthUnknown", "Up", "10 routes are up; 2 have no health result yet.", null],
+  ["proxy", "healthUnknown", "Up", "10 routes are up; 1 has no health result yet.", null],
   ["proxy", "routesDown", "2 down", "2 routes are down: app3.example.test, app5.example.test.", "routes"],
   ["proxy", "certUnder7", "Cert expiring", "The certificate for app1.example.test expires in 3 days.", "certs"],
   ["proxy", "certUnder30", "Cert soon", "The certificate for app1.example.test expires in 21 days.", "certs"],
