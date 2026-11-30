@@ -1,3 +1,5 @@
+import { FUTURE_SKEW_MS } from "./backup-status.ts";
+
 export function formatBytes(n: number | undefined | null, digits = 1): string {
   if (n == null || !Number.isFinite(n)) return "—";
   // Rounded, not raw: every other branch is fixed to `digits`, and callers now
@@ -91,6 +93,7 @@ export function relativeTime(iso: string | number | Date): string {
   const then = new Date(iso).getTime();
   if (isNaN(then)) return "—";
   const diff = Date.now() - then;
+  if (diff < -FUTURE_SKEW_MS) return "ahead of this server";
   const mins = Math.floor(diff / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m ago`;

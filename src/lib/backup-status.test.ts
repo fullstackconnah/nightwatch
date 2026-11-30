@@ -53,6 +53,16 @@ describe("parseBackupStatus", () => {
 });
 
 describe("summarizeBackup", () => {
+  it("a stamp 30 days ahead is late, and a check 30 days ahead is stale [H185]", () => {
+    const s = summary(file({ checkedAgo: -30 * 24 * HOUR, backup: { at: iso(-30 * 24 * HOUR) } }));
+    assert.equal(s.checkStale, true);
+    assert.equal(s.items[0].state, "STALE");
+  });
+  it("a stamp 3 minutes ahead is clock skew and stays OK [H185]", () => {
+    const s = summary(file({ checkedAgo: -3 * 60_000, backup: { at: iso(-3 * 60_000) } }));
+    assert.equal(s.checkStale, false);
+    assert.equal(s.items[0].state, "OK");
+  });
   it("an OK item with no timestamp is STALE", () => {
     const s = summary(file({ backup: { at: null } }));
     assert.equal(s.items[0].state, "STALE");

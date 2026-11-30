@@ -98,7 +98,7 @@ export function createQueue(opts: QueueOpts) {
     const root = readJson<{ version: number; jobs: JobRecord[] }>(file, true);
     const jl = root?.jobs ?? [];
     // A parsed file of the wrong shape ({"jobs":"x"}, [null], []) is as unreadable as bad JSON.
-    if ((root !== null && (typeof root !== "object" || Array.isArray(root))) || !Array.isArray(jl) || jl.some((r) => r === null || typeof r !== "object" || !["id", "state", "path"].every((k) => typeof r[k as "id"] === "string" && r[k as "id"] !== ""))) throw new Error("jobs.json has the wrong shape");
+    if ((root !== null && (typeof root !== "object" || Array.isArray(root))) || !Array.isArray(jl) || jl.some((r) => r === null || typeof r !== "object" || !["id", "state", "path"].every((k) => typeof r[k as "id"] === "string" && r[k as "id"] !== "") || ["heldUntil", "createdAt", "finishedAt"].some((k) => { const v = (r as unknown as Record<string, unknown>)[k]; return v != null && !(typeof v === "string" && Number.isFinite(Date.parse(v))); }))) throw new Error("jobs.json has the wrong shape");
     loaded = jl;
   } catch (e) {
     unreadable = true;
@@ -261,7 +261,8 @@ export function createQueue(opts: QueueOpts) {
     if (!opts.ready().ready) return 0; // F5: with the drive gone the delete would fail quietly and the job read as purged
     let n = 0;
     for (const r of heldJobs()) {
-      if (Date.parse(r.heldUntil as string) >= now().getTime()) continue;
+      const t = Date.parse(r.heldUntil as string);
+      if (!(Number.isFinite(t) && t < now().getTime())) continue; // an unparsable hold is never due
       try {
         purgeHold(opts.guard, plan(r));
         patch(r.id, { state: "purged" });
