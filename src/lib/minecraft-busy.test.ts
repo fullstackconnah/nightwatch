@@ -115,14 +115,13 @@ test("settings checks the base version before it saves; process names reload on 
 
 test("after a manager timeout the message says when the hold ends, in local 24 h time", async () => {
   const { mock } = await import("node:test");
-  const { holdAfterTimeout, TIMEOUT_GRACE_MS } = await import("./minecraft-busy.ts");
+  const { holdAfterTimeout, TIMEOUT_GRACE_MS, hhmm: fmt } = await import("./minecraft-busy.ts");
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
     const release = tryBegin("upload")!;
     assert.equal(busyMessage(), "Another Minecraft job is running (upload). Try again when it finishes.");
     holdAfterTimeout(release);
-    const end = new Date(Date.now() + TIMEOUT_GRACE_MS);
-    const hhmm = `${String(end.getHours()).padStart(2, "0")}:${String(end.getMinutes()).padStart(2, "0")}`;
+    const hhmm = fmt(Date.now() + TIMEOUT_GRACE_MS); // Sydney time (the hhmm test pins it); CI runs in UTC
     assert.equal(busyMessage(), `The last Minecraft job timed out, so new jobs wait until about ${hhmm} in case it is still running.`);
     mock.timers.tick(TIMEOUT_GRACE_MS);
     assert.equal(isBusy(), false);
