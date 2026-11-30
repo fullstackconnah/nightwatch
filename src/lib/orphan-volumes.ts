@@ -13,9 +13,15 @@ export function isOrphanVolume(
 /** Thrown when some removals failed; the volumes that did go are already gone. */
 export class VolumePruneError extends Error {
   removed: number;
-  constructor(removed: number, total: number) {
-    super(`Removed ${removed} of ${total} volumes. Docker refused to remove the rest.`);
+  deadline: boolean;
+  constructor(removed: number, total: number, deadline = false) {
+    super(
+      deadline
+        ? `Removed ${removed} of ${total} volumes, then Docker stopped answering. The rest may still have gone through.`
+        : `Removed ${removed} of ${total} volumes. Docker refused to remove the rest.`,
+    );
     this.removed = removed;
+    this.deadline = deadline;
   }
 }
 
@@ -25,16 +31,24 @@ export class VolumePruneError extends Error {
 export async function removeVolumes(
   names: readonly string[],
   remove: (name: string) => Promise<void>,
-): Promise<{ removed: string[]; skipped: string[]; failed: string[]; firstError?: unknown }> {
+): Promise<{ removed: string[]; skipped: string[]; failed: string[]; firstError?: unknown; deadline?: boolean }> {
   const removed: string[] = [];
   const skipped: string[] = [];
   const failed: string[] = [];
   let firstError: unknown;
+  let deadline = false;
   for (const name of names) {
     try {
       await remove(name);
       removed.push(name);
     } catch (e) {
+      // A deadline means Docker stopped answering: more removes would only pile on, so stop here.
+      if ((e as { code?: string } | null)?.code === "ABORT_ERR") {
+        if (failed.length === 0) firstError = e;
+        failed.push(name);
+        deadline = true;
+        break;
+      }
       const status = (e as { statusCode?: number }).statusCode;
       if (status === 409 || status === 404) skipped.push(name);
       else {
@@ -44,17 +58,17 @@ export async function removeVolumes(
       }
     }
   }
-  return failed.length > 0 ? { removed, skipped, failed, firstError } : { removed, skipped, failed };
+  return failed.length > 0 ? { removed, skipped, failed, firstError, ...(deadline && { deadline }) } : { removed, skipped, failed };
 }
 
 /** What to throw after removeVolumes: nothing if all went; Docker's own error if none was removed
  *  (keeps the proxy 403 hint); a partial-removal error only when some volumes did go. */
 export function pruneFailure(
-  res: { removed: string[]; failed: string[]; firstError?: unknown },
+  res: { removed: string[]; failed: string[]; firstError?: unknown; deadline?: boolean },
   total: number,
 ): unknown {
   if (res.failed.length === 0) return undefined;
-  return res.removed.length === 0 ? res.firstError : new VolumePruneError(res.removed.length, total);
+  return res.removed.length === 0 ? res.firstError : new VolumePruneError(res.removed.length, total, !!res.deadline);
 }
 
 /** Names of volumes mounted by any container, running or stopped. */

@@ -15,14 +15,15 @@ import {
   heldMembers,
   snapAfterWrite,
   pillText,
+  pruneResultText,
   reclaimPrefix,
   type Chore,
   type ChoreId,
   type ChoreInput,
   type ImageItem,
 } from "@/lib/docker-chores";
-import type { TiledContainer } from "@/lib/client";
 import type { PruneResult } from "@/lib/docker";
+import type { TiledContainer } from "@/lib/client";
 import { cn } from "@/lib/utils";
 import { ContainerRow, FoldList, ImageRow, Size, VolumeRow, imageName } from "./rows";
 import { useCountTo, useFlip } from "./motion";
@@ -60,6 +61,7 @@ export function Chores(p: ChoresProps) {
   const [open, setOpen] = useState<Set<ChoreId>>(new Set());
   const [snaps, setSnaps] = useState<Partial<Record<ChoreId, string[] | null>>>({});
   const [ownerGone, setOwnerGone] = useState<Set<string>>(new Set());
+  const [doneNote, setDoneNote] = useState<Partial<Record<ChoreId, string>>>({});
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const rk = useRef(createRanker()).current;
@@ -138,7 +140,12 @@ export function Chores(p: ChoresProps) {
     };
   }
   const imageDeleted = (chore: ChoreId, id: string, _r: ImageDeleteResult) => ownerWrite(chore, id)();
-  const pruned = (chore: ChoreId, _r: PruneResult) => {
+  const pruned = (chore: ChoreId, r?: PruneResult) => {
+    // The prune row unmounts once its list is empty, so the result lives in the chore note instead.
+    // No result (a failed prune) or an empty text clears the note, so a stale "Removed 2" never outlives a later failure.
+    const target = PRUNE[chore]?.target;
+    const text = r && target ? pruneResultText(target, r) : "";
+    setDoneNote((s) => ({ ...s, [chore]: text || undefined }));
     void p.refresh().finally(() => setSnaps((s) => snapAfterWrite(s, chore, latest.current[chore])));
   };
 
@@ -215,7 +222,11 @@ export function Chores(p: ChoresProps) {
                     )}
                     {c.count > 0 && c.kind !== "cache" && <span className="dk-count font-mono">{c.count}</span>}
                   </h3>
-                  <p className="dk-note">{err || (c.count > 0 || c.kind === "cache" ? c.note : emptyNote(c))}</p>
+                  <p className="dk-note">
+                    {/* Always mounted (empty = no size), so the live region exists before its text arrives. */}
+                    <span role="status">{doneNote[c.id] ? `${doneNote[c.id]}. ` : ""}</span>
+                    {err || (c.count > 0 || c.kind === "cache" ? c.note : emptyNote(c))}
+                  </p>
                 </div>
                 <div className="dk-chore-size">
                   {c.kind === "cache" || c.id === "stopped" ? null : (
@@ -229,7 +240,9 @@ export function Chores(p: ChoresProps) {
                       itemLabel={prune.label}
                       count={c.count}
                       bytes={c.bytes}
+                      onStart={() => setDoneNote((s) => ({ ...s, [c.id]: undefined }))}
                       onPruned={(r) => pruned(c.id, r)}
+                      onFailed={() => pruned(c.id)}
                     />
                   )}
                   {isOpen && (

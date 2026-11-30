@@ -3635,6 +3635,8 @@ body {
 .dk-size { display: inline-block; min-width: 9ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--color-ink); white-space: nowrap; }
 .dk-size[data-pending="1"] { color: var(--color-ink-faint); }
 .dk-chore-act { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; }
+/* The prune confirm sentence is long: give it its own full-width row so the title and note keep their width. */
+.dk-chore-head:has(.nw-confirm) .dk-chore-act { grid-column: 1 / -1; }
 /* The pill's slot exists from first paint (hidden), so it appearing moves nothing. */
 .dk-new { color: var(--color-accent); font-variant-numeric: tabular-nums; }
 .dk-new[data-visible="0"] { visibility: hidden; }

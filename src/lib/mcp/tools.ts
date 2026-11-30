@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { ACTION_TIMEOUT_MESSAGE, isDeadlineError } from "@/lib/docker-deadline";
 import { isProtectedContainer, MCP_ALLOWED_ON_PROTECTED } from "@/lib/protected-containers";
 import { busyMessage, guardsMinecraftStart, tryBegin } from "@/lib/minecraft-busy";
+import { clip } from "./errors";
 import { listContainers, performContainerAction, type ContainerAction } from "@/lib/docker";
 
 /**
@@ -83,7 +84,7 @@ function extractContainerName(args: unknown): string | null {
 export async function callTool(name: string, args: unknown): Promise<McpToolResult> {
   const action = Object.hasOwn(ACTION_BY_TOOL, name) ? ACTION_BY_TOOL[name] : undefined;
   if (!action) {
-    return textResult(`Unknown tool "${name}". Known tools: ${Object.keys(ACTION_BY_TOOL).join(", ")}.`, true);
+    return textResult(`Unknown tool "${clip(name)}". Known tools: ${Object.keys(ACTION_BY_TOOL).join(", ")}.`, true);
   }
 
   const containerName = extractContainerName(args);
@@ -95,10 +96,10 @@ export async function callTool(name: string, args: unknown): Promise<McpToolResu
     const containers = await listContainers();
     const container = containers.find((c) => c.name === containerName);
     if (!container) {
-      return textResult(`No container named "${containerName}" found.`, true);
+      return textResult(`No container named "${clip(containerName)}" found.`, true);
     }
     if (!MCP_ALLOWED_ON_PROTECTED.includes(action) && isProtectedContainer(container, hostname())) {
-      return textResult(`Refused: "${containerName}" is part of nightwatch's own control plane (nightwatch, its socket proxy or Dockge), so only start is allowed on it.`, true);
+      return textResult(`Refused: "${clip(containerName)}" is part of nightwatch's own control plane (nightwatch, its socket proxy or Dockge), so only start is allowed on it.`, true);
     }
     // Same guard as the lifecycle route: no start or restart of minecraft mid-restore.
     const release = guardsMinecraftStart(action, container.name) ? tryBegin("start") : () => {};

@@ -24,7 +24,13 @@ const OWN = { Id: "a".repeat(64), Names: ["/homelab-dashboard"], Image: "nightwa
 const PLEX = { Id: "b".repeat(64), Names: ["/plex"], Image: "plex:latest", State: "running", Status: "Up 1 hour", Labels: {}, Ports: [], Created: 1 };
 const daemon = http.createServer((req, res) => {
   seen.push(`${req.method} ${req.url}`);
-  if (req.method === "GET" && req.url?.startsWith("/containers/json")) {
+  if (req.method === "GET" && req.url?.includes("/logs")) {
+    const line = Buffer.from(["started ok", "DB_PASSWORD=hunter2-secret-value", ""].join("\n"));
+    const head = Buffer.alloc(8);
+    head[0] = 1;
+    head.writeUInt32BE(line.length, 4);
+    res.end(Buffer.concat([head, line]));
+  } else if (req.method === "GET" && req.url?.startsWith("/containers/json")) {
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify([OWN, PLEX]));
   } else {
@@ -48,6 +54,8 @@ delete process.env.MCP_TOKEN;
 const { callTool } = await import("./tools.ts");
 const { handleJsonRpcRequest, parseJsonRpcRequest } = await import("./protocol.ts");
 const { JSON_RPC_ERROR_CODES, McpError } = await import("./errors.ts");
+const { listResources, readResource } = await import("./resources.ts");
+const { warnIfShortToken, resetShortTokenWarning } = await import("./token-warning.ts");
 const { NextRequest } = await import("next/server");
 const route = await import("../../app/api/mcp/route.ts");
 
@@ -187,5 +195,88 @@ describe("POST /api/mcp", () => {
     const over = await post(ping, { ...auth, "content-length": String(256 * 1024 + 1) });
     assert.equal(over.status, 413);
     assert.equal((await over.json()).error.code, JSON_RPC_ERROR_CODES.INVALID_REQUEST);
+  });
+});
+
+describe("hunt 193 hardening", () => {
+  const long = "x".repeat(5000);
+
+  it("rejects an id that is not a string, number or null, and echoes a string or number id", async () => {
+    for (const id of [{}, [], true]) {
+      assert.throws(() => parseJsonRpcRequest({ jsonrpc: "2.0", id, method: "ping" }), (e) => e instanceof McpError && e.code === JSON_RPC_ERROR_CODES.INVALID_REQUEST, JSON.stringify(id));
+    }
+    for (const id of ["a", 7, null]) assert.equal((await handleJsonRpcRequest(parseJsonRpcRequest({ jsonrpc: "2.0", id, method: "ping" })))?.id, id);
+  });
+
+  it("cuts a caller-supplied name echoed in an error to 100 characters", async () => {
+    assert.ok(text(await callTool(long, { name: "plex" })).length < 200);
+    assert.ok(text(await callTool("container_stop", { name: long })).length < 200);
+    const method = await handleJsonRpcRequest({ jsonrpc: "2.0", id: 1, method: long });
+    assert.ok((method?.error?.message.length ?? 9999) < 200);
+    await assert.rejects(readResource("nightwatch://nope/" + long), (e: InstanceType<typeof McpError>) => e.message.length < 200);
+    await assert.rejects(readResource("nightwatch://logs/" + long), (e: InstanceType<typeof McpError>) => e.message.length < 200);
+  });
+
+  it("answers 401 with WWW-Authenticate for every non-bearer shape, and accepts a lower-case scheme", async () => {
+    process.env.MCP_TOKEN = "test-only-mcp-token-0123456789";
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" });
+    const post = (url: string, headers: Record<string, string> = {}) =>
+      route.POST(new NextRequest(url, { method: "POST", body, headers: { "content-length": String(body.length), ...headers } }));
+    const bad: [string, Record<string, string>][] = [
+      ["http://localhost/api/mcp", { authorization: "" }],
+      ["http://localhost/api/mcp", { authorization: "Bearer" }],
+      ["http://localhost/api/mcp", { authorization: "Bearer   " }],
+      ["http://localhost/api/mcp", { authorization: "Basic test-only-mcp-token-0123456789" }],
+      ["http://localhost/api/mcp?token=test-only-mcp-token-0123456789", {}],
+      ["http://localhost/api/mcp", { cookie: "hd_session=test-only-mcp-token-0123456789" }],
+    ];
+    for (const [url, h] of bad) {
+      const r = await post(url, h);
+      assert.equal(r.status, 401, JSON.stringify(h) + url);
+      assert.equal(r.headers.get("www-authenticate"), "Bearer");
+    }
+    assert.equal((await post("http://localhost/api/mcp", { authorization: "bearer test-only-mcp-token-0123456789" })).status, 200);
+    delete process.env.MCP_TOKEN;
+  });
+
+  it("warns once per process about a short token and never about a long one", () => {
+    const warns: string[] = [];
+    const orig = console.warn;
+    console.warn = (m: string) => void warns.push(m);
+    resetShortTokenWarning();
+    try {
+      warnIfShortToken("x".repeat(24));
+      assert.equal(warns.length, 0);
+      warnIfShortToken("short");
+      warnIfShortToken("short2");
+      assert.deepEqual(warns, ["MCP token is shorter than 24 characters; generate a new one in Settings."]);
+    } finally {
+      console.warn = orig;
+    }
+  });
+});
+
+describe("resources", () => {
+  it("lists the static JSON resources and one log resource per running container", async () => {
+    const uris = (await listResources()).map((r) => r.uri);
+    assert.deepEqual(uris.slice(0, 3), ["nightwatch://containers", "nightwatch://telemetry", "nightwatch://smart"]);
+    assert.ok(uris.includes("nightwatch://logs/plex"));
+  });
+
+  it("reads the containers resource as JSON", async () => {
+    const r = await readResource("nightwatch://containers");
+    assert.equal(r.mimeType, "application/json");
+    assert.deepEqual(JSON.parse(r.text).map((c: { name: string }) => c.name).sort(), ["homelab-dashboard", "plex"]);
+  });
+
+  it("answers invalid params for a malformed % escape and not-found for an unknown container", async () => {
+    await assert.rejects(readResource("nightwatch://logs/%E0%A4%A"), (e: InstanceType<typeof McpError>) => e.code === JSON_RPC_ERROR_CODES.INVALID_PARAMS);
+    await assert.rejects(readResource("nightwatch://logs/nope"), (e: InstanceType<typeof McpError>) => e.code === JSON_RPC_ERROR_CODES.RESOURCE_NOT_FOUND);
+  });
+
+  it("passes log text through redactLogText", async () => {
+    const r = await readResource("nightwatch://logs/plex");
+    assert.match(r.text, /started ok/);
+    assert.doesNotMatch(r.text, /hunter2-secret-value/);
   });
 });

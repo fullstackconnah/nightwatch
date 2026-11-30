@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clampLogsTail, isContainerId } from "@/lib/container-id";
+import { capLogText, clampLogsTail, isContainerId } from "@/lib/container-id";
 import { containerLogs } from "@/lib/docker";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   if (!isContainerId(id)) return NextResponse.json({ error: "invalid container id" }, { status: 400 });
   const tail = clampLogsTail(req.nextUrl.searchParams.get("tail"));
   try {
-    return NextResponse.json({ logs: await containerLogs(id, tail) });
+    return NextResponse.json({ logs: capLogText(await containerLogs(id, tail)) });
   } catch (e) {
     console.error("docker logs failed", e);
     const status = (e as { statusCode?: number }).statusCode === 404 ? 404 : 502;

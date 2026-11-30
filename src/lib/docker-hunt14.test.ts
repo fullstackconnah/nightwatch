@@ -73,3 +73,13 @@ test("A1: a dangling image a container uses is not counted as dangling", () => {
   assert.equal(r.danglingBytes, 20);
   assert.equal(r.unusedBytes, 50);
 });
+
+test("H191: a deadline on a list call before any remove answers 504 'Nothing was removed'", () => {
+  assert.match(ROUTE("prune"), /PRUNE_NOT_STARTED_MESSAGE/);
+  assert.match(ROUTE("prune"), /phase === "list"/);
+  assert.match(read("lib/docker.ts"), /phase: "list"/);
+});
+
+test("H191: a volume deadline after some removes answers 504 via VolumePruneError.deadline", () => {
+  assert.match(ROUTE("prune"), /e\.deadline/);
+});
