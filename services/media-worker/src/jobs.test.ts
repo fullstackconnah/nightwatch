@@ -591,7 +591,7 @@ describe("a failed jobs.json write (H177)", () => {
     assert.equal(q.get(a.id)?.state, "encoding");
   });
 
-  it("writes break while A runs: B stays queued, runs once (no loop), and a later pump starts it", { skip: SKIP_OFF_LINUX }, async () => {
+  it("writes break while A runs: B stays queued and is not started (queue held), and a later pump after writes recover starts it", { skip: SKIP_OFF_LINUX }, async () => {
     const calls: string[] = [];
     let q!: ReturnType<typeof make>["q"];
     ({ q } = make({
@@ -607,11 +607,11 @@ describe("a failed jobs.json write (H177)", () => {
     await tick(); await tick();
     assert.equal(q.get(a.id)?.state, "failed");
     assert.equal(q.get(b.id)?.state, "queued");
-    assert.equal(calls.filter((c) => c === b.id).length, 1);
+    assert.equal(calls.filter((c) => c === b.id).length, 0);
     fixWrite();
     q.pump();
     await tick(); await tick();
-    assert.equal(calls.filter((c) => c === b.id).length, 2);
+    assert.equal(calls.filter((c) => c === b.id).length, 1);
     assert.equal(q.get(b.id)?.state, "encoding");
   });
 
