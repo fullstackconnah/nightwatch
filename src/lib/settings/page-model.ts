@@ -102,7 +102,7 @@ export function settingsModel(i: ModelInput): Model {
   const { integrations: ig, system, meta } = data;
   // a hand-edited rule may lack the array or hold junk entries: count only object rows
   const drillStored = validStoredDrill(data.config.restoreTestedOn); // a hand-edited bad date reads as not recorded
-  const savedBins =(Array.isArray(data.config.bins?.collections) ? data.config.bins.collections : []).filter((c) => c && typeof c === "object").length;
+  const savedBins = (Array.isArray(data.config.bins?.collections) ? data.config.bins.collections : []).filter((c) => c && typeof c === "object").length;
   const counted = [ig.homeassistant.configured, ig.npm.configured, ig.forgejo.configured, ig.github.configured, ig.minecraft.configured, ig.media.configured, ig.calendar.configured, savedBins > 0];
   const setUp = counted.filter(Boolean).length;
   const stamps: [string, string | null | undefined][] = [
