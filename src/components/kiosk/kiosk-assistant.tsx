@@ -6,9 +6,8 @@
    manager has no proxy host in front of it (verified: its proxy_host
    directory is empty, and https on that port refuses). That is a non-
    localhost insecure origin, so the browser blocks both
-   `navigator.mediaDevices.getUserMedia` and SpeechRecognition. Every voice
-   path is therefore unavailable on the wall tablet regardless of how it is
-   written, so the text field is the only control.
+   `navigator.mediaDevices.getUserMedia` and SpeechRecognition, so the text
+   field is the only control.
 
    Device control does not go through a model: /kiosk/api/assistant matches
    intents deterministically server-side. See src/lib/kiosk-intent.ts for why. */

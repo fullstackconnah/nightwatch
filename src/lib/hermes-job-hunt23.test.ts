@@ -1,9 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { mapJobBody } from "./hermes-job-map.ts";
-import { shouldKeepPolling } from "./hermes-poll.ts";
 
 test("F12: an unknown non-empty state is still running", () => {
   assert.equal(mapJobBody({ state: "queued", kind: "ask" }).state, "running");
@@ -27,16 +24,4 @@ test("pol46: a job's error is redacted and cut to 500 before it reaches the page
   assert.ok(leaked && !leaked.includes("abc123def456"));
   assert.ok((mapJobBody({ state: "error", error: "x".repeat(2000) }).error ?? "").length <= 500);
   assert.equal(mapJobBody({ state: "error", error: "model not found" }).error, "model not found");
-});
-
-test("F11: unreachable retries inside the deadline, 404 and the deadline stop", () => {
-  assert.equal(shouldKeepPolling("unreachable", 1000, 2000), true);
-  assert.equal(shouldKeepPolling("unreachable", 2000, 2000), false);
-  assert.equal(shouldKeepPolling("not-found", 1000, 2000), false);
-  assert.equal(shouldKeepPolling("unauthorized", 1000, 2000), false);
-});
-
-test("F11: askHermes uses the retry decision", () => {
-  const route = readFileSync(fileURLToPath(new URL("../app/kiosk/api/assistant/route.ts", import.meta.url)), "utf8");
-  assert.match(route, /shouldKeepPolling\(/);
 });

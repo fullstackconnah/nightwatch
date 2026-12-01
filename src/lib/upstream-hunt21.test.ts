@@ -11,7 +11,6 @@ const oidc = src("./oidc.ts");
 const client = src("./integration-client.ts");
 const widgetTypes = src("./widgets/types.ts");
 const npm = src("./npm.ts");
-const voice = src("./voice.ts");
 
 test("H21U F1: one-shot docker calls carry a deadline, the pull an idle guard", () => {
   assert.match(docker, /^\s+const raw = await docker\.listContainers\(\{ all: true, abortSignal: AbortSignal\.timeout\(DOCKER_CALL_MS\) \}\);/m);
@@ -51,10 +50,4 @@ test("H21U F4: integration and widget helpers read capped", () => {
 test("H21U F5/F6: npm detail has no url, probe cancels its body", () => {
   assert.doesNotMatch(npm, /for \$\{url\}/);
   assert.match(npm, /^\s+r\.body\?\.cancel\(\)\.catch\(\(\) => \{\}\);/m);
-});
-
-test("H21U F7: voice keeps the upstream body server-side", () => {
-  assert.equal((voice.match(/detail: `Voice server returned HTTP \$\{res\.status\}\.`/g) ?? []).length, 2);
-  assert.doesNotMatch(voice, /\.slice\(0, 200\)/);
-  assert.match(voice, /console\.error\(`\[voice\]/);
 });

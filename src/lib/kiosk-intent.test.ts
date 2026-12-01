@@ -115,11 +115,8 @@ describe("matchIntent", () => {
       });
     });
 
-    it("ask passes an unmatched question through unchanged", () => {
-      assert.deepEqual(matchIntent("What is the weather like today", house), {
-        kind: "ask",
-        question: "What is the weather like today",
-      });
+    it("an unmatched question is unresolved, never sent anywhere", () => {
+      assert.deepEqual(matchIntent("What is the weather like today", house), { kind: "unresolved", say: "I can only help with the lights, rooms and scenes." });
     });
 
     it("unresolved answers empty input with a prompt to repeat", () => {
@@ -193,10 +190,7 @@ describe("matchIntent", () => {
     });
 
     it("a temperature outside 5 to 35 is not climate.temp", () => {
-      assert.deepEqual(matchIntent("Set the office AC to 40", house), {
-        kind: "ask",
-        question: "Set the office AC to 40",
-      });
+      assert.deepEqual(matchIntent("Set the office AC to 40", house), { kind: "unresolved", say: "I can only help with the lights, rooms and scenes." });
     });
 
     it("null entities (nothing loaded yet) answer without throwing", () => {
@@ -204,13 +198,6 @@ describe("matchIntent", () => {
         kind: "unresolved",
         say: "I couldn't find that light.",
       });
-    });
-
-    it("an ask question is capped at 500 characters", () => {
-      const long = "x".repeat(600);
-      const out = matchIntent(long, house);
-      assert.equal(out.kind, "ask");
-      assert.equal(out.kind === "ask" ? out.question.length : -1, 500);
     });
   });
 

@@ -61,10 +61,8 @@ describe("unreadable settings, remaining integrations", () => {
     assert.equal(bad.status === "unconfigured" ? bad.detail : "", UNREADABLE);
   });
 
-  // voice, forgejo and jellyfin import through the "@/" alias, which node:test can't load: their wiring is pinned by source.
-  it("voice, forgejo and jellyfin route their unconfigured detail through the helper", () => {
-    assert.doesNotMatch(src("./voice.ts"), /detail: VOICE_UNCONFIGURED_DETAIL\b/);
-    assert.match(src("./voice.ts"), /unconfiguredDetail\(VOICE_UNCONFIGURED_DETAIL\)/);
+  // forgejo and jellyfin import through the "@/" alias, which node:test can't load: their wiring is pinned by source.
+  it("forgejo and jellyfin route their unconfigured detail through the helper", () => {
     assert.match(src("./forgejo.ts"), /unconfiguredDetail\(/);
     assert.match(src("./jellyfin.ts"), /unconfiguredDetail\(/);
   });

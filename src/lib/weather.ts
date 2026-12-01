@@ -10,7 +10,7 @@ import { localDateString } from "./local-time.ts";
  * Open-Meteo is free and keyless, so there is no "unauthorized" status in
  * this module's vocabulary — only the "unconfigured" (no `display` block in
  * config.json) / "unreachable" (transport failure or non-2xx) / "ok" split
- * that ha.ts and hermes-ctl.ts also use. Coordinates are read from config and
+ * that ha.ts also uses. Coordinates are read from config and
  * NEVER echoed back in the response (see WeatherResponse) — the LAN-facing
  * kiosk only needs the place name, not the owner's exact lat/lon.
  */

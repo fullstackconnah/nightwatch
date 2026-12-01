@@ -63,24 +63,11 @@ describe("hunt 61: hermes job id", () => {
     for (const ok of ["job-1", "abc_DEF-123", "a".repeat(128)]) assert.ok(JOB_ID_RE.test(ok), ok);
     for (const bad of ["..", ".", "a/b", "", "a".repeat(129), "a b"]) assert.ok(!JOB_ID_RE.test(bad), bad);
   });
-  it("the jobs route rejects before any outbound call", () => {
-    const s = src("src/app/api/hermes-ctl/jobs/[id]/route.ts");
-    assert.ok(s.indexOf("JOB_ID_RE.test(id)") > 0);
-    assert.ok(s.indexOf("JOB_ID_RE.test(id)") < s.indexOf("getHermesJob(id)"));
-    assert.match(s, /status: 400/);
-  });
 });
 
 describe("hunt 61: source guards", () => {
-  it("run route maps unauthorized to 502, never 401", () => {
-    const s = src("src/app/api/hermes-ctl/run/route.ts");
-    assert.match(s, /case "unauthorized":\s*return 502/);
-    assert.ok(!s.includes("return 401"));
-  });
   for (const [file, cap] of [
     ["src/app/api/mcp/route.ts", "256 * 1024"],
-    ["src/app/api/voice/speak/route.ts", "64 * 1024"],
-    ["src/app/api/hermes-ctl/run/route.ts", "64 * 1024"],
   ] as const) {
     it(`${file} caps the body before req.json()`, () => {
       const s = src(file);

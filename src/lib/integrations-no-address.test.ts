@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 // PR 5 covers /git and /proxy (pages, models, API routes, the lib files and their components).
 const DIRS = [
-  join("app", "api", "hermes-ctl"),
   join("app", "(dash)", "git"), join("lib", "git"), join("app", "api", "git"),
   join("app", "(dash)", "proxy"), join("lib", "proxy"), join("app", "api", "proxy-manager"),
 ];

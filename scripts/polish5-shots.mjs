@@ -36,7 +36,7 @@ async function step(name, fn) {
   }
 }
 
-/** Padded clip of a box; fixed or sticky chrome that only overlaps the padding trims the clip, chrome over the box itself fails the check (same as ask-deadline-shots.mjs). */
+/** Padded clip of a box; fixed or sticky chrome that only overlaps the padding trims the clip, chrome over the box itself fails the check. */
 async function paddedCrop(page, locator, file, viewport) {
   await locator.scrollIntoViewIfNeeded();
   const bb = await locator.boundingBox();

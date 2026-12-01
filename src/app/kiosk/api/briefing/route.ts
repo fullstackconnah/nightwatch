@@ -7,8 +7,7 @@ export const dynamic = "force-dynamic";
 /**
  * Public morning-briefing card for the ambient kiosk display. Same exemption
  * as the rest of /kiosk/api/* (see middleware.ts's PUBLIC_PATHS). getBriefing()
- * never throws and never includes the Hermes bearer token or its base URL in
- * the shapes it returns (digest/news are plain text extracted server-side) —
+ * never throws and returns only plain headline text extracted server-side —
  * this route still wraps it in try/catch as a last line of defense, since a
  * public unauthenticated route must never leak an unhandled error's stack or
  * message.

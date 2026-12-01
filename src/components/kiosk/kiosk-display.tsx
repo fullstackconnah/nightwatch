@@ -23,7 +23,6 @@ import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import {
-  AlertTriangle,
   CalendarDays,
   Cloud,
   CloudDrizzle,
@@ -47,7 +46,7 @@ import { applyWxPreview, conditionWord, isNightGlyph } from "@/lib/kiosk-weather
 import { formatWallClock } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { type SunAirAir, type SunAirInlineItem, type SunAirTone, type SunAirUv, type SunAirView, sunAirView } from "@/lib/kiosk-sun-air";
-import { briefingRefreshMs, briefingTooOld } from "@/lib/briefing-poll";
+import { briefingRefreshMs, briefingTooOld, briefingView } from "@/lib/briefing-poll";
 import { type WeatherViewStatus, weatherViewStatus } from "@/lib/kiosk/view-status";
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
 
@@ -261,29 +260,22 @@ export function useWeatherView(): WeatherView {
 
 /* ── briefing contract ──────────────────────────────────────────────────── */
 
-interface BriefingDigest {
-  headline: string;
-  body: string;
-  actionNeeded: string;
-}
-
 interface BriefingNews {
-  summary?: string;
   headlines: string[];
   source: string;
 }
 
 type BriefingResponse =
-  | { status: "ok"; date: string; digest?: BriefingDigest; news?: BriefingNews }
+  | { status: "ok"; date: string; news?: BriefingNews }
   // The server route reports failure as "unconfigured" (no display block);
   // accept any non-ok literal so a future status never falls through to the
   // ok-render with empty fields.
   | { status: "unavailable" | "unconfigured"; detail?: string };
 
 /** The endpoint is expensive on the first call of the day (~45s) — poll every
- *  10s until content actually lands, then every 30 min (also after
- *  `unavailable`): the server's per-day cache is cheap to poll and rolls the
- *  day itself, so a wall display picks up tomorrow's digest. */
+ *  10s until the first answer lands, then every 30 min (also after
+ *  `unavailable` or an ok with no news): the server's per-day cache is cheap to poll and rolls the
+ *  day itself, so a wall display picks up tomorrow's headlines. */
 export function useKioskBriefing(active: boolean) {
   const swr = useSWR<BriefingResponse>(active ? "/kiosk/api/briefing" : null, briefingFetcher, {
     // old kept data is no data: poll fast again until a fresh answer stamps the time
@@ -454,18 +446,19 @@ export function WeatherBand({ period, weather }: { period: KioskPeriod; weather:
 
 function BriefingCard({ briefing }: { briefing: ReturnType<typeof useKioskBriefing> }) {
   const { data } = briefing;
-  const preparing = !data || (data.status === "ok" && !data.digest && !data.news);
+  const view = briefingView(data);
+  if (view === "none") return null; // ok with no news is steady: no card, no gap
 
   // No box: a hairline top rule groups it with the weather band above
   // instead (redesign-06 §E) — the same "type and space do the grouping"
   // treatment as the hub's sections.
-  if (preparing) {
+  if (!data) {
     return (
-      <section>
+      <section data-kiosk-card="briefing">
         <SectionLabel icon={Newspaper} label="Morning Briefing" />
         <div className="mt-2 flex items-center gap-2 text-xs text-ink-dim">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ink-faint motion-reduce:animate-none" aria-hidden />
-          briefing is being prepared…
+          Headlines are being prepared…
         </div>
       </section>
     );
@@ -473,56 +466,23 @@ function BriefingCard({ briefing }: { briefing: ReturnType<typeof useKioskBriefi
 
   if (data.status !== "ok") {
     return (
-      <section>
+      <section data-kiosk-card="briefing">
         <SectionLabel icon={Newspaper} label="Morning Briefing" />
         <p className="mt-2 text-xs text-ink-faint">Briefing unavailable.</p>
       </section>
     );
   }
 
-  const { digest, news } = data;
-  const actionWarn = Boolean(digest && digest.actionNeeded !== "no");
-  const newsLines = news
-    ? news.summary
-      ? news.summary.split("\n").map((l) => l.replace(/^-\s*/, "").trim()).filter(Boolean)
-      : news.headlines.slice(0, 4)
-    : [];
+  const { news } = data;
 
   return (
-    <section>
+    <section data-kiosk-card="briefing">
       <SectionLabel icon={Newspaper} label="Morning Briefing" />
 
-      {digest && (
-        <div className="mt-2">
-          <div className="text-sm font-semibold text-ink">{digest.headline}</div>
-          {/* The digest body arrives as inline "- x - y - z" prose; on a
-              glance-first surface that reads as a log dump. Split it back
-              into the list it was born as (impeccable layout finding). */}
-          <ul className="mt-1 space-y-1 text-xs text-ink-dim">
-            {digest.body
-              .split(/(?:^|\s)-\s+/)
-              .map((item) => item.trim())
-              .filter(Boolean)
-              .map((item, i) => (
-                <li key={i} className="flex gap-2">
-                  <span aria-hidden className="text-ink-faint">–</span>
-                  <span>{item}</span>
-                </li>
-              ))}
-          </ul>
-          {actionWarn && (
-            <div className="mt-2 flex items-center gap-1.5 text-xs text-warn">
-              <AlertTriangle size={12} aria-hidden />
-              Action needed: {digest.actionNeeded}
-            </div>
-          )}
-        </div>
-      )}
-
       {news && (
-        <div className={digest ? "mt-3 border-t border-line pt-3" : "mt-2"}>
+        <div className="mt-2">
           <ul className="space-y-1">
-            {newsLines.map((line, i) => (
+            {news.headlines.slice(0, 4).map((line, i) => (
               <li key={i} className="text-xs text-ink-dim">
                 {line}
               </li>
@@ -572,8 +532,8 @@ export function KioskDisplay({ period }: { period: KioskPeriod }) {
   const briefing = useKioskBriefing(period === "morning");
   const agenda = useKioskAgenda();
   const bins = useBinNight(period);
-  // The cell stays so the board keeps its shape. The morning briefing always has a card, so it never reads "nothing".
-  const nothingOn = period !== "morning" && !bins && !agenda.view && !agenda.failed;
+  // The cell stays so the board keeps its shape. A morning briefing card (placeholder, headlines or unavailable) counts as content; with none the cell can read "nothing".
+  const nothingOn = (period !== "morning" || briefingView(briefing.data) === "none") && !bins && !agenda.view && !agenda.failed;
 
   return (
     <>

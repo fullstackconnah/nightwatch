@@ -2,9 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { contentLengthError } from "@/lib/upload-limit";
 import { getHaStates, getHiddenSettingsIds, performHaAction } from "@/lib/ha";
 import { kioskVoiceEntities } from "@/lib/ha-settings-entities";
-import { getHermesJob, runHermesJob } from "@/lib/hermes-ctl";
-import { shouldKeepPolling } from "@/lib/hermes-poll";
-import { allowAsk } from "@/lib/kiosk-ask-limit";
 import { matchIntent, type KioskIntent } from "@/lib/kiosk-intent";
 import type { HaActionRequest } from "@/lib/types/ha";
 
@@ -34,7 +31,7 @@ export const dynamic = "force-dynamic";
  *    lights and switches) are filtered out of that fresh read too.
  *  - Temperatures are clamped before they reach HA, mirroring the bounds the
  *    tap surface's own route enforces.
- *  - Nothing leaks: HA and hermes tokens live server-side, and every failure
+ *  - Nothing leaks: the HA token lives server-side, and every failure
  *    returns a flat message rather than an upstream body or a stack.
  */
 
@@ -46,19 +43,11 @@ const MAX_BODY_BYTES = 4096;
 const MIN_TEMP = 5;
 const MAX_TEMP = 35;
 
-/** How long to wait for hermes to answer an open question before giving up.
- *  The ask path is a poll-until-done job; a wall display asking "what's the
- *  weather in Perth" should not hold a request open indefinitely. */
-const ASK_TIMEOUT_MS = 30_000;
-const ASK_POLL_MS = 1500;
-
 interface AssistantResponse {
   ok: boolean;
   /** The sentence to show and speak. Always present, always human-readable. */
   say: string;
   kind: KioskIntent["kind"];
-  /** Only for `ask` — the model's prose answer. */
-  answer?: string;
 }
 
 function reply(body: AssistantResponse, status = 200): NextResponse {
@@ -68,26 +57,6 @@ function reply(body: AssistantResponse, status = 200): NextResponse {
 async function runHaAction(req: HaActionRequest): Promise<{ ok: boolean; status?: string; detail?: string }> {
   const result = await performHaAction(req);
   return result.ok ? { ok: true } : { ok: false, status: result.status, detail: result.detail };
-}
-
-/** Polls a hermes ask job to completion. Returns null on timeout or failure —
- *  the caller turns that into a spoken apology rather than an error page. */
-async function askHermes(question: string): Promise<string | null> {
-  const started = await runHermesJob("ask", question);
-  if (!started.ok) return null;
-  const deadline = Date.now() + ASK_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, ASK_POLL_MS));
-    const job = await getHermesJob(started.jobId);
-    if (!job.ok) {
-      // One transient unreachable no longer ends the ask; a 404 (job gone) still does.
-      if (shouldKeepPolling(job.status, Date.now(), deadline)) continue;
-      return null;
-    }
-    if (job.job.state === "done") return job.job.result?.body ?? job.job.result?.title ?? null;
-    if (job.job.state === "error") return null;
-  }
-  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -173,24 +142,8 @@ export async function POST(req: NextRequest) {
       /* Container lifecycle has no case here and no intent of its own. It is
          reachable today only through the authenticated dashboard or the
          bearer-gated MCP server, and routing it through an unauthenticated
-         voice surface would be a genuine capability increase rather than a
-         new way to do something the kiosk could already do — which is the
-         line this route holds even under the owner's "open access" choice.
-         Those phrasings therefore fall through to `ask`, where hermes
-         declines them accurately (verified live: it named the container,
-         reported its real state, and pointed at the dashboard). */
-
-      case "ask": {
-        // Each ask starts a Hermes job on a public route; cap it process-wide.
-        const gate = allowAsk();
-        if (!gate.ok) {
-          const say = gate.reason === "daily" ? "That's all the questions I can take today." : "One question at a time. Try again in a few seconds.";
-          return reply({ ok: false, say, kind: intent.kind }, 429);
-        }
-        const answer = await askHermes(intent.question);
-        if (!answer) return reply({ ok: false, say: "I couldn't reach Hermes for that.", kind: intent.kind });
-        return reply({ ok: true, say: answer, kind: intent.kind, answer });
-      }
+         voice surface would be a genuine capability increase. Those phrasings
+         fall through to `unresolved`. */
 
       case "unresolved":
       default:

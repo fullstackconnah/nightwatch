@@ -53,7 +53,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       { status: 400 },
     );
   }
-  // Same test the kiosk-elevation middleware and hermes-ctl/run use: a real session cookie means a full session.
+  // Same test the kiosk-elevation middleware uses: a real session cookie means a full session.
   const hasSession = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value, sessionEpoch());
   if (protectedActionRefused(action, hasSession, true)) {
     // id may be a short id or a name. A failed lookup fails closed (503); an unknown id falls through to Docker's 404.

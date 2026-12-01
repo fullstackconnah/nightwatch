@@ -7,10 +7,8 @@ import { isPublicPath } from "@/lib/public-paths";
 
 // /kiosk (and its own /kiosk/api/* vitals+counts endpoints) is deliberately
 // public on the LAN — it's an ambient wall display that exposes only host
-// vitals and container health counts. Kiosk speech that matches no intent falls
-// through to a Hermes `ask`, which can read nightwatch MCP resources (container
-// logs included); Hermes is asked to block log reads for ask jobs (vault handover
-// Projects/HermesAIOps/Handovers/2026-10-31-kiosk-ask-logs) and asks are rate limited.
+// vitals and container health counts. Kiosk speech that matches no device intent
+// is declined locally; the assistant makes no network call for it.
 // /api/auth/kiosk
 // (PIN submit + its refresh/lock siblings) must also be reachable from that
 // unauthenticated surface, the same way /api/auth/login is exempted for /login.
@@ -37,7 +35,7 @@ export async function middleware(req: NextRequest) {
   if (isPublicPath(pathname)) return NextResponse.next();
 
   // A real session passes everywhere. A kiosk PIN elevation passes only the
-  // API calls the elevated kiosk makes (container list/lifecycle, voice — see
+  // API calls the elevated kiosk makes (container list/lifecycle — see
   // lib/kiosk-access.ts); anything else it requests is refused like no login.
   const elevation = kioskPinConfigured() ? req.cookies.get(KIOSK_ELEVATION_COOKIE)?.value : undefined; // no PIN: an old elevation is dead
   const ok = await isRequestAuthenticated(

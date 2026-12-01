@@ -51,7 +51,6 @@ export type KioskWidgetId =
   | "lists"
   | "assistant"
   | "news"
-  | "briefing"
   | "weather-outlook"
   | "lights"
   | "scenes"
@@ -212,29 +211,6 @@ function WeatherOutlookWidget({ period, reportEmpty }: { period: KioskPeriod; re
   return <p className="max-w-xl text-center text-base text-ink-dim">{line}</p>;
 }
 
-/* ── briefing (digest headline + action) ─────────────────────────────────── */
-
-function BriefingWidget({ period, reportEmpty }: { period: KioskPeriod; reportEmpty?: (empty: boolean) => void }) {
-  // Same period gate the old inline block used (kiosk-glance.tsx: `period ===
-  // "morning" && digest`) — passing it straight into useKioskBriefing's
-  // `active` means the hook itself never fetches outside the morning window,
-  // reproducing the old cost profile exactly rather than polling all day.
-  const briefing = useKioskBriefing(period === "morning");
-  const data = briefing.data;
-  const digest = data?.status === "ok" ? data.digest : undefined;
-  const empty = !digest || isFailureText(digest.headline);
-  useEmptyReport(empty, reportEmpty);
-  if (empty || !digest) return null;
-
-  const attention = Boolean(digest.actionNeeded && digest.actionNeeded.toLowerCase() !== "no");
-  return (
-    <p className={cn("max-w-xl text-center text-base", attention ? "text-warn" : "text-ink-dim")}>
-      briefing: {digest.headline.replace(/\.$/, "")}
-      {attention && ` — ${digest.actionNeeded.replace(/^yes\s*[—-]?\s*/i, "")}`}
-    </p>
-  );
-}
-
 /* ── news ─────────────────────────────────────────────────────────────────── */
 
 function NewsWidget({ reportEmpty }: { reportEmpty?: (empty: boolean) => void }) {
@@ -245,7 +221,7 @@ function NewsWidget({ reportEmpty }: { reportEmpty?: (empty: boolean) => void })
      three panes because this one reported itself empty.
 
      It costs one fetch, not a poll: useKioskBriefing's refreshInterval already
-     returns 0 once a digest or news payload has arrived, and the server side
+     settles once a news payload has arrived, and the server side
      is a daily cache. At night the band isn't rendered at all (the night
      overlay owns the screen), so this widget is unmounted and fetches
      nothing. */
@@ -255,13 +231,9 @@ function NewsWidget({ reportEmpty }: { reportEmpty?: (empty: boolean) => void })
 
   const lines = useMemo(() => {
     if (!news) return [];
-    const raw = news.summary
-      ? news.summary.split("\n").map((l) => l.replace(/^-\s*/, "").trim()).filter(Boolean)
-      : news.headlines.slice(0, 4);
-    // Suppress the failure-shaped line rather than the whole widget when it's
-    // one line among several (a partial digest failure shouldn't hide real
-    // headlines that did come back), and drop the widget entirely below when
-    // nothing survives the filter.
+    const raw = news.headlines.slice(0, 4);
+    // Suppress a failure-shaped line rather than the whole widget, and drop
+    // the widget entirely below when nothing survives the filter.
     return raw.filter((l) => !isFailureText(l));
   }, [news]);
 
@@ -534,17 +506,9 @@ export const KIOSK_WIDGETS: readonly KioskWidgetDef[] = [
     render: (ctx) => <WeatherOutlookWidget period={ctx.period} reportEmpty={ctx.reportEmpty} />,
   },
   {
-    id: "briefing",
-    label: "Morning briefing",
-    blurb: "The generated digest headline and anything it flags as needing attention.",
-    allow: ["glance", "full"],
-    requires: "briefing",
-    render: (ctx) => <BriefingWidget period={ctx.period} reportEmpty={ctx.reportEmpty} />,
-  },
-  {
     id: "news",
     label: "News",
-    blurb: "Today's headlines, from the generated digest. Shown all day.",
+    blurb: "Today's headlines from your news feeds. Shown all day.",
     allow: ["glance", "full"],
     requires: "briefing",
     render: (ctx) => <NewsWidget reportEmpty={ctx.reportEmpty} />,
