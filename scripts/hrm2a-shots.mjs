@@ -2,8 +2,8 @@
  *
  *   BASE_URL=http://localhost:3006 OUT_DIR=shots node scripts/hrm2a-shots.mjs
  *
- * One crop per state (headlines, no feed answer yet) at 1180x820, plus the numeric checks:
- * the headlines state has no summary element and at least 1 headline row, and no digest text is rendered.
+ * One crop per state (headlines, loading placeholder; ok with no news renders no card, so no crop) at 1180x820, plus the numeric checks:
+ * the headlines state has no summary element and at least 1 headline row and no digest text; loading shows 'Headlines are being prepared…'; empty (ok, no news) renders no briefing card.
  * Setup copied from kiosk-shots.mjs: the sunroom theme pinned to overcast / day, a fixed 07:30 morning clock,
  * and every /kiosk/api/* mocked from the shared fixtures. Exits 1 when a check fails.
  */
@@ -33,7 +33,8 @@ const HEADLINES = {
 };
 const STATES = [
   { name: "headlines", briefing: HEADLINES },
-  { name: "preparing", briefing: { status: "ok", date: "2026-06-15" } },
+  { name: "empty", briefing: { status: "ok", date: "2026-06-15" } },
+  { name: "loading", briefing: null }, // the route never answers: first load
 ];
 
 mkdirSync(OUT_DIR, { recursive: true });
@@ -51,14 +52,22 @@ for (const { name, briefing } of STATES) {
   const page = await context.newPage();
   await page.route("**/kiosk/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/briefing") && briefing === null) return new Promise(() => {}); // hang: no data yet
     const json = path.endsWith("/weather") ? calWeatherFor("ordinary") : path.endsWith("/briefing") ? briefing : (ROUTES[path] ?? QUIET);
     return route.fulfill({ json });
   });
   await page.goto(URL_, { waitUntil: "domcontentloaded" });
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
   const card = page.locator('[data-kiosk-card="briefing"]');
-  await card.waitFor({ state: "attached", timeout: 30_000 });
+  if (name === "empty") await page.waitForTimeout(4000); // nothing to wait on: let the briefing answer land
+  else await card.waitFor({ state: "attached", timeout: 30_000 });
   await page.waitForTimeout(1500);
+
+  if (name === "empty") {
+    check("empty: no briefing card rendered", (await card.count()) === 0);
+    await context.close();
+    continue;
+  }
 
   const rows = await card.locator("ul > li").count();
   const text = await card.innerText();
@@ -69,8 +78,8 @@ for (const { name, briefing } of STATES) {
     check("headlines: no digest text", !/Action needed|Overnight/i.test(text));
     check("headlines: source label shown", /ABC News/i.test(text));
   } else {
-    check("preparing: no headline rows", rows === 0, `rows=${rows}`);
-    check("preparing: placeholder shown", /being prepared/i.test(text));
+    check("loading: no headline rows", rows === 0, `rows=${rows}`);
+    check("loading: placeholder copy is 'Headlines are being prepared…'", text.includes("Headlines are being prepared…"));
   }
   const res = await cropElement(page, card, join(OUT_DIR, `hrm2a-briefing-${name}.png`));
   check(`${name}: crop is clear of chrome`, res.ok, res.ok ? "" : JSON.stringify(res));

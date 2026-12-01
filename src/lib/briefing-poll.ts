@@ -12,6 +12,12 @@ export function briefingTooOld(lastAnsweredAt: number | null, now: number): bool
 
 export function briefingRefreshMs(latest?: { status: string; news?: unknown }): number {
   if (!latest) return BRIEFING_POLL_MS;
-  if (latest.status === "ok" && !latest.news) return BRIEFING_POLL_MS;
   return BRIEFING_SETTLED_MS;
+}
+
+/** What the card renders. Only no data (first load) is "being prepared"; ok with no news is a steady state (no feed, or an empty one) and draws nothing. */
+export function briefingView(data?: { status: string; news?: unknown }): "placeholder" | "none" | "headlines" | "unavailable" {
+  if (!data) return "placeholder";
+  if (data.status !== "ok") return "unavailable";
+  return data.news ? "headlines" : "none";
 }
