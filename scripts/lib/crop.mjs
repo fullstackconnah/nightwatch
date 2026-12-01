@@ -12,6 +12,8 @@ const measure = (el, pad) => {
     const cs = getComputedStyle(e);
     if (cs.position !== "fixed" && cs.position !== "sticky") return null;
     const q = e.getBoundingClientRect();
+    // A click-through layer filling the viewport is a backdrop (kiosk sky, weather, leaks), not chrome: nothing can be moved clear of it.
+    if (cs.pointerEvents === "none" && q.width >= innerWidth && q.height >= innerHeight) return null;
     if (!(q.width > 0 && q.height > 0 && q.left < x + w && q.right > x && q.top < y + h && q.bottom > y)) return null;
     const covers = q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top;
     return { name: e.tagName.toLowerCase() + "." + String(e.className).slice(0, 30), covers, top: q.top, bottom: q.bottom };
