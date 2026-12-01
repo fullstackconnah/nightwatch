@@ -1,5 +1,4 @@
-/** Pure view decisions for the Hermes failed-run panel, the disk scan jobs and the disk growth panel (hunt 12). */
-import { redactLogText } from "./redact.ts";
+/** Pure view decisions for the disk scan jobs and the disk growth panel (hunt 12). */
 import { SERIES_SLOTS } from "./chart-series.ts";
 
 export const SCAN_STATUS_LOST = "Scan status lost. Run the scan again.";
@@ -8,11 +7,6 @@ export const SCAN_STATUS_LOST = "Scan status lost. Run the scan again.";
 export function skippedDirsLabel(n: number | undefined): string | null {
   if (!n || n < 1) return null;
   return `${n} ${n === 1 ? "folder" : "folders"} unreadable, not counted`;
-}
-
-/** Hermes error text is shown raw otherwise: it can carry a credential from a failing command. */
-export function failedRunText(error: string | null | undefined): string {
-  return (error ? redactLogText(error) : "") || "Hermes reported an error with no further detail.";
 }
 
 interface JobLike {

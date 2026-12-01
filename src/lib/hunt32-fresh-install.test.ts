@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,14 +60,6 @@ describe("hunt 32 F4/F5/F1: config.ts under a temp DATA_DIR", () => {
   it("F4: a non-empty file that does not parse still refuses saves", () => {
     writeFileSync(file(), "{ not json");
     assert.throws(() => config.loadConfigForSave(), new RegExp(config.CONFIG_UNREADABLE.slice(0, 20)));
-  });
-  it("F4: an empty hermes-settings.json agrees (start fresh); a broken one still throws", () => {
-    mkdirSync(join(dir, "hermes"));
-    const hf = join(dir, "hermes", "hermes-settings.json");
-    writeFileSync(hf, " \n");
-    assert.equal(config.readHermesSettingsFileForSave(), null);
-    writeFileSync(hf, "{ nope");
-    assert.throws(() => config.readHermesSettingsFileForSave());
   });
   it("F5: a null core section keeps the default", () => {
     writeFileSync(file(), JSON.stringify({ widgets: null, groups: null, hidden: null, urls: null, icons: null }));

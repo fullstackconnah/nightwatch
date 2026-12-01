@@ -77,12 +77,11 @@ const settings = () => ({
   config: { groups: [], urls: {}, icons: {}, hidden: [], widgets: [] },
   meta: {
     widgetTypes: ["generic", "pihole"], publicHost: "nightwatch.example.invalid", dockgeUrl: "http://dockge.example.invalid:5001",
-    authConfigured: true, dataDir: "/app/data", hermesModelUpdatedAt: null, mcpEnabled: false, mcpEndpoint: "/api/mcp",
-    kioskPinConfigured: false, hermesApiConfigured: false, orchestraConfigured: false, orchestraTokenSet: false, ssoConfigured: false, ssoIssuerHost: null,
+    authConfigured: true, dataDir: "/app/data", mcpEnabled: false, mcpEndpoint: "/api/mcp",
+    kioskPinConfigured: false, orchestraConfigured: false, orchestraTokenSet: false, ssoConfigured: false, ssoIssuerHost: null,
   },
-  integrations: { homeassistant: off, npm: off, forgejo: off, github: off, minecraft: off, hermes: { openrouterConfigured: false, anthropicConfigured: false } },
-  system: { mcpTokenConfigured: false, kioskPinConfigured: false, hermesApiConfigured: false, voiceConfigured: false, oidcClientSecretConfigured: false },
-  hermesDaemon: { discordWebhookConfigured: false, discordBotTokenConfigured: false, discordAllowedUserIds: [], updatedAt: null },
+  integrations: { homeassistant: off, npm: off, forgejo: off, github: off, minecraft: off },
+  system: { mcpTokenConfigured: false, kioskPinConfigured: false, oidcClientSecretConfigured: false },
 });
 
 /** GET body for a path, or undefined when the path is not mocked (the script answers 503, which each page shows as its error state). */

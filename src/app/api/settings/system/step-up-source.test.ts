@@ -11,11 +11,11 @@ const at = (s: string, needle: string) => {
   return i;
 };
 
-test("system route: the gate sits after the last field 400 and before every save, sync and token echo", () => {
+test("system route: the gate sits after the last field 400 and before every save and token echo", () => {
   const gate = at(sys, "checkCurrentPassword(");
   assert.ok(at(sys, "stepUpNeeded(") < gate);
   assert.ok(at(sys, "outside.error") < at(sys, "stepUpNeeded("));
-  for (const later of ["saveConfig(next)", "syncHermesMcpToken(mcpToken)", "generatedMcpToken: generated"]) {
+  for (const later of ["saveConfig(next)", "generatedMcpToken: generated"]) {
     assert.ok(gate < at(sys, later), later);
   }
   assert.match(sys, /candidatePasswordHashes\(\)/);

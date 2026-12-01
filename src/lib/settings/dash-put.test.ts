@@ -10,7 +10,7 @@ const current = {
   icons: { jellyfin: "jellyfin" },
   hidden: ["old"],
   widgets: [{ id: "w1", container: "jellyfin", type: "generic", url: "http://homelab.local:8096" }],
-  hermes: { tier: "local", model: "m" },
+  jellyfin: { url: "http://homelab.local:8096", kioskUser: "kiosk" },
 } as unknown as AppConfig;
 
 const ok = (r: ReturnType<typeof mergeDashPut>) => {
@@ -20,7 +20,7 @@ const ok = (r: ReturnType<typeof mergeDashPut>) => {
 
 test("K12: a widget save leaves the tile fields and other blocks byte-identical", () => {
   const next = ok(mergeDashPut(current, { widgets: [] }));
-  for (const k of ["groups", "urls", "icons", "hidden", "hermes"] as const) {
+  for (const k of ["groups", "urls", "icons", "hidden", "jellyfin"] as const) {
     assert.equal(JSON.stringify(next[k]), JSON.stringify(current[k]), k);
   }
   assert.deepEqual(next.widgets, []);
@@ -29,7 +29,7 @@ test("K12: a widget save leaves the tile fields and other blocks byte-identical"
 test("K12: a tile save leaves the widgets and other blocks identical", () => {
   const next = ok(mergeDashPut(current, { groups: [], urls: {}, icons: {}, hidden: [] }));
   assert.equal(JSON.stringify(next.widgets), JSON.stringify(current.widgets));
-  assert.equal(JSON.stringify(next.hermes), JSON.stringify(current.hermes));
+  assert.equal(JSON.stringify(next.jellyfin), JSON.stringify(current.jellyfin));
   assert.deepEqual(next.groups, []);
 });
 
@@ -40,11 +40,11 @@ test("K12: an empty, non-object or wrongly typed body is refused and merges noth
   }
 });
 
-test("K12: only the five dashboard fields are merged; hermes, system and extra keys in the body are ignored", () => {
-  const body = JSON.parse('{ "widgets": [], "hermes": null, "system": {}, "extra": 1, "__proto__": { "polluted": 1 } }');
+test("K12: only the five dashboard fields are merged; jellyfin, system and extra keys in the body are ignored", () => {
+  const body = JSON.parse('{ "widgets": [], "jellyfin": null, "system": {}, "extra": 1, "__proto__": { "polluted": 1 } }');
   const withSystem = { ...current, system: { adminHash: "h" } } as unknown as AppConfig;
   const next = ok(mergeDashPut(withSystem, body)) as unknown as Record<string, unknown>;
-  assert.deepEqual(next.hermes, current.hermes);
+  assert.deepEqual(next.jellyfin, current.jellyfin);
   assert.deepEqual(next.system, { adminHash: "h" });
   assert.equal("extra" in next, false);
   assert.equal(Object.getPrototypeOf(next), Object.prototype);
@@ -266,15 +266,15 @@ test("groups: a stored groups value that is not a list breaks no save", () => {
   assert.deepEqual(ok(mergeDashPut(broken, { groups: [{ name: "Media", containers: ["jellyfin"] }] })).groups, [{ name: "Media", containers: ["jellyfin"] }]);
 });
 
-test("hrm1: the settings page sends no hermes or voice fields, and a save keeps the stored ones", () => {
+test("hrm2b: a dashboard save keeps the system block and any key this build no longer knows", () => {
   const stored = {
     ...current,
-    hermes: { tier: "openrouter", model: "m", openrouterApiKey: "k" },
-    system: { voiceServerUrl: "http://voice.example:9000", voiceTtsVoice: "amy", mcpToken: "t" },
+    legacyBlock: { tier: "openrouter", model: "m" },
+    system: { mcpToken: "t", orchestraUrl: "http://o.test", kioskPin: "1234" },
   } as unknown as AppConfig;
   for (const body of [{ widgets: [] }, { groups: [], urls: {}, icons: {}, hidden: [] }]) {
-    const next = ok(mergeDashPut(stored, body));
-    assert.equal(JSON.stringify(next.hermes), JSON.stringify(stored.hermes));
+    const next = ok(mergeDashPut(stored, body)) as unknown as Record<string, unknown>;
+    assert.equal(JSON.stringify(next.legacyBlock), JSON.stringify((stored as unknown as Record<string, unknown>).legacyBlock));
     assert.equal(JSON.stringify(next.system), JSON.stringify(stored.system));
   }
 });

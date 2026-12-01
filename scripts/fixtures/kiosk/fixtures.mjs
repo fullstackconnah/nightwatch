@@ -249,13 +249,12 @@ export const BIN_RULE_WED = {
 export const settingsFullFor = (bins, calendar = CAL_UNSET) => ({
   config: { groups: [], urls: {}, icons: {}, hidden: [], widgets: [], display: { timezone: ZONE }, ...(bins ? { bins } : {}) },
   versions: { tiles: "1", widgets: "1" },
-  meta: { widgetTypes: ["generic"], publicHost: "nightwatch.example", dockgeUrl: "http://dockge.example.invalid", authConfigured: true, dataDir: "/data", hermesModelUpdatedAt: null, mcpEnabled: false, mcpEndpoint: "", kioskPinConfigured: false },
+  meta: { widgetTypes: ["generic"], publicHost: "nightwatch.example", dockgeUrl: "http://dockge.example.invalid", authConfigured: true, dataDir: "/data", mcpEnabled: false, mcpEndpoint: "", kioskPinConfigured: false },
   integrations: {
     homeassistant: { configured: false }, npm: { configured: false }, forgejo: { configured: false }, github: { configured: false },
-    minecraft: { configured: false }, media: { configured: false }, calendar, hermes: { openrouterConfigured: false, anthropicConfigured: false },
+    minecraft: { configured: false }, media: { configured: false }, calendar,
   },
-  system: { mcpTokenConfigured: false, kioskPinConfigured: false, hermesApiConfigured: false, voiceConfigured: false, oidcClientSecretConfigured: false },
-  hermesDaemon: { discordWebhookConfigured: false, discordBotTokenConfigured: false, discordAllowedUserIds: [], updatedAt: null },
+  system: { mcpTokenConfigured: false, kioskPinConfigured: false, oidcClientSecretConfigured: false },
 });
 
 /** Kiosk calendar (kiosk-calendar). Invented events only; no link, address or host anywhere. ONE date: CAL_TODAY (a Monday) is the fake clock's

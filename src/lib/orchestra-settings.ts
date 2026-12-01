@@ -4,7 +4,7 @@ import { secretForUrl } from "./settings/dash-put.ts";
 
 type Orchestra = Pick<SystemSettings, "orchestraUrl" | "orchestraToken" | "orchestraWriteToken">;
 
-/** Same idioms as the Hermes pair in POST /api/settings/system: a present url key wins (even ""), an empty token keeps the stored one. */
+/** Same idioms as the other fields in POST /api/settings/system: a present url key wins (even ""), an empty token keeps the stored one. */
 export function mergeOrchestraSettings(
   body: { orchestraUrl?: unknown; orchestraToken?: unknown; clearOrchestraToken?: unknown; orchestraWriteToken?: unknown; clearOrchestraWriteToken?: unknown },
   existing: Orchestra,
@@ -34,14 +34,8 @@ export function mergeOrchestraSettings(
 export function publicSystem(system: SystemSettings | undefined): SystemSettings | undefined {
   return system
     ? {
-        hermesApiUrl: system.hermesApiUrl,
         orchestraUrl: system.orchestraUrl,
         outsideCheckHost: system.outsideCheckHost,
-        voiceServerUrl: system.voiceServerUrl,
-        voiceTtsUrl: system.voiceTtsUrl,
-        voiceSttModel: system.voiceSttModel,
-        voiceTtsModel: system.voiceTtsModel,
-        voiceTtsVoice: system.voiceTtsVoice,
         oidcIssuer: system.oidcIssuer,
         oidcClientId: system.oidcClientId,
         updatedAt: system.updatedAt,

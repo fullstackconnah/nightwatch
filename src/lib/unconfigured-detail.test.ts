@@ -67,8 +67,8 @@ describe("unconfiguredDetail", () => {
 
   it("every direct unconfigured return site goes through the helper", () => {
     const src = (f: string) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
-    const bare = /detail: (UNCONFIGURED_DETAIL|HERMES_UNCONFIGURED_DETAIL|BRIEFING_UNCONFIGURED_DETAIL)\b/;
-    for (const f of ["./ha.ts", "./ha-doorbell.ts", "./hermes-ctl.ts", "./briefing.ts"]) {
+    const bare = /detail: (UNCONFIGURED_DETAIL|BRIEFING_UNCONFIGURED_DETAIL)\b/;
+    for (const f of ["./ha.ts", "./ha-doorbell.ts", "./briefing.ts"]) {
       assert.doesNotMatch(src(f), bare, f);
       assert.match(src(f), /unconfiguredDetail\(/, f);
     }

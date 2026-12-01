@@ -132,20 +132,6 @@ export interface AppConfig {
   bins?: BinsConfig;
   /** The day the owner last restored a backup by hand, YYYY-MM-DD in the display zone. Written only by the restoreDrill save. */
   restoreTestedOn?: string;
-  /** Hermes model routing, set from the settings page's "Hermes · model"
-   *  panel. This copy is the settings UI's own read model (so GET
-   *  /api/settings has something to show); it is NOT what the hermes daemon
-   *  reads. Every save also mirrors the same values into a sibling
-   *  data/hermes-model.json (see HermesModelFile / writeHermesModelFile
-   *  below), which the daemon hot-reads on its own schedule — no restart
-   *  required. Keep the two in sync; POST /api/hermes/model is the only
-   *  writer of either. */
-  hermes?: {
-    tier?: "local" | "openrouter" | "anthropic";
-    model?: string;
-    openrouterApiKey?: string;
-    anthropicApiKey?: string;
-  };
   /** Smart-display config for the public /kiosk weather + morning-briefing
    *  cards. Coordinates are server-only config, never echoed to the client —
    *  /kiosk/api/weather returns `place` alone (see weather.ts). Same
@@ -186,7 +172,7 @@ export interface AppConfig {
     updatedAt?: string;
   };
   /** Config-over-env overrides for nightwatch's own operational settings —
-   *  the MCP bearer token, kiosk PIN, Hermes/voice sibling-daemon
+   *  the MCP bearer token, kiosk PIN, orchestra
    *  credentials, OIDC SSO config and the admin password hash. Every field
    *  is optional: an absent or empty-string field means "use the matching
    *  env var" (see systemSetting() below). Written by POST /api/settings/system
@@ -202,19 +188,12 @@ export interface AppConfig {
     /** Opt-in (default off) for GET /api/desk/camera and glance's `camera`; a boolean, read per request, config-file only. */
     deskCamera?: boolean;
     kioskPin?: string;
-    hermesApiUrl?: string;
-    hermesApiToken?: string;
     orchestraUrl?: string;
     orchestraToken?: string;
     /** Bearer for the orchestra write API (lane Start/Stop/Restart); read only through orchestraWriteCredentials, never returned to the browser. */
     orchestraWriteToken?: string;
     /** Public hostname the outside check opens through Cloudflare; blank = off; hostname only. */
     outsideCheckHost?: string;
-    voiceServerUrl?: string;
-    voiceTtsUrl?: string;
-    voiceSttModel?: string;
-    voiceTtsModel?: string;
-    voiceTtsVoice?: string;
     oidcIssuer?: string;
     oidcClientId?: string;
     oidcClientSecret?: string;
@@ -286,6 +265,16 @@ function lastGoodExists(): boolean {
   }
 }
 
+const REMOVED_SYSTEM_KEYS = ["hermesApiUrl", "hermesApiToken", "voiceServerUrl", "voiceTtsUrl", "voiceSttModel", "voiceTtsModel", "voiceTtsVoice"];
+
+/** Old files still hold the Hermes block and its system keys (secrets included). Drop them on load so no reader sees them and the next save removes them. */
+function dropRemovedHermesKeys(config: AppConfig): void {
+  delete (config as unknown as Record<string, unknown>).hermes;
+  if (config.system && typeof config.system === "object") {
+    config.system = Object.fromEntries(Object.entries(config.system).filter(([k]) => !REMOVED_SYSTEM_KEYS.includes(k)));
+  }
+}
+
 function readConfig(strict: boolean): AppConfig {
   lastProblem = null;
   try {
@@ -313,6 +302,7 @@ function readConfig(strict: boolean): AppConfig {
     }
     // An explicit null (hand edit) keeps the default instead of overriding it.
     const config: AppConfig = { ...DEFAULT_CONFIG, ...Object.fromEntries(Object.entries(parsed).filter(([, v]) => v !== null)) };
+    dropRemovedHermesKeys(config);
     cache = { mtimeMs: stat.mtimeMs, config };
     return config;
   } catch (e) {
@@ -416,145 +406,13 @@ export function writeJsonAtomic(filePath: string, data: unknown, mode?: number):
   fs.renameSync(tmp, filePath);
 }
 
-/** Best-effort JSON read, shared by every hermes/*.json reader below — a
- *  missing or unparsable file (never written yet, or a hand-edited slip)
- *  just means "nothing to report", not an error. */
-function readJsonBestEffort<T>(filePath: string): T | null {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as T;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-// A dedicated SUBDIRECTORY, not files at the data-dir root: the hermes
-// daemon bind-mounts this directory read-only. Mounting a single file
-// doesn't work — our atomic tmp+rename replaces the inode, and a Docker
-// file bind-mount pins the old inode, so the daemon would never see another
-// update (observed live 2026-08-02). Mounting all of data/ would hand
-// hermes every secret in config.json; the subdir carries only these two
-// contract files (hermes-model.json, hermes-settings.json).
-function hermesDir(): string {
-  return path.join(dataDir(), "hermes");
-}
-
-/**
- * Shape written verbatim to data/hermes/hermes-model.json by POST /api/hermes/model.
- * This is a hot-read contract with the separate hermes daemon process — keep
- * every field name and optionality EXACT, since the daemon parses this file
- * directly rather than going through this module.
- */
-export interface HermesModelFile {
-  tier: "local" | "openrouter" | "anthropic";
-  model: string;
-  openrouterApiKey?: string;
-  anthropicApiKey?: string;
-  updatedAt: string;
-}
-
-function hermesModelPath(): string {
-  return path.join(hermesDir(), "hermes-model.json");
-}
-
-/** Best-effort read for the settings UI's "last saved" display. */
-export function readHermesModelFile(): HermesModelFile | null {
-  return readJsonBestEffort<HermesModelFile>(hermesModelPath());
-}
-
-/** Same atomic tmp+rename pattern as saveConfig, so the daemon's hot-read
- *  never observes a half-written file. */
-export function writeHermesModelFile(data: HermesModelFile): void {
-  try {
-    writeJsonAtomic(hermesModelPath(), data);
-  } catch (e) {
-    throw mapWriteError(e);
-  }
-}
-
-/**
- * Shape written verbatim to data/hermes/hermes-settings.json by
- * POST /api/settings/hermes-daemon — the hermes ops daemon's second hot-read
- * file, living in the SAME bind-mounted subdirectory as hermes-model.json
- * (see hermesDir() above for why it must be a directory mount). Keys present
- * override the daemon's own env var; keys absent fall back to the daemon's
- * env, same config-over-env precedence as systemSetting() below — but this
- * file is a contract with a SEPARATE process, so that precedence is the
- * daemon's own responsibility to implement, not this module's. Field names
- * and optionality are EXACT per that contract; do not deviate.
- */
-export interface HermesSettingsFile {
-  discordWebhookUrl?: string;
-  discordBotToken?: string;
-  discordChannelId?: string;
-  discordAllowedUserIds?: string[];
-  dryRun?: boolean;
-  digestHour?: number;
-  digestMinute?: number;
-  pipelineEnabled?: boolean;
-  pipelineDailyBudgetUsd?: number;
-  pipelineModel?: string;
-  pipelineModelHard?: string;
-  /** Kept in lockstep with config.json's system.mcpToken by
-   *  syncHermesMcpToken() below whenever the settings page sets or
-   *  regenerates the MCP token — hermes uses this to call back into
-   *  nightwatch's own MCP server, so the two must never desync. */
-  nightwatchMcpToken?: string;
-  updatedAt: string;
-}
-
-function hermesSettingsPath(): string {
-  return path.join(hermesDir(), "hermes-settings.json");
-}
-
-/** Best-effort read for the settings UI's Hermes · Daemon card. */
-export function readHermesSettingsFile(): HermesSettingsFile | null {
-  return readJsonBestEffort<HermesSettingsFile>(hermesSettingsPath());
-}
-
-export const HERMES_SETTINGS_UNREADABLE = "Could not read the saved Hermes settings, so nothing was saved.";
-
-/** For read-modify-write saves: only a missing file means "start fresh" (null); any other failure throws, so a bad file is never overwritten. */
-export function readHermesSettingsFileForSave(): HermesSettingsFile | null {
-  try {
-    const text = fs.readFileSync(hermesSettingsPath(), "utf8");
-    if (!text.trim()) return null; // empty file = start fresh, same as config.json
-    const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("hermes-settings.json is not an object");
-    return parsed as HermesSettingsFile;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    console.error("hermes settings read for save failed:", errCode(e));
-    throw new Error(HERMES_SETTINGS_UNREADABLE);
-  }
-}
-
-/** Same atomic tmp+rename pattern as writeHermesModelFile. */
-export function writeHermesSettingsFile(data: HermesSettingsFile): void {
-  writeJsonAtomic(hermesSettingsPath(), data);
-}
-
-/**
- * CRITICAL SYNC RULE: whenever POST /api/settings/system sets or regenerates
- * system.mcpToken, it must call this in the SAME request so hermes-settings.json's
- * nightwatchMcpToken never drifts from the token nightwatch's own MCP server
- * actually expects. Preserves every other key already in hermes-settings.json —
- * a strict read (only a missing file means "start fresh"; an unreadable one
- * throws rather than being overwritten — the caller catches it, since the
- * mcpToken itself is already saved by then). */
-export function syncHermesMcpToken(token: string): void {
-  const existing = readHermesSettingsFileForSave() ?? { updatedAt: new Date().toISOString() };
-  writeHermesSettingsFile({ ...existing, nightwatchMcpToken: token, updatedAt: new Date().toISOString() });
-}
-
 /**
  * The one precedence rule for every nightwatch-consumed operational setting:
  * a non-empty config.json value under `system` WINS over the matching env
  * var, which stays as the fallback for installs that haven't moved a
  * setting into the UI yet (or for the two env-only exceptions documented on
  * AppConfig.system above, which never call this at all). Every hot-read
- * consumer (mcp/auth.ts, the kiosk PIN check, hermes-ctl.ts, voice.ts,
+ * consumer (mcp/auth.ts, the kiosk PIN check,
  * oidc.ts, auth.ts's password check) routes through this one function
  * rather than reading process.env directly, so the precedence rule lives in
  * exactly one place. Cheap by construction: loadConfig() is already an

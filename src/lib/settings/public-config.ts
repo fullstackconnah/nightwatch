@@ -37,10 +37,9 @@ export function sanitizeConfig(config: AppConfig): AppConfig {
         }
       : config.minecraft,
     media: mediaPublic(config.media),
-    hermes: config.hermes ? { tier: config.hermes.tier, model: config.hermes.model } : config.hermes,
-    // system: only the fields the settings page's System/Voice/SSO cards
-    // render as plain editable text (URLs, model/voice names, the OIDC
-    // issuer + client ID). mcpToken/kioskPin/hermesApiToken/oidcClientSecret/
+    // system: only the fields the settings page's System/SSO cards
+    // render as plain editable text (URLs, the OIDC
+    // issuer + client ID). mcpToken/kioskPin/oidcClientSecret/
     // adminPasswordHash never leave the server — same bar as every secret
     // above, applied field-by-field because system is one flat block rather
     // than one block per service.

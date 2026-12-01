@@ -28,7 +28,7 @@ describe("hunt 7 settings and auth wiring", () => {
   it("B3 B5: system route checks the token length and every URL field", () => {
     const src = read("../app/api/settings/system/route.ts");
     assert.ok(src.includes("mcpTokenError(typedMcpToken)"));
-    for (const f of ["hermesApiUrl", "voiceServerUrl", "voiceTtsUrl", "oidcIssuer"]) assert.ok(src.includes(`httpUrlError("${f}"`), f);
+    for (const f of ["oidcIssuer"]) assert.ok(src.includes(`httpUrlError("${f}"`), f);
   });
   it("B5: orchestra settings reuse the shared URL check", () => {
     assert.ok(read("./orchestra-settings.ts").includes('httpUrlError("orchestraUrl"'));
@@ -41,9 +41,5 @@ describe("hunt 7 settings and auth wiring", () => {
   it("B7: pins are normalised, bounded and capped", () => {
     const src = read("../app/api/resources/pins/route.ts");
     assert.ok(src.includes("resolveAbsolutePath(") && src.includes("applyPin(") && src.includes("MAX_PIN_PATH"));
-  });
-  it("B8: hermes daemon route bounds the budget and requires an https webhook", () => {
-    const src = read("../app/api/settings/hermes-daemon/route.ts");
-    assert.ok(src.includes("budgetChangeError(") && src.includes("webhookError("));
   });
 });

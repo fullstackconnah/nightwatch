@@ -29,8 +29,8 @@ describe("hunt 11 capped reads", () => {
   it("readJsonCapped refuses a declared size of max + 1 from the header, whatever the body holds", async () => {
     await assert.rejects(readJsonCapped(new Response('{"a":1}', { headers: { "content-length": "101" } }), 100), { message: BODY_OVER_CAP });
   });
-  it("none of the four upstream sites calls res.json()", () => {
-    for (const f of ["../app/api/hermes/local-models/route.ts", "../app/api/hermes/openrouter-models/route.ts", "./weather.ts", "./forgejo.ts"]) {
+  it("none of the upstream sites calls res.json()", () => {
+    for (const f of ["./weather.ts", "./forgejo.ts"]) {
       const src = read(f);
       assert.ok(!/res\.json\(\)/.test(src), f);
       assert.ok(src.includes("readJsonCapped"), f);
@@ -39,10 +39,9 @@ describe("hunt 11 capped reads", () => {
 });
 
 describe("hunt 11 fixed error text", () => {
-  it("rcon, hermes model and docker volumes send fixed text and log the real error", () => {
+  it("rcon and docker volumes send fixed text and log the real error", () => {
     for (const [f, text] of [
       ["../app/api/minecraft/rcon/route.ts", '"RCON command failed."'],
-      ["../app/api/hermes/model/route.ts", "saveErrorText(e)"],
       ["../app/api/docker/volumes/route.ts", '"Docker unreachable."'],
     ] as const) {
       const src = read(f);

@@ -49,7 +49,7 @@ async function ask(utterance: string) {
   return POST(req as never);
 }
 
-describe("kiosk assistant: no Hermes fallback", () => {
+describe("kiosk assistant: no outside fallback", () => {
   it("an open question gets the unresolved reply and makes no network call", async () => {
     const res = await ask("What is the weather like in Perth today?");
     assert.equal(res.status, 200);

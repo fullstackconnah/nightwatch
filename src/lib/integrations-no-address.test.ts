@@ -12,12 +12,11 @@ const DIRS = [
 ];
 const FILES = [
   join("lib", "integration-head.ts"),
-  join("lib", "hermes-ctl.ts"),
   join("lib", "forgejo.ts"),
   join("lib", "npm.ts"),
   join("lib", "use-forgejo.ts"),
   join("lib", "use-npm.ts"),
-  ...readdirSync(join(SRC, "components", "integrations")).filter((f) => /^(hermes|git|proxy)-/.test(f)).map((f) => join("components", "integrations", f)),
+  ...readdirSync(join(SRC, "components", "integrations")).filter((f) => /^(git|proxy)-/.test(f)).map((f) => join("components", "integrations", f)),
 ];
 const QUAD = /\b\d{1,3}(\.\d{1,3}){3}\b/;
 
@@ -30,7 +29,7 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-test("C18: no dotted-quad address in the Hermes, Git and Proxy code or copy", () => {
+test("C18: no dotted-quad address in the Git and Proxy code or copy", () => {
   const hits: string[] = [];
   const files = [...DIRS.flatMap((d) => walk(join(SRC, d))), ...FILES.map((f) => join(SRC, f))];
   for (const f of files) {

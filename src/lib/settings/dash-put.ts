@@ -64,7 +64,7 @@ const FIELDS: Record<"groups" | "urls" | "icons" | "hidden" | "widgets", Kind> =
 
 /**
  * K12: PUT /api/settings carries only the fields one save edits (`{ widgets }` or `{ groups, urls, icons, hidden }`).
- * Fields the body lacks keep the stored value, and every other block (hermes, jellyfin, ...) is never touched.
+ * Fields the body lacks keep the stored value, and every other block (jellyfin, ...) is never touched.
  * A body with none of the five fields, or one of the wrong shape, is refused so a bad client can't blank the config.
  */
 export function mergeDashPut(current: AppConfig, body: unknown): { next: AppConfig } | { error: string } {

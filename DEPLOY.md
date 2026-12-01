@@ -306,9 +306,9 @@ scope** — everything comes from bind mounts that already existed.
 - With the flag off, or desk access off, the response is the same `503` body as the glance. A bad bearer gives an empty `401`, no configured door camera an empty `404`, and any Home Assistant failure, oversize frame or other content type an empty `502`. One frame is cached for 5 s (failures too), so several clients cause at most one Home Assistant call per 5 s.
 - A change to the `DESK_TOKEN` env var needs a container recreate (`docker compose up -d --force-recreate`), because the process reads env once at start. A `system.deskToken` change in `config.json` needs none.
 
-## Orchestra, Hermes API and SSO secrets
+## Orchestra and SSO secrets
 
-An environment secret (`ORCHESTRA_TOKEN`, `ORCHESTRA_WRITE_TOKEN`, `HERMES_API_TOKEN`, `OIDC_CLIENT_SECRET`) is only sent to the host of its environment URL (`ORCHESTRA_URL`, `HERMES_API_URL`, `OIDC_ISSUER`).
+An environment secret (`ORCHESTRA_TOKEN`, `ORCHESTRA_WRITE_TOKEN`, `OIDC_CLIENT_SECRET`) is only sent to the host of its environment URL (`ORCHESTRA_URL`, `OIDC_ISSUER`).
 If Settings saves a URL or issuer on another host, save the secret there too, or the service shows as not connected (for SSO, the sign-in button disappears).
 
 `ORCHESTRA_WRITE_TOKEN` (or the Settings field "Control token") is a second, separate token for the lane Start, Stop and Restart controls. It must match the token in the service's write token file and differ from `ORCHESTRA_TOKEN`. Without it the lanes view is read-only and no control is shown; a signed-in full session is the only other requirement (no PIN per action). Clearing it in Settings turns the controls off again.

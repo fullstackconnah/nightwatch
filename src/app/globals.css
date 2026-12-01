@@ -783,45 +783,6 @@ body {
   box-shadow: 0 0 6px 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
 
-/* Voice (kiosk + /hermes mic): the one authored moment on the mic button — a
-   breathing ring while armed, so "listening" reads before the bar display
-   below it even moves. Reuses the accent glow vocabulary status dots and
-   .dot-live already established (teal = "this is live"), not a new colour,
-   and animates box-shadow only so it can't fight the button's own border.
-   Reduced motion drops the animation for a static ring at the same colour —
-   "recording" must still be legible, just not moving. */
-.voice-mic-recording {
-  position: relative;
-}
-.voice-mic-recording::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 45%, transparent);
-  pointer-events: none;
-  animation: voice-mic-pulse var(--kiosk-pulse-ms) ease-in-out infinite;
-}
-@keyframes voice-mic-pulse {
-  from {
-    transform: scale(1);
-    opacity: 0.45;
-  }
-  to {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .voice-mic-recording {
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 30%, transparent);
-  }
-  .voice-mic-recording::after {
-    animation: none;
-    display: none;
-  }
-}
-
 /* ── kiosk themes ──────────────────────────────────────────────────────────
    Device-local IDENTITIES for the /kiosk surface only (picked in the kiosk's
    elevated admin area; localStorage, never server config). Each theme is a
@@ -1696,9 +1657,7 @@ body {
   --kiosk-pop-ms: 260ms;
   --kiosk-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* Mirrors KIOSK_PULSE_MS in src/lib/kiosk-motion.ts — change both or
-     neither. Shared by the alert badge's WAAPI ring and this file's own
-     .voice-mic-recording ring so the two "recording/alerting" pulses can
-     never drift apart. */
+     neither. Used by the alert badge's WAAPI ring. */
   --kiosk-pulse-ms: 1600ms;
 
   /* CSS-only. The press is deliberately TWO durations, not one: a finger

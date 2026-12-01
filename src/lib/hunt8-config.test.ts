@@ -64,8 +64,8 @@ describe("hunt 8 A1: every save path reads strictly", () => {
   const calls = (src: string) => src.split("\n").some((l) => /\bsaveConfig\(/.test(l) && !/^\s*(\*|\/\/|\/\*)/.test(l));
   const savers = files.filter((f) => calls(readFileSync(f, "utf8")));
   // The password route saves through bumpSessionEpoch (lib/config.ts), which reads with loadConfigForSave().
-  it("there are exactly 6 routes that call saveConfig; the password route saves via bumpSessionEpoch", () => {
-    assert.equal(savers.length, 6, savers.join("\n"));
+  it("there are exactly 5 routes that call saveConfig; the password route saves via bumpSessionEpoch", () => {
+    assert.equal(savers.length, 5, savers.join("\n"));
     const pw = readFileSync(fileURLToPath(new URL("../app/api/settings/password/route.ts", import.meta.url)), "utf8");
     assert.ok(pw.includes("bumpSessionEpoch("));
     const cfg = readFileSync(fileURLToPath(new URL("./config.ts", import.meta.url)), "utf8");

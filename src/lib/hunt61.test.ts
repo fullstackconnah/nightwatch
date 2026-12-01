@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { JOB_ID_RE } from "./hermes-job-map.ts";
 import { redactLogText, tailLogBytes } from "./redact.ts";
 
 const src = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8");
-const HERMES = "src/lib/hermes-ctl.ts";
 
 describe("hunt 61: redactLogText additions", () => {
   const masked: [string, string][] = [
@@ -58,13 +56,6 @@ describe("hunt 61: tailLogBytes", () => {
   });
 });
 
-describe("hunt 61: hermes job id", () => {
-  it("accepts ids and rejects traversal", () => {
-    for (const ok of ["job-1", "abc_DEF-123", "a".repeat(128)]) assert.ok(JOB_ID_RE.test(ok), ok);
-    for (const bad of ["..", ".", "a/b", "", "a".repeat(129), "a b"]) assert.ok(!JOB_ID_RE.test(bad), bad);
-  });
-});
-
 describe("hunt 61: source guards", () => {
   for (const [file, cap] of [
     ["src/app/api/mcp/route.ts", "256 * 1024"],
@@ -80,17 +71,6 @@ describe("hunt 61: source guards", () => {
     const s = src("src/app/api/mcp/route.ts");
     assert.ok(s.indexOf("contentLengthError(") > s.indexOf("isAuthorized("));
     assert.match(s, /INVALID_REQUEST[\s\S]*tooBig\.detail|tooBig\.detail[\s\S]*INVALID_REQUEST/);
-  });
-  it("run has its own 15 s timeout, status reads keep 5 s", () => {
-    const s = src(HERMES);
-    assert.match(s, /const RUN_TIMEOUT_MS = 15000/);
-    assert.match(s, /const TIMEOUT_MS = 5000/);
-    assert.match(s, /hermesFetch\(creds, "\/run", \{[\s\S]*?\}, RUN_TIMEOUT_MS\)/);
-  });
-  it("the non-202 error body is read with readCapped", () => {
-    const s = src(HERMES);
-    assert.match(s, /readCapped\(res, 500\)/);
-    assert.ok(!s.includes("await res.text()"));
   });
   it("MCP logs are byte-capped before redaction", () => {
     const s = src("src/lib/mcp/resources.ts");
@@ -109,9 +89,5 @@ describe("hunt 61 fix 1", () => {
   it("tailLogBytes returns only the marker for one huge line", () => {
     assert.equal(tailLogBytes("x".repeat(300 * 1024), 1024), "[earlier output dropped]\n");
     assert.equal(tailLogBytes("a\nb\nc\n", 4), "[earlier output dropped]\nc\n");
-  });
-  it("job id pattern", () => {
-    for (const ok of ["job-1", "j1", "run_2026-11-17T10:00:00.000Z", "a.b", "a".repeat(128)]) assert.ok(JOB_ID_RE.test(ok), ok);
-    for (const bad of [".", "..", "a/b", "a%2Fb", "a b", "", "a".repeat(129), "a\\b", "a?b", "a#b"]) assert.ok(!JOB_ID_RE.test(bad), bad);
   });
 });
