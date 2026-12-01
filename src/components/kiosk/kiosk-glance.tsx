@@ -62,12 +62,12 @@ import { useKioskFonts } from "@/lib/kiosk-fonts";
    stays because this house has none (the widget renders nothing), and a scene
    is a one-shot activation rather than a live-state toggle worth a permanent
    corner slot — if scenes ever appear here, they belong in the band. */
-const BELOW_BAND_WIDGETS: readonly KioskWidgetId[] = ["weather-outlook", "briefing", "scenes"];
+const BELOW_BAND_WIDGETS: readonly KioskWidgetId[] = ["weather-outlook", "scenes"];
 
 /** The subset of the stack above that is prose rather than a control, and so
  *  is what gets dropped first when the viewport is too short to hold
  *  everything (see the render below). Controls are never in this set. */
-const INFORMATIONAL_WIDGETS: ReadonlySet<KioskWidgetId> = new Set(["weather-outlook", "briefing"]);
+const INFORMATIONAL_WIDGETS: ReadonlySet<KioskWidgetId> = new Set(["weather-outlook"]);
 
 /* ── the bottom-left control cluster ────────────────────────────────────── */
 

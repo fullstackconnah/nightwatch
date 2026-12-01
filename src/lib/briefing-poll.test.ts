@@ -11,8 +11,7 @@ test("ok without content yet polls fast", () => {
   assert.equal(briefingRefreshMs({ status: "ok" }), BRIEFING_POLL_MS);
 });
 
-test("ok with a digest or news settles to 30 minutes, not never", () => {
-  assert.equal(briefingRefreshMs({ status: "ok", digest: {} }), BRIEFING_SETTLED_MS);
+test("ok with news settles to 30 minutes, not never", () => {
   assert.equal(briefingRefreshMs({ status: "ok", news: {} }), BRIEFING_SETTLED_MS);
   assert.equal(BRIEFING_SETTLED_MS, 30 * 60_000);
 });

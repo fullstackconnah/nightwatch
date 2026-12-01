@@ -293,7 +293,7 @@ describe("session epoch: source guards (PR B)", () => {
 
   it("every file that calls verifySessionToken( also reads sessionEpoch()", () => {
     const callers = sources.filter((f) => !f.endsWith(`${path.sep}auth.ts`) && fs.readFileSync(f, "utf8").includes("verifySessionToken("));
-    assert.ok(callers.length >= 6, `found ${callers.length} callers`);
+    assert.ok(callers.length >= 4, `found ${callers.length} callers`);
     for (const f of callers) assert.ok(fs.readFileSync(f, "utf8").includes("sessionEpoch()"), f);
   });
   it("every createSessionToken( caller passes a stored epoch", () => {

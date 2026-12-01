@@ -15,6 +15,7 @@ import { SignJWT } from "jose";
 import { secretKey } from "./auth.ts";
 import { jobVisible, kioskMayCall, runAllowed } from "./kiosk-access.ts";
 import { isContainerId } from "./container-id.ts";
+import { isPublicPath } from "./public-paths.ts";
 
 describe("isContainerId", () => {
   it("accepts real ids and names, refuses path-ish input", () => {
@@ -43,14 +44,7 @@ describe("kiosk callers vs allowlist", () => {
   walk(join(root, "components/kiosk"));
 
   // URL -> [method, concrete path]; /kiosk/api/* is public and not listed.
-  const METHODS: Record<string, [string, string]> = {
-    "/api/voice/status": ["GET", "/api/voice/status"],
-    "/api/voice/transcribe": ["POST", "/api/voice/transcribe"],
-    "/api/voice/speak": ["POST", "/api/voice/speak"],
-    "/api/hermes-ctl/status": ["GET", "/api/hermes-ctl/status"],
-    "/api/hermes-ctl/run": ["POST", "/api/hermes-ctl/run"],
-    "/api/hermes-ctl/jobs/": ["GET", "/api/hermes-ctl/jobs/abc"],
-  };
+  const METHODS: Record<string, [string, string]> = {};
 
   it("lists every non-public /api/ URL used and each is allowed", () => {
     const found = new Set<string>();
@@ -60,7 +54,7 @@ describe("kiosk callers vs allowlist", () => {
     }
     // Docs-only mentions of the docker routes in kiosk-admin-panel are comments.
     for (const url of found) {
-      if (url.startsWith("/api/docker/") || url === "/api/hermes-ctl/activity") continue;
+      if (url.startsWith("/api/docker/")) continue;
       const entry = METHODS[url];
       assert.ok(entry, `unclassified kiosk URL ${url}`);
       assert.ok(kioskMayCall(entry[0], entry[1]), `${entry[0]} ${entry[1]} not allowed`);
@@ -69,12 +63,25 @@ describe("kiosk callers vs allowlist", () => {
 });
 
 describe("kioskMayCall (what an elevated kiosk may reach)", () => {
-  it("allows the container list, lifecycle action and voice calls the kiosk makes", () => {
+  it("allows the container list, and lifecycle action the kiosk makes", () => {
     assert.ok(kioskMayCall("GET", "/api/docker/containers"));
     assert.ok(kioskMayCall("POST", "/api/docker/containers/abc123def456/action"));
-    assert.ok(kioskMayCall("GET", "/api/voice/status"));
-    assert.ok(kioskMayCall("POST", "/api/voice/transcribe"));
-    assert.ok(kioskMayCall("POST", "/api/voice/speak"));
+  });
+
+  it("no longer allows the removed hermes-ctl and voice routes", () => {
+    for (const [m, p] of [
+      ["GET", "/api/hermes-ctl/status"],
+      ["POST", "/api/hermes-ctl/run"],
+      ["GET", "/api/hermes-ctl/jobs/abc"],
+      ["GET", "/api/hermes-ctl/activity"],
+      ["GET", "/api/voice/status"],
+      ["POST", "/api/voice/transcribe"],
+      ["POST", "/api/voice/speak"],
+    ]) assert.equal(kioskMayCall(m, p), false, `${m} ${p}`);
+  });
+
+  it("keeps the public kiosk routes reachable without elevation", () => {
+    for (const path of ["/kiosk/api/assistant", "/kiosk/api/briefing", "/kiosk/api/ha/action"]) assert.ok(isPublicPath(path), path);
   });
 
   it("refuses everything else, including wrong methods on allowed paths", () => {

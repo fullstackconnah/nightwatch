@@ -1,14 +1,7 @@
 /* THESIS: the assistant resolves DEVICE CONTROL with deterministic matching,
-   never with the LLM.
-
-   Hermes (the sibling daemon that owns the model) has no tool-calling: its
-   only conversational entry point is `POST /run {kind:"ask", question}`, which
-   returns prose. Making a light switch depend on that would mean a wall
-   display where "turn on the floodlight" takes several seconds, goes out to
-   OpenRouter, and fails whenever the internet does — for an action the user
-   can already perform by tapping a tile six inches away. So the router below
-   matches intents locally and instantly, and the LLM is reserved for the one
-   thing it is actually better at: answering open questions.
+   never with an LLM: a light switch on a wall display must answer instantly and
+   keep working when the internet does not. Anything that matches no device
+   intent is `unresolved`.
 
    The matcher is deliberately CONSERVATIVE. When the target is ambiguous or
    absent it returns an `unresolved` intent carrying a question, rather than
@@ -32,7 +25,6 @@ export type KioskIntent =
   | { kind: "climate.temp"; entityId: string; temperature: number; say: string }
   | { kind: "climate.mode"; entityId: string; hvacMode: string; say: string }
   | { kind: "camera"; say: string }
-  | { kind: "ask"; question: string }
   /** Matched a verb but not a target, or matched more than one target. Carries
    *  the question to put back to the person — never a silent no-op. */
   | { kind: "unresolved"; say: string };
@@ -41,15 +33,9 @@ export interface IntentContext {
   entities: HaEntities | null;
 }
 
-/* Container lifecycle ("restart sonarr") is deliberately NOT an intent.
-   Measured against the live daemon: those phrasings fall through to `ask`, and
-   hermes answers them well — it names the container, reports its actual state,
-   and explains that lifecycle actions belong in the dashboard. Matching them
-   locally instead would mean listing Docker containers on EVERY utterance,
-   including "what's the weather", to serve a request that is rare on a wall
-   display and that this surface declines anyway. A first draft did carry a
-   `container` intent; it was unreachable dead code because nothing ever
-   populated the container list, which is exactly how it was found. */
+/* Container lifecycle ("restart sonarr") is deliberately NOT an intent: this
+   unauthenticated surface declines it, so those phrasings fall through to
+   `unresolved`. */
 
 /* ── text normalisation ──────────────────────────────────────────────────── */
 
@@ -260,8 +246,6 @@ export function matchIntent(utterance: string, ctx: IntentContext): KioskIntent 
     }
   }
 
-  /* ── fall through to the model ──
-     Container lifecycle phrasings land here on purpose; see the note on
-     IntentContext above for why they are not matched locally. */
-  return { kind: "ask", question: utterance.slice(0, 500) };
+  /* ── nothing matched ── */
+  return { kind: "unresolved", say: "I can only help with the lights, rooms and scenes." };
 }

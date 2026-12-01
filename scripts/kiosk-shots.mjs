@@ -191,7 +191,7 @@ function fvHa({ zones = 2, lights = 5, switches = 5, scenes = 4, sensors = 2 } =
   };
 }
 const FV_DOOR = { status: "ok", cameras: [{ entityId: "camera.front_door", name: "Front door", available: true }], triggers: [], latest: null, autoOpen: true, viewCamera: null, lastSeenAt: "2026-06-14T13:58:00.000Z" }; // "Seen yesterday 11:58 pm" at the pinned evening
-const FV_BRIEFING = { status: "ok", date: "2026-06-15", digest: { headline: "Overnight: two things need a look", body: "- Backup finished at 02:14 - Disk 81% on the media volume - Two containers restarted after the 03:00 update - Router firmware 4.2 is available", actionNeeded: "no" }, news: { summary: "- Grid operator warns of a cold snap this week\n- Council approves the new tram extension\n- Local team wins the cup final in extra time", headlines: [], source: "ABC News" } }; // the longest Today case: a four-item digest and a three-line news summary
+const FV_BRIEFING = { status: "ok", date: "2026-06-15", news: { headlines: ["Grid operator warns of a cold snap this week", "Council approves the new tram extension", "Local team wins the cup final in extra time", "Port reports a record month for exports"], source: "ABC News" } }; // the longest Today case: four headlines
 const FV_DL = { status: "ok", items: Array.from({ length: 3 }, (_, i) => ({ hash: `h${i}`, name: `Download number ${i + 1}`, progress: 0.3, dlspeed: 1_500_000, size: 4_000_000_000, eta: 900 })) };
 const FV_ALERT = { status: "attention", severity: "warn", headline: "Backup is late", detail: "Last run was two days ago.", action: "Check the backup job." };
 const FV_TIMER = (state) => `localStorage.setItem("kiosk-timers", JSON.stringify([{ id: "t1", name: "Roast", endsAt: ${new Date(calInstant(CAL_STATES[state].at)).getTime() + 5_025_000}, durationMs: 5025000, pausedRemainingMs: 5025000 }]));`; // 1:23:45
@@ -477,7 +477,7 @@ async function fullViewBoard() {
     await seen(page, "section.panel h2", 15_000);
     await page.waitForTimeout(1200);
     const todayText = await fvCell(page, "today").first().innerText();
-    fvRec("morning briefing loaded", todayText.includes(FV_BRIEFING.digest.headline) && !/Briefing unavailable/.test(todayText), { todayText: todayText.slice(0, 120) });
+    fvRec("morning briefing loaded", todayText.includes(FV_BRIEFING.news.headlines[0]) && !/Briefing unavailable/.test(todayText), { todayText: todayText.slice(0, 120) });
     await fvCrop(page, fvCell(page, "today"), "today-morning-briefing");
     await context.close();
   });

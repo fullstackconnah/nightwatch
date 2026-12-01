@@ -2,39 +2,21 @@ import { loadConfig, unconfiguredDetail } from "@/lib/config";
 import { Memo } from "@/lib/cache";
 import { readCapped } from "./read-capped";
 import { localDateString } from "./local-time";
-import { getHermesActivity, getHermesJob, runHermesJob } from "@/lib/hermes-ctl";
-import type { HermesActivityItem } from "@/lib/types/hermes";
 
 /**
- * Server-only "morning briefing" assembler for the public /kiosk display:
- * the Hermes daemon's latest overnight digest plus an LLM-written summary of
- * today's top headlines. Unlike weather.ts and ha.ts, a missing upstream here
- * is NOT a failure of the whole briefing — digest and news are each optional
- * and independently degrade to `undefined` (see fetchDigest/fetchNews), so a
- * dead Hermes daemon or an unreachable RSS host never turns into a 500 for
- * the kiosk card. Only a genuinely unconfigured install (no `display` block,
- * hence no timezone to key the daily cache on) short-circuits with a problem
- * status.
+ * Server-only "morning briefing" assembler for the public /kiosk display: the
+ * top headlines from the configured RSS feeds. An unreachable feed never turns
+ * into a 500 for the kiosk card (see fetchNews). Only a genuinely unconfigured
+ * install (no `display` block, hence no timezone to key the daily cache on)
+ * short-circuits with a problem status.
  */
 
 const FEED_TIMEOUT_MS = 6000;
 const FEED_MAX_BYTES = 1024 * 1024;
-const ASK_POLL_INTERVAL_MS = 2000;
-const ASK_CEILING_MS = 45000;
 const MAX_HEADLINES_CONSIDERED = 8;
 const MAX_HEADLINES_SHOWN = 4;
 
-export interface BriefingDigest {
-  headline: string;
-  body: string;
-  actionNeeded?: string;
-}
-
 export interface BriefingNews {
-  /** LLM-written 3-bullet summary of the top headlines. Absent whenever
-   *  Hermes couldn't produce one (unreachable, job failed, or timed out) —
-   *  the card falls back to rendering `headlines` raw. */
-  summary?: string;
   headlines: string[];
   source: string;
 }
@@ -43,7 +25,6 @@ export interface BriefingOk {
   status: "ok";
   /** Local date (YYYY-MM-DD) in config.display.timezone — also the cache key. */
   date: string;
-  digest?: BriefingDigest;
   news?: BriefingNews;
 }
 
@@ -73,52 +54,7 @@ function briefingConfig(): BriefingConfig | null {
   };
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// --- digest: most recent "digest" activity item ------------------------------
-
-/** First line = headline. The last line starting "Action needed:" (if any)
- *  is pulled out separately; everything else becomes body. Falls back to the
- *  activity item's title when body text is empty — the daemon is being built
- *  in parallel against this same contract, so an empty/odd body must degrade
- *  rather than produce an empty card. */
-function extractDigest(item: HermesActivityItem): BriefingDigest {
-  const text = (item.body || item.title || "").trim();
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  if (lines.length === 0) return { headline: item.title || "Overnight digest", body: "" };
-
-  const headline = lines[0];
-  let actionNeeded: string | undefined;
-  for (let i = lines.length - 1; i >= 1; i--) {
-    const m = /^Action needed:\s*(.*)$/i.exec(lines[i]);
-    if (m) {
-      actionNeeded = m[1].trim() || undefined;
-      lines.splice(i, 1);
-      break;
-    }
-  }
-  const body = lines.slice(1).join(" ").trim();
-  return { headline, body, actionNeeded };
-}
-
-async function fetchDigest(): Promise<BriefingDigest | null> {
-  const activity = await getHermesActivity(20);
-  if (activity.status === "unconfigured") return null;
-  // A failed answer must not look like an empty one: the caller retries a throw, caches a null.
-  if (activity.status !== "ok") throw new Error("digest unavailable");
-
-  const digestItems = activity.items.filter((i) => i.kind === "digest");
-  if (digestItems.length === 0) return null;
-  digestItems.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
-  return extractDigest(digestItems[0]);
-}
-
-// --- news: RSS titles + Hermes-summarized headline ---------------------------
+// --- news: RSS titles ---------------------------------------------------------
 
 const ENTITIES: Record<string, string> = {
   "&amp;": "&",
@@ -197,37 +133,6 @@ function sourceLabel(feeds: string[]): string {
   return hosts.size ? Array.from(hosts).join(", ") : "News";
 }
 
-/** Runs the "summarize" job and polls to completion/failure/ceiling. NOT the
- *  "ask" kind: ask carries the ops persona, whose "only report facts from
- *  nightwatch tools" rule makes it refuse non-telemetry text — it literally
- *  declined to summarize headlines when this first shipped. "summarize" is
- *  Hermes's neutral tool-free compression role. Every failure mode (Hermes
- *  unconfigured/unreachable, job errors, 45s ceiling reached) returns
- *  undefined rather than throwing — the caller's job is to degrade to raw
- *  headlines, never to fail the whole briefing over a slow LLM. */
-async function summarizeHeadlines(headlines: string[]): Promise<string | undefined> {
-  const question =
-    'In 3 short plain-text bullet lines ("- " prefixed, no preamble), summarize the most ' +
-    `important of these news headlines: ${headlines.join("; ")}`;
-
-  const run = await runHermesJob("summarize", question);
-  if (!run.ok) return undefined;
-
-  const deadline = Date.now() + ASK_CEILING_MS;
-  while (Date.now() < deadline) {
-    const jobRes = await getHermesJob(run.jobId);
-    if (!jobRes.ok) return undefined;
-    const { job } = jobRes;
-    if (job.state === "done") {
-      const text = job.result?.body?.trim() || job.result?.title?.trim();
-      return text || undefined;
-    }
-    if (job.state === "error") return undefined;
-    await sleep(ASK_POLL_INTERVAL_MS);
-  }
-  return undefined;
-}
-
 async function fetchNews(cfg: BriefingConfig): Promise<BriefingNews | null> {
   if (cfg.newsFeeds.length === 0) return null;
   const { headlines, anyFailed } = await collectHeadlines(cfg.newsFeeds);
@@ -236,8 +141,7 @@ async function fetchNews(cfg: BriefingConfig): Promise<BriefingNews | null> {
     return null;
   }
 
-  const summary = await summarizeHeadlines(headlines);
-  return { summary, headlines: headlines.slice(0, MAX_HEADLINES_SHOWN), source: sourceLabel(cfg.newsFeeds) };
+  return { headlines: headlines.slice(0, MAX_HEADLINES_SHOWN), source: sourceLabel(cfg.newsFeeds) };
 }
 
 // --- assembly, daily cache + in-flight guard ---------------------------------
@@ -248,12 +152,12 @@ async function fetchNews(cfg: BriefingConfig): Promise<BriefingNews | null> {
  * hand-rolled cache did and keeps memory flat: yesterday's briefing is dead
  * weight the moment the date rolls over.
  */
-/** A failed half is retried no sooner than this after the failing load finished. */
+/** A failed load is retried no sooner than this after it finished. */
 export const BRIEFING_RETRY_FLOOR_MS = 5 * 60_000;
 
-/** The day's halves. A half stays `*Needed` until an upstream ANSWERED (even with nothing); a failed one is retried after the floor. */
+/** The day's news. `newsNeeded` stays true until the feeds ANSWERED (even with nothing); a failed load is retried after the floor. */
 function freshDay(date: string) {
-  return { date, digest: undefined as BriefingDigest | undefined, news: undefined as BriefingNews | undefined, digestNeeded: true, newsNeeded: true, retryAt: 0 };
+  return { date, news: undefined as BriefingNews | undefined, newsNeeded: true, retryAt: 0 };
 }
 let day = freshDay("");
 let pendingDate = "";
@@ -263,48 +167,32 @@ let pendingConfig: BriefingConfig | null = null;
  * One assembled briefing per local calendar day. The TTL is nominal — 25h, just
  * over a day, so a slot can never outlive its own date even if `isValid` were
  * somehow bypassed — because the real freshness test is the date check below.
- *
- * Memo's in-flight dedup replaces the hand-rolled `inflight` guard this module
- * used to carry (it was the first cache here to need one): the news summary is
- * an LLM round-trip, so the first kiosk request of the day pays for it and a
- * second tab racing the first joins that same promise rather than starting a
- * second Hermes job.
+ * Memo's in-flight dedup lets a second kiosk tab racing the first join the same
+ * feed fetch.
  */
 const briefingMemo = new Memo<BriefingOk>({
   key: "briefing.daily",
   ttlMs: 25 * 60 * 60 * 1000,
-  isValid: () => day.date === pendingDate && !((day.digestNeeded || day.newsNeeded) && Date.now() >= day.retryAt),
+  isValid: () => day.date === pendingDate && !(day.newsNeeded && Date.now() >= day.retryAt),
   load: () => assembleBriefing(pendingConfig!, pendingDate),
 });
 
-/** Fetches only the halves still needed and merges them into the day, so a present half is never refetched or replaced. */
 async function assembleBriefing(cfg: BriefingConfig, date: string): Promise<BriefingOk> {
   if (day.date !== date) day = freshDay(date);
   const d = day;
-  // `{ v }` = answered (v may be null for empty); null = failed.
-  const [digest, news] = await Promise.all([
-    d.digestNeeded ? fetchDigest().then((v) => ({ v }), () => null) : undefined,
-    d.newsNeeded ? fetchNews(cfg).then((v) => ({ v }), () => null) : undefined,
-  ]);
-  if (digest) {
-    d.digest = digest.v ?? undefined;
-    d.digestNeeded = false;
-  }
-  if (news) {
-    d.news = news.v ?? undefined;
-    d.newsNeeded = false;
+  if (d.newsNeeded) {
+    // A throw = the feeds failed (retry after the floor); null = they answered with nothing.
+    const news = await fetchNews(cfg).then((v) => ({ v }), () => null);
+    if (news) {
+      d.news = news.v ?? undefined;
+      d.newsNeeded = false;
+    }
   }
   d.retryAt = Date.now() + BRIEFING_RETRY_FLOOR_MS; // from completion, not start
-  return { status: "ok", date, digest: d.digest, news: d.news };
+  return { status: "ok", date, news: d.news };
 }
 
-/**
- * One assembled briefing per local calendar day: the news summary is the
- * expensive part (an LLM round-trip), so the first kiosk request of the day
- * pays for it and every request afterward — including a second kiosk tab
- * racing the first one, via the in-flight promise reuse below — reads the
- * cached result instead of triggering another Hermes job.
- */
+/** One assembled briefing per local calendar day; every request after the first reads the cached result. */
 export async function getBriefing(): Promise<BriefingResponse> {
   const cfg = briefingConfig();
   if (!cfg) {

@@ -12,7 +12,7 @@ import type {
 
 /**
  * Server-only client for the orchestra service (Claude Code orchestrators on the owner's PC), read-only.
- * Same shape as hermes-ctl.ts: unconfigured / unreachable / unauthorized / ok, every upstream field read
+ * Result shape: unconfigured / unreachable / unauthorized / ok, every upstream field read
  * defensively. The token is only ever put in the Authorization header; no result carries it.
  *
  * The service answers 400 to any Host header other than `<bind>:<port>`, so the configured URL must be
