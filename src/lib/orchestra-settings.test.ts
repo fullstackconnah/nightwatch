@@ -66,7 +66,6 @@ describe("publicSystem (what GET /api/settings returns)", () => {
       orchestraToken: SENTINEL,
       mcpToken: SENTINEL,
       kioskPin: SENTINEL,
-      hermesApiToken: SENTINEL,
       oidcClientSecret: SENTINEL,
       adminPasswordHash: SENTINEL,
     });

@@ -451,7 +451,7 @@ export const KioskAlertButton = forwardRef<HTMLButtonElement, KioskAlertButtonPr
   // but a `warn` that pulsed too would just be ambient noise competing with
   // the one condition that actually needs the glance. Reuses the glow
   // vocabulary globals.css already established for "this needs attention"
-  // (.dot-unhealthy's pulse, .voice-mic-recording's breathing box-shadow
+  // (.dot-unhealthy's pulse, a breathing box-shadow
   // ring built from color-mix off a token) rather than inventing a new
   // visual language — replayed here via WAAPI instead of a new CSS
   // keyframe because this file doesn't own globals.css (another agent does).
@@ -463,7 +463,7 @@ export const KioskAlertButton = forwardRef<HTMLButtonElement, KioskAlertButtonPr
         { boxShadow: "0 0 0 0 color-mix(in srgb, var(--color-bad) 50%, transparent)" },
         { boxShadow: "0 0 0 14px color-mix(in srgb, var(--color-bad) 0%, transparent)" },
       ],
-      // KIOSK_PULSE_MS, shared with .voice-mic-recording's CSS ring — one
+      // KIOSK_PULSE_MS, mirrored by --kiosk-pulse-ms — one
       // "recording/alerting" cadence, not two that can drift apart.
       { duration: KIOSK_PULSE_MS, easing: "ease-in-out", iterations: Infinity },
     );

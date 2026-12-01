@@ -28,10 +28,3 @@ test("network page labels the snapshot age: CHECKED when fresh, STALE when an er
   assert.match(s, /relativeTime\(snapshot\.ts\)/);
   assert.ok(s.includes('"STALE · "') && s.includes('"CHECKED "'));
 });
-
-// H163-3: Hermes run errors are redacted before a person reads them.
-test("hermes-ctl redacts the 409 and non-202 text", () => {
-  const s = read("lib/hermes-ctl.ts");
-  assert.match(s, /redactLogText\(errMsg\)\.slice\(0, 200\)/);
-  assert.match(s, /redactLogText\(text\)\.slice\(0, 200\)/);
-});

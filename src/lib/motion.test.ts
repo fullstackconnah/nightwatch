@@ -155,15 +155,6 @@ test("M2: the kiosk timer chip pulses 30 times then holds; the panel never pulse
   assert.doesNotMatch(src, /finished && "animate-pulse/);
 });
 
-test("F9: the mic keyframes never animate box-shadow, and the reduced block keeps a ring", () => {
-  const css = read("app/globals.css");
-  const kf = css.match(/@keyframes voice-mic-pulse\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  assert.ok(kf.length > 0);
-  assert.doesNotMatch(kf, /box-shadow/);
-  assert.match(css, /\.voice-mic-recording::after/);
-  assert.match(css, /prefers-reduced-motion: reduce\)\s*\{[^}]*\.voice-mic-recording\s*\{[^}]*box-shadow/);
-});
-
 test("the motion block closes globals.css, unlayered, after the .hm reduced rule", () => {
   const css = read("app/globals.css");
   const at = css.indexOf("/* nw motion */");

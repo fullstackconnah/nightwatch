@@ -13,7 +13,7 @@ import {
 } from "./auth.ts";
 import { SignJWT } from "jose";
 import { secretKey } from "./auth.ts";
-import { jobVisible, kioskMayCall, runAllowed } from "./kiosk-access.ts";
+import { kioskMayCall } from "./kiosk-access.ts";
 import { isContainerId } from "./container-id.ts";
 import { isPublicPath } from "./public-paths.ts";
 
@@ -66,18 +66,6 @@ describe("kioskMayCall (what an elevated kiosk may reach)", () => {
   it("allows the container list, and lifecycle action the kiosk makes", () => {
     assert.ok(kioskMayCall("GET", "/api/docker/containers"));
     assert.ok(kioskMayCall("POST", "/api/docker/containers/abc123def456/action"));
-  });
-
-  it("no longer allows the removed hermes-ctl and voice routes", () => {
-    for (const [m, p] of [
-      ["GET", "/api/hermes-ctl/status"],
-      ["POST", "/api/hermes-ctl/run"],
-      ["GET", "/api/hermes-ctl/jobs/abc"],
-      ["GET", "/api/hermes-ctl/activity"],
-      ["GET", "/api/voice/status"],
-      ["POST", "/api/voice/transcribe"],
-      ["POST", "/api/voice/speak"],
-    ]) assert.equal(kioskMayCall(m, p), false, `${m} ${p}`);
   });
 
   it("keeps the public kiosk routes reachable without elevation", () => {
@@ -152,16 +140,6 @@ describe("isRequestAuthenticated", () => {
     const flow = { state: "s", nonce: "n", verifier: "v" };
     assert.equal(await verifyOidcFlowToken(await sign({ ...flow, typ: "session" })), null);
     assert.equal(await verifyOidcFlowToken(await sign(flow)), null);
-  });
-
-  it("an elevation-only caller may start or read only ask jobs", () => {
-    for (const fn of [runAllowed, jobVisible]) {
-      assert.equal(fn("ask", false), true);
-      assert.equal(fn("digest", false), false);
-      assert.equal(fn("alert-test", false), false);
-      assert.equal(fn("bogus", false), false);
-      for (const kind of ["ask", "digest", "alert-test"]) assert.equal(fn(kind, true), true);
-    }
   });
 
   it("no cookie passes nothing", async () => {

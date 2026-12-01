@@ -1,7 +1,7 @@
 "use client";
 
-/* The non-band /orchestrators states (loading, load failed, unconfigured), same
-   real-copy idiom as hermes-status.tsx. The band states live in orchestra-band.tsx. */
+/* The non-band /orchestrators states (loading, load failed, unconfigured), real
+   copy. The band states live in orchestra-band.tsx. */
 
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";

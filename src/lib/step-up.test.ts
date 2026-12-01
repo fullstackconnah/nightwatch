@@ -32,7 +32,7 @@ describe("stepUpNeeded", () => {
     assert.equal(stepUpNeeded({ oidcIssuer: sso.oidcIssuer, oidcClientId: "other" }, sso), true);
     assert.equal(stepUpNeeded({ oidcIssuer: "", oidcClientId: "cid" }, sso), true);
   });
-  it("a body with none of those (voice, Hermes, orchestra) does not", () => {
+  it("a body with none of those (orchestra, outside check) does not", () => {
     assert.equal(stepUpNeeded({}, sso), false);
     assert.equal(stepUpNeeded({ oidcIssuer: sso.oidcIssuer }, sso), false);
   });

@@ -201,7 +201,7 @@ describe("restore drill", () => {
 
 describe("restore drill save", () => {
   const today = "2026-11-16";
-  const config = { widgets: [1, 2], bins: { collections: [] }, hermes: { tier: "local" }, nested: { a: [1, { b: 2 }] }, calendar: { url: "x" } };
+  const config = { widgets: [1, 2], bins: { collections: [] }, legacy: { tier: "local" }, nested: { a: [1, { b: 2 }] }, calendar: { url: "x" } };
   const others = (c: object) => JSON.stringify(Object.fromEntries(Object.entries(c).filter(([k]) => k !== "restoreTestedOn")));
 
   it("a save changes only restoreTestedOn", () => {

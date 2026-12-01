@@ -6,7 +6,7 @@ import { register } from "node:module";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { SignJWT } from "jose";
 
-// Same loader hook as hermes-daemon/step-up.test.ts: "@/lib/..." and "next/server" are not plain-node specifiers.
+// Same loader hook as the other route tests: "@/lib/..." and "next/server" are not plain-node specifiers.
 const SRC = new URL("../../../../", import.meta.url).href;
 register("data:text/javascript," + encodeURIComponent(`
 const SRC = ${JSON.stringify(SRC)};

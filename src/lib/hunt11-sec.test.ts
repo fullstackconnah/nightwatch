@@ -5,23 +5,22 @@ import { secretForUrl } from "./settings/dash-put.ts";
 import { protectedActionRefused } from "./protected-containers.ts";
 import { packFieldsError } from "./minecraft/pack-check.ts";
 
-describe("A1 secretForUrl (Hermes token and OIDC client secret)", () => {
-  const old = "https://hermes.example/v1";
+describe("A1 secretForUrl (OIDC client secret)", () => {
+  const old = "https://oidc.example/v1";
   it("keeps on an unchanged url or a path change", () => {
     assert.equal(secretForUrl("fake-token", old, old), "fake-token");
-    assert.equal(secretForUrl("fake-token", old, "https://hermes.example/other"), "fake-token");
+    assert.equal(secretForUrl("fake-token", old, "https://oidc.example/other"), "fake-token");
   });
   it("drops on an origin change or a removed url", () => {
     assert.equal(secretForUrl("fake-token", old, "https://other.example/v1"), undefined);
-    assert.equal(secretForUrl("fake-token", old, "http://hermes.example/v1"), undefined);
+    assert.equal(secretForUrl("fake-token", old, "http://oidc.example/v1"), undefined);
     assert.equal(secretForUrl("fake-token", old, ""), undefined);
   });
   it("keeps when no url was ever set and none is set now", () => {
     assert.equal(secretForUrl("fake-token", undefined, ""), "fake-token");
   });
-  it("the system route feeds both secrets through it, then a typed value still wins", () => {
+  it("the system route feeds the secret through it, then a typed value still wins", () => {
     const src = readFileSync(new URL("../app/api/settings/system/route.ts", import.meta.url), "utf8");
-    assert.match(src, /mergedSecret\(str\(body\.hermesApiToken\), secretForUrl\(existing\.hermesApiToken, existing\.hermesApiUrl, hermesApiUrl\)\)/);
     assert.match(src, /mergedSecret\(str\(body\.oidcClientSecret\), secretForUrl\(existing\.oidcClientSecret, existing\.oidcIssuer, oidcIssuer\)\)/);
   });
 });

@@ -23,7 +23,7 @@ const { NextRequest } = await import("next/server");
 const KB = 1024;
 // The cap check is the first statement of each handler, ahead of auth and of any body parse.
 const ROUTES: { name: string; cap: number; load: () => Promise<{ POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> }>; url: string }[] = [
-  { name: "settings/hermes-daemon", cap: 64 * KB, url: "/api/settings/hermes-daemon", load: () => import("../app/api/settings/hermes-daemon/route.ts") },
+
   { name: "settings/integrations", cap: 256 * KB, url: "/api/settings/integrations", load: () => import("../app/api/settings/integrations/route.ts") },
   { name: "settings/password", cap: 64 * KB, url: "/api/settings/password", load: () => import("../app/api/settings/password/route.ts") },
   { name: "settings/system", cap: 64 * KB, url: "/api/settings/system", load: () => import("../app/api/settings/system/route.ts") },

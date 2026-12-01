@@ -282,8 +282,8 @@ function DriveRow({ drive, swept }: { drive: DriveHealth; swept: boolean }) {
         <div className="flex items-baseline justify-between gap-2 mb-2">
           <div className="flex items-baseline gap-2 min-w-0">
             {/* Shared `.dot` vocabulary (8px + glow), not a hand-rolled circle —
-                every other status mark in the app (container-tile, process-table,
-                hermes-status) reads through this same silhouette. Colour stays
+                every other status mark in the app (container-tile, process-table)
+                reads through this same silhouette. Colour stays
                 inline since VERDICT_FILL is a per-drive verdict, not one of the
                 fixed container-lifecycle states `.dot-*` names. Glow uses
                 color-mix rather than a template-literal alpha suffix on the

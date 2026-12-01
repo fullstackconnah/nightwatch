@@ -51,9 +51,9 @@ test("middleware: exact path check before the cross-site and public-path checks,
 });
 
 test("publicSystem drops deskToken", () => {
-  const out = publicSystem({ deskToken: "x".repeat(40), hermesApiUrl: "http://h" });
+  const out = publicSystem({ deskToken: "x".repeat(40), orchestraUrl: "http://h" });
   assert.equal(JSON.stringify(out).includes("deskToken"), false);
-  assert.equal(out?.hermesApiUrl, "http://h");
+  assert.equal(out?.orchestraUrl, "http://h");
 });
 
 test("settings/system POST keeps an unknown existing field (so deskToken) and never names it", () => {

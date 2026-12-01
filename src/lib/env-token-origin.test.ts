@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { readFileSync } from "node:fs";
-import { saveConfig, secretForSettingUrl, systemSetting, systemSettingSaved } from "./config.ts";
+import { saveConfig, systemSettingSaved } from "./config.ts";
 import type { AppConfig } from "./config.ts";
 import { orchestraCredentials, orchestraTokenSet, orchestraWriteCredentials, orchestraWriteTokenSet } from "./orchestra.ts";
 
-const ENV_KEYS = ["ORCHESTRA_URL", "ORCHESTRA_TOKEN", "ORCHESTRA_WRITE_TOKEN", "HERMES_API_URL", "HERMES_API_TOKEN", "DATA_DIR"];
+const ENV_KEYS = ["ORCHESTRA_URL", "ORCHESTRA_TOKEN", "ORCHESTRA_WRITE_TOKEN", "DATA_DIR"];
 const saved: Record<string, string | undefined> = {};
 let dir: string;
 
@@ -33,11 +33,6 @@ const save = (system: Record<string, string>) => saveConfig({ system } as unknow
 
 const cases = [
   { name: "orchestra", read: orchestraCredentials, urlEnv: "ORCHESTRA_URL", tokEnv: "ORCHESTRA_TOKEN", urlKey: "orchestraUrl", tokKey: "orchestraToken" },
-  { name: "hermes", read: () => {
-      const token = secretForSettingUrl("hermesApiUrl", "HERMES_API_URL", "hermesApiToken", "HERMES_API_TOKEN");
-      const url = systemSetting("hermesApiUrl", "HERMES_API_URL");
-      return url && token ? { url: url.replace(/\/+$/, ""), token } : null;
-    }, urlEnv: "HERMES_API_URL", tokEnv: "HERMES_API_TOKEN", urlKey: "hermesApiUrl", tokKey: "hermesApiToken" },
 ];
 
 for (const c of cases) {
@@ -130,23 +125,15 @@ describe("orchestraTokenSaved: Clear only does something for a token saved in Se
 
 describe("settings replies use the origin-aware readers", () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-  const raw = /systemSetting\("orchestraToken"|systemSetting\("orchestraUrl"|systemSetting\("hermesApiToken"|systemSetting\("hermesApiUrl"/;
+  const raw = /systemSetting\("orchestraToken"|systemSetting\("orchestraUrl"/;
   for (const [name, file] of [["GET /api/settings", "../app/api/settings/route.ts"], ["the system save reply", "../app/api/settings/system/route.ts"]]) {
-    it(`${name} reports hermes, orchestra and the token from the readers`, () => {
+    it(`${name} reports orchestra and the token from the readers`, () => {
       const src = read(file);
       assert.doesNotMatch(src, raw);
       assert.match(src, /orchestraTokenSet\(\)/);
-      assert.match(src, /hermesCredentials\(\)/);
       assert.match(src, /orchestraCredentials\(\)/);
     });
   }
-});
-
-describe("hermes-ctl reads its token through the origin rule", () => {
-  it("calls secretForSettingUrl for the token", () => {
-    const src = readFileSync(new URL("./hermes-ctl.ts", import.meta.url), "utf8");
-    assert.match(src, /secretForSettingUrl\("hermesApiUrl", "HERMES_API_URL", "hermesApiToken", "HERMES_API_TOKEN"\)/);
-  });
 });
 
 describe("orchestra write token follows the same origin rule (B1)", () => {

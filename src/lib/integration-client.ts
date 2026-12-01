@@ -1,6 +1,6 @@
 /**
  * Base HTTP client for the homelab services this app talks to server-side
- * (Home Assistant, Forgejo, Nginx Proxy Manager, Hermes, Jellyfin).
+ * (Home Assistant, Forgejo, Nginx Proxy Manager, Jellyfin).
  *
  * Every one of those modules independently implemented the same four-step
  * shape — look up credentials, fetch with an AbortSignal timeout, classify the

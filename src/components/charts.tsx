@@ -88,7 +88,7 @@ export function Meter({
           // "var(--color-bad)55" — invalid CSS, silently dropped, meaning
           // this glow has never once rendered. 33% matches the "same trick"
           // DESIGN.md documents for meter fills (color-mix is the same
-          // mechanism .dot-live and .voice-mic-recording already use here).
+          // mechanism .dot-live already uses here).
           boxShadow: `0 0 6px color-mix(in srgb, ${color} 33%, transparent)`,
         }}
       />

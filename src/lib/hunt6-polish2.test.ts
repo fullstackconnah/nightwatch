@@ -7,13 +7,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 const catchOf = (src: string) => src.slice(src.indexOf("catch (e)"));
 
 describe("hunt 6 polish 2: fixed error text", () => {
-  it("openrouter-models never echoes e.message", () => {
-    const c = catchOf(read("../app/api/hermes/openrouter-models/route.ts"));
-    assert.ok(!c.includes("e.message"));
-    assert.equal(c.split('detail: "openrouter unreachable"').length - 1, 2);
-    assert.ok(c.includes('console.error("openrouter-models", e)'));
-  });
-  for (const dir of ["", "hermes-daemon/", "integrations/", "password/", "system/"]) {
+  for (const dir of ["", "integrations/", "password/", "system/"]) {
     it(`settings/${dir}route save catch sends "save failed" only`, () => {
       const c = catchOf(read(`../app/api/settings/${dir}route.ts`));
       assert.ok(!c.includes("e.message"));

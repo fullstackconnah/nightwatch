@@ -6,7 +6,7 @@ import { postLoginPath, shouldRedirectToLogin } from "./login-redirect.ts";
 
 test("a 401 sends dashboard paths to /login but never the kiosk", () => {
   assert.equal(shouldRedirectToLogin("/"), true);
-  assert.equal(shouldRedirectToLogin("/hermes"), true);
+  assert.equal(shouldRedirectToLogin("/git"), true);
   assert.equal(shouldRedirectToLogin("/kiosk"), false);
   assert.equal(shouldRedirectToLogin("/kiosk/x"), false);
   assert.equal(shouldRedirectToLogin("/kiosked"), true);

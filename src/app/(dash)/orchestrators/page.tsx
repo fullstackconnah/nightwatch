@@ -3,7 +3,7 @@
 /* THESIS: one glance answers "are my AI lanes alive, is anything stuck, and on what".
    One sentence and a tally first, the service band only when it has something to say, then one strip per
    lane in the service's order; only a real stall or a waiting tool call earns warn colour, under a mark.
-   OWN-WORLD: nightwatch console, same skeleton as /hermes: hairline .panel, mono figures, microlabels,
+   OWN-WORLD: nightwatch console, hairline .panel, mono figures, microlabels,
    no new tokens. The route stays /orchestrators; Home owns "what needs me across everything". */
 
 import { ApiError } from "@/lib/client";

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { nextOpen } from "../strips.ts";
 import type { SettingsFullResponse } from "../../components/settings/settings-integrations.tsx";
 import { calendarLinkError } from "../settings-checks.ts";
@@ -324,6 +325,16 @@ test("N1: old anchors open the strips that now hold them", () => {
   assert.equal(legacyStripHash("#integrations"), "#homeassistant");
   assert.equal(legacyStripHash("#reference"), "#dashboard");
   assert.equal(legacyStripHash(""), "");
+});
+
+test("hrm2b: the old #hermes and #voice anchors match no strip, and the strip list ignores an unknown hash", () => {
+  const ids = model({}).strips.map((s) => s.id as string);
+  for (const h of ["#hermes", "#voice"]) {
+    assert.equal(legacyStripHash(h), h);
+    assert.ok(!ids.includes(h.slice(1)), h);
+  }
+  const list = readFileSync(new URL("../../components/strips/strip-list.tsx", import.meta.url), "utf8");
+  assert.match(list, /if \(id && live\.includes\(id\)\) setState/);
 });
 
 test("3b: Dashboard drafts and errors reach the strip line, the chip and the answer", () => {

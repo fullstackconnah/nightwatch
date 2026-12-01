@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  failedRunText,
   skippedDirsLabel,
   scanPollInterval,
   scanView,
@@ -13,12 +12,6 @@ import {
 } from "./resource-ui-view.ts";
 
 const job = (state: "running" | "done" | "error", root = "/a") => ({ state, root });
-
-test("A1: failed-run text is redacted, empty keeps the fallback", () => {
-  assert.ok(!failedRunText("boom password=hunter2").includes("hunter2"));
-  assert.match(failedRunText(""), /no further detail/);
-  assert.match(failedRunText(null), /no further detail/);
-});
 
 test("A2: poll fast only when running and no error", () => {
   assert.equal(scanPollInterval(job("running"), undefined), 800);

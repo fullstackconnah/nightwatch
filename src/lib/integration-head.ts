@@ -4,7 +4,7 @@
 
 export type ConnectionState = "loading" | "error" | "unconfigured" | "unauthorized" | "unreachable";
 export interface ConnectionConfig {
-  /** "Hermes", "Forgejo", "Nginx Proxy Manager". */
+  /** "Forgejo", "Nginx Proxy Manager". */
   name: string;
   /** "Settings → Access". */
   place: string;

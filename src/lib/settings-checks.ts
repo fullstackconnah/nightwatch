@@ -6,14 +6,10 @@ export const MAX_PINS = 50;
 export const MAX_PIN_PATH = 4096;
 export const MAX_CALENDAR_LINK = 2048;
 export const MAX_RCON_HOST = 253;
-export const MAX_BUDGET_USD = 1000;
 
 /** Settings fields named in errors by the label the form shows (section added where the bare label is ambiguous). */
 const URL_FIELD_LABELS: Record<string, string> = {
   managerUrl: "Manager URL",
-  hermesApiUrl: "Hermes API URL",
-  voiceServerUrl: "Voice server URL",
-  voiceTtsUrl: "Voice TTS URL",
   oidcIssuer: "SSO issuer",
   orchestraUrl: "Orchestra service URL",
 };
@@ -53,22 +49,6 @@ export function calendarLinkError(raw: string): string | null {
 }
 const NOT_A_LINK = "That isn't a link. Paste the private link from your calendar's sharing settings.";
 
-const DISCORD_ID = /^\d{17,20}$/;
-// No leading "-", space, "=" or newline: the Hermes daemon may pass this to a CLI argument or env file.
-const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$/;
-
-export function discordChannelIdError(v: string | undefined): string | null {
-  return !v || DISCORD_ID.test(v) ? null : "Channel ID must be a Discord ID: 17 to 20 digits.";
-}
-
-export function discordUserIdsError(ids: string[]): string | null {
-  return ids.every((x) => DISCORD_ID.test(x)) ? null : "Each allowed user ID must be a Discord ID: 17 to 20 digits.";
-}
-
-export function modelNameError(label: string, v: string | undefined): string | null {
-  return !v || MODEL_NAME.test(v) ? null : `${label} must be a model name, such as claude-sonnet-5-5.`;
-}
-
 /** Only a typed token is checked; blank, Generate and "unchanged" never reach this. */
 export function mcpTokenError(typed: string | undefined): string | null {
   return typed && typed.length < MCP_TOKEN_MIN ? `MCP token must be at least ${MCP_TOKEN_MIN} characters` : null;
@@ -82,21 +62,6 @@ export function rconPortError(v: unknown): string | null {
 
 export function rconHostError(v: string | undefined): string | null {
   return v && v.length > MAX_RCON_HOST ? `rconHost must be at most ${MAX_RCON_HOST} characters` : null;
-}
-
-export function budgetError(v: unknown): string | null {
-  if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return "Daily budget must be a non-negative number";
-  return v > MAX_BUDGET_USD ? `Daily budget must be at most ${MAX_BUDGET_USD}` : null;
-}
-
-/** The cap applies to a changed value only, so a budget stored above it before the cap existed doesn't block other saves. */
-export function budgetChangeError(v: unknown, stored: number | undefined): string | null {
-  return typeof v === "number" && v === stored && v >= 0 ? null : budgetError(v);
-}
-
-export function webhookError(v: string | undefined): string | null {
-  if (!v) return null;
-  return URL.canParse(v) && new URL(v).protocol === "https:" ? null : "discordWebhookUrl must be an https URL";
 }
 
 /** Add or remove one pin. `norm` is the route's path normaliser; a stored pin matches by its normalised form. */

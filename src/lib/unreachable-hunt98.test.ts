@@ -77,11 +77,10 @@ describe("Forgejo", () => {
   });
 });
 
-// npm.ts, hermes-ctl.ts and weather.ts need the server's config or a path alias, so they are pinned by source (voice-cleanup-hunt19 shape).
+// npm.ts and weather.ts need the server's config or a path alias, so they are pinned by source.
 describe("catch sites without a stub harness", () => {
   const sites: [string, string, string][] = [
     ["npm.ts", "NPM is not reachable.", "NPM did not respond within"],
-    ["hermes-ctl.ts", "is not reachable.", "did not respond within"],
     ["weather.ts", "Open-Meteo is not reachable.", "Open-Meteo did not respond within"],
   ];
   for (const [file, fresh, old] of sites) {
