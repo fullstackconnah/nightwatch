@@ -53,7 +53,6 @@ import {
 } from "@/components/kiosk/kiosk-display";
 import { KioskGlance } from "@/components/kiosk/kiosk-glance";
 import { KioskHub } from "@/components/kiosk/kiosk-hub";
-import { KioskVoicePanel } from "@/components/kiosk/kiosk-voice";
 import { KioskAppearance, type KioskLayoutChoice } from "@/components/kiosk/kiosk-appearance";
 import { KioskAdminPanel } from "@/components/kiosk/kiosk-admin-panel";
 import { KioskAlerts } from "@/components/kiosk/kiosk-alerts";
@@ -980,7 +979,6 @@ function FullContent({
     <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-12 content-start gap-3">
       {elevated && expiresAt !== null && (
         <Rise index={0} className="col-span-12 flex flex-col items-center gap-4">
-          <KioskVoicePanel />
           <KioskAppearance layout={layout} onLayoutChange={onLayoutChange} />
           <KioskAdminPanel expiresAt={expiresAt} onLock={onLock} />
         </Rise>

@@ -41,7 +41,6 @@ describe("kiosk callers vs allowlist", () => {
     }
   };
   walk(join(root, "components/kiosk"));
-  files.push(join(root, "lib/use-voice.ts"), join(root, "lib/use-hermes.ts"));
 
   // URL -> [method, concrete path]; /kiosk/api/* is public and not listed.
   const METHODS: Record<string, [string, string]> = {
@@ -66,7 +65,6 @@ describe("kiosk callers vs allowlist", () => {
       assert.ok(entry, `unclassified kiosk URL ${url}`);
       assert.ok(kioskMayCall(entry[0], entry[1]), `${entry[0]} ${entry[1]} not allowed`);
     }
-    assert.ok(found.has("/api/hermes-ctl/run"));
   });
 });
 

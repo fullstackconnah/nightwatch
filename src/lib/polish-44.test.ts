@@ -5,12 +5,12 @@ import { test } from "node:test";
 const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 // H162-2: a repeat save inside 2 s must re-announce and must not be cut short by the first timer.
-for (const f of ["settings-access", "settings-integrations", "settings-hermes"]) {
+for (const f of ["settings-access", "settings-integrations"]) {
   test(`${f}: saves go through useSavedFlash, no bare setSaved timer`, () => {
     const s = read(`components/settings/${f}.tsx`);
     assert.ok(!s.includes("setTimeout(() => setSaved(false)"), "bare timer left");
     assert.ok(!s.includes("setSaved(true)"), "direct setSaved(true) left");
-    assert.match(s, /useSavedFlash\(\)/);
+    if (f === "settings-access") assert.match(s, /useSavedFlash\(\)/);
   });
 }
 

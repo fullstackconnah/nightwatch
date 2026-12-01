@@ -91,8 +91,6 @@ describe("hunt 25 route scans", () => {
     assert.match(r, /^\s+try \{\s*\n\s+syncHermesMcpToken\(mcpToken\);/m);
     assert.match(r, /hermesSyncFailed = true/);
     assert.match(r, /^\s+hermesSyncFailed: hermesSyncFailed \|\| undefined,/m);
-    const ui = src("components/settings/settings-access.tsx");
-    assert.match(ui, /Hermes did not get the new token\. Try again, or copy it into Hermes by hand./);
   });
   it("F3: next.system spreads existing first, and the clear flags are applied before the spread-override keys", () => {
     const r = src("app/api/settings/system/route.ts");
@@ -144,10 +142,5 @@ describe("hunt 25 H25D-1/2: read failures log a code, never the parse message", 
     writeFileSync(join(dir, "config.json"), '{"apiKey": sk-fakesecret2}');
     assert.throws(() => config.loadConfigForSave());
     assert.ok(!logged.join("\n").includes("sk-fake"));
-  });
-  it("H25D-3/4: access card clears the warning on each attempt and uses the new copy", () => {
-    const ui = src("components/settings/settings-access.tsx");
-    assert.equal((ui.match(/setError\(null\);\s*setSyncFailed\(false\);/g) ?? []).length, 2);
-    assert.match(ui, /Hermes did not get the new token\. Try again, or copy it into Hermes by hand\./);
   });
 });

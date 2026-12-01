@@ -10,15 +10,13 @@ const walk = (d: string): string[] =>
 const files = DIRS.flatMap((d) => walk(join(SRC, d)));
 const text = files.map((f) => readFileSync(f, "utf8")).join("\n");
 
-test("C2s: the page keeps its 16 write call sites and 7 URLs", () => {
+test("C2s: the page keeps its 13 write call sites and 5 URLs", () => {
   const calls = [...text.matchAll(/\b(?:postJson|putJson)\(\s*(["`])([^"`]+)\1/g)];
-  // 16 = 15 + the "Sign out everywhere" site (/api/auth/logout, hunt 186)
-  assert.equal(calls.length, 16);
+  // 13 incl. the "Sign out everywhere" site (/api/auth/logout, hunt 186)
+  assert.equal(calls.length, 13);
   assert.deepEqual([...new Set(calls.map((c) => c[2]))].sort(), [
     "/api/auth/logout",
-    "/api/hermes/model",
     "/api/settings",
-    "/api/settings/hermes-daemon",
     "/api/settings/integrations",
     "/api/settings/password",
     "/api/settings/system",

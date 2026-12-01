@@ -29,10 +29,7 @@ test("K12: a widget save PUTs only widgets, a tile save only the four tile field
   assert.doesNotMatch(p, /putJson\("\/api\/settings", \{ \.\.\.(?!body, baseVersion)/);
 });
 
-test("D5/R7: Hermes model, Hermes daemon, widgets and tiles each report dirty and error", () => {
-  const h = read("components/settings/settings-hermes.tsx");
-  assert.match(h, /useFormReport\("hermes-model"/);
-  assert.match(h, /useFormReport\("hermes-daemon"/);
+test("D5/R7: widgets and tiles each report dirty and error", () => {
   assert.match(read("components/settings/settings-widgets.tsx"), /useFormReport\("widgets", \{ dirty: editing !== null, error \}\)/);
   assert.match(read("components/settings/settings-tiles.tsx"), /useFormReport\("tiles", \{ dirty, error \}\)/);
 });
@@ -59,13 +56,6 @@ test("O1/F1: GET and the PUT reply both go through sanitizeConfig, which strips 
   assert.ok(fn.includes("widgets: publicWidgets(config.widgets"), "sanitizeConfig calls publicWidgets(");
   assert.ok(r.includes("config: sanitizeConfig(config)"), "GET body uses sanitizeConfig");
   assert.ok(r.includes("config: sanitizeConfig(merged.next)"), "PUT reply uses sanitizeConfig");
-});
-
-test("F1: a good Hermes daemon save re-seeds the drafts from the stored values", () => {
-  const h = read("components/settings/settings-hermes.tsx");
-  const i = h.indexOf('postJson("/api/settings/hermes-daemon"');
-  assert.ok(i > 0);
-  assert.match(h.slice(i, i + 200), /await mutate\(\);\s*setSeeded\(false\)/);
 });
 
 test("nw-tileurl fix2: after a successful save saveTiles shows the saved, trimmed URLs in the draft", () => {

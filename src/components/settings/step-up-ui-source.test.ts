@@ -80,37 +80,9 @@ test("client.ts copies the route's step-up tag onto ApiError (dropping the third
   assert.match(client, /new ApiError\([^;]*typeof data\.stepUp === "string" \? data\.stepUp : undefined\)/);
 });
 
-// The daemon card: Discord access asks for the password the way the SSO card does (the shared pending rule lives in lib/discord-step-up.ts).
-const hermesSrc = readFileSync(new URL("./settings-hermes.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const daemonStart = hermesSrc.indexOf("function HermesDaemonCard(");
-const daemon = hermesSrc.slice(daemonStart, hermesSrc.indexOf("\nfunction ", daemonStart + 10));
-
-test("Daemon: the field shows only while Discord access is pending or after a refusal, and Save waits for it", () => {
-  assert.match(daemon, /const pending =\s*authConfigured &&\s*seeded &&\s*discordStepUpNeeded\(/);
-  assert.match(daemon, /const askPassword = stepUpAsked\(pending, askedAt, draftKey\);/);
-  assert.match(daemon, /\{askPassword && \(\s*<StepUpField[^>]*hintId="discord-step-up-hint"/);
-  assert.match(daemon, /disabled=\{saving \|\| \(askPassword && !password\)\}/);
-  assert.match(daemon, /if \(askPassword\) body\.currentPassword = password;/);
-});
-
-test("Daemon: the pending check and the request share one allowlist split; any refusal shows the field, a wrong one empties and focuses it", () => {
-  assert.equal(daemon.match(/splitUserIds\(allowedUserIds\)/g)?.length, 2);
-  assert.doesNotMatch(daemon, /\.split\(","\)/);
-  assert.match(daemon, /isStepUpRefusal\(e\)\) \{\s*setAskedAt\(draftKey\);\s*if \(e\.stepUp === "wrong"\) \{\s*setPassword\(""\);\s*passwordRef\.current\?\.focus\(\)/);
-  assert.match(daemon, /setPassword\(""\);\s*setAskedAt\(null\);/);
-});
-
-test("Daemon: the final hint and the shared no-password warning, and the helpers are the exported originals", () => {
-  assert.ok(daemon.includes('hint="Changing Discord access needs your current password."'));
-  assert.match(daemon, /<p className="text-\[0\.7rem\] text-warn\/80">\{NO_PASSWORD_WARNING\}<\/p>/);
-  assert.match(daemon, /<span (?:role="alert" )?className="text-\[0\.7rem\] text-bad">\{error\}<\/span>/);
+test("the step-up helpers are exported from settings-access", () => {
   assert.match(src, /export const NO_PASSWORD_WARNING = /);
   assert.match(src, /export function StepUpField\(/);
-  assert.doesNotMatch(hermesSrc, /function StepUpField|const NO_PASSWORD_WARNING/);
-});
-
-test("Daemon: the typed password is dropped when its field hides, so it never comes back on the next show", () => {
-  assert.match(daemon, /useEffect\(\(\) => \{\s*if \(!askPassword\) setPassword\(""\);\s*\}, \[askPassword\]\);/);
 });
 
 test("SecretField's masked view carries the caller's hint too (the group and the input both take aria-describedby)", () => {
@@ -120,14 +92,11 @@ test("SecretField's masked view carries the caller's hint too (the group and the
   assert.match(field, /role="group"\n\s+aria-labelledby=\{label \? labelId : undefined\}\n\s+aria-describedby=\{describedBy\}/);
 });
 
-test("a reauth refusal (no admin password, stale sign-in) shows Sign in again beside the error in all three cards, with no password field", () => {
-  const hermes = readFileSync(new URL("./settings-hermes.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-  for (const c of [sso, sys, hermes]) {
+test("a reauth refusal (no admin password, stale sign-in) shows Sign in again beside the error in both cards, with no password field", () => {
+  for (const c of [sso, sys]) {
     assert.ok(c.includes("{error && error === reauthMsg && <SignInAgain />}"));
     assert.ok(c.includes('"reauth"'));
   }
   assert.match(src, /export function SignInAgain\(\)/);
   assert.ok(src.includes('fetch("/api/auth/logout", { method: "POST" })') && src.includes('window.location.href = "/login?reauth=1"'));
-  // Hermes must not open the password field for a reauth refusal (askedAt is what shows it).
-  assert.match(hermes, /e\.stepUp === "reauth"\) setReauthMsg\(e\.message\);[^\n]*\n\s*else if \(isStepUpRefusal\(e\)\) \{\n\s*setAskedAt\(draftKey\)/);
 });

@@ -17,7 +17,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { WriteAction } from "@/components/strips/write-action";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Label } from "@/components/ui/input";
 import { SegmentButton } from "@/components/ui/segment-button";
@@ -32,7 +31,7 @@ import { calendarStatusLine, type CalendarStatus } from "@/lib/settings/calendar
 import { MAX_CALENDAR_LINK } from "@/lib/settings-checks";
 import { rconPortFieldError } from "@/lib/settings-field-checks";
 import { MAX_RCON_HOST } from "@/lib/settings-checks";
-import { useFormReport, useSavedFlash } from "@/components/settings/form-report";
+import { useFormReport } from "@/components/settings/form-report";
 
 // ---------------------------------------------------------------------------
 // Wire type for GET /api/settings. Richer than src/lib/client.ts's own
@@ -56,11 +55,9 @@ export interface SettingsFullResponse {
     dockgeUrl: string;
     authConfigured: boolean;
     dataDir: string;
-    hermesModelUpdatedAt: string | null;
     mcpEnabled: boolean;
     mcpEndpoint: string;
     kioskPinConfigured: boolean;
-    hermesApiConfigured?: boolean;
     orchestraConfigured?: boolean;
     orchestraTokenSet?: boolean;
     orchestraTokenSaved?: boolean;
@@ -81,37 +78,16 @@ export interface SettingsFullResponse {
     media: IntegrationStatus;
     /** The cache's state, never the link (calendarMeta in calendar-feed.ts). */
     calendar: CalendarStatus;
-    hermes: { openrouterConfigured: boolean; anthropicConfigured: boolean };
   };
-  /** GOAL A: config.json's `system` block — MCP token, kiosk PIN, Hermes API,
-   *  voice server, SSO. `configured` fields are systemSetting()-aware (true
+  /** GOAL A: config.json's `system` block — MCP token, kiosk PIN, SSO. `configured` fields are systemSetting()-aware (true
    *  for either a config.json value or the matching env var). */
   system: {
     mcpTokenConfigured: boolean;
     kioskPinConfigured: boolean;
     /** Saved in config.json, not only KIOSK_PIN in the environment: the only case a Clear can act on. */
     kioskPinSaved: boolean;
-    hermesApiConfigured: boolean;
-    voiceConfigured: boolean;
     oidcClientSecretConfigured: boolean;
     updatedAt?: string;
-  };
-  /** GOAL B: data/hermes/hermes-settings.json's read model for the Hermes ·
-   *  Daemon card. Discord secrets reduced to booleans, everything else
-   *  passed through as-is (none of it is sensitive). */
-  hermesDaemon: {
-    discordWebhookConfigured: boolean;
-    discordBotTokenConfigured: boolean;
-    discordChannelId?: string;
-    discordAllowedUserIds: string[];
-    dryRun?: boolean;
-    digestHour?: number;
-    digestMinute?: number;
-    pipelineEnabled?: boolean;
-    pipelineDailyBudgetUsd?: number;
-    pipelineModel?: string;
-    pipelineModelHard?: string;
-    updatedAt: string | null;
   };
 }
 
@@ -944,103 +920,6 @@ export function MediaPanel({ data, mutate }: PanelProps) {
             <Save size={13} /> Save
           </Button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Voice: server URL, TTS URL, STT/TTS model, voice — all non-secret text,
-// per GOAL C. Persisted into config.json's system block via
-// POST /api/settings/system, alongside MCP/kiosk/Hermes API/SSO. Honest
-// configured/not hinting reuses the same isVoiceConfigured() boolean that
-// backs GET /api/voice/status (surfaced here as data.system.voiceConfigured
-// so this card doesn't need a second fetch for the same value).
-
-export function VoiceCard({ data, mutate }: PanelProps) {
-  const [serverUrl, setServerUrl] = useState("");
-  const [ttsUrl, setTtsUrl] = useState("");
-  const [sttModel, setSttModel] = useState("");
-  const [ttsModel, setTtsModel] = useState("");
-  const [ttsVoice, setTtsVoice] = useState("");
-  const [seeded, setSeeded] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, flashSaved] = useSavedFlash();
-
-  useEffect(() => {
-    if (data && !seeded) {
-      setServerUrl(data.config.system?.voiceServerUrl ?? "");
-      setTtsUrl(data.config.system?.voiceTtsUrl ?? "");
-      setSttModel(data.config.system?.voiceSttModel ?? "");
-      setTtsModel(data.config.system?.voiceTtsModel ?? "");
-      setTtsVoice(data.config.system?.voiceTtsVoice ?? "");
-      setSeeded(true);
-    }
-  }, [data, seeded]);
-  const sys = data?.config.system;
-  useFormReport("voice", {
-    dirty:
-      seeded &&
-      (serverUrl !== (sys?.voiceServerUrl ?? "") ||
-        ttsUrl !== (sys?.voiceTtsUrl ?? "") ||
-        sttModel !== (sys?.voiceSttModel ?? "") ||
-        ttsModel !== (sys?.voiceTtsModel ?? "") ||
-        ttsVoice !== (sys?.voiceTtsVoice ?? "")),
-    error,
-  });
-
-  async function handleSave() {
-    setSaving(true);
-    setError(null);
-    try {
-      await postJson("/api/settings/system", {
-        voiceServerUrl: serverUrl,
-        voiceTtsUrl: ttsUrl,
-        voiceSttModel: sttModel,
-        voiceTtsModel: ttsModel,
-        voiceTtsVoice: ttsVoice,
-      });
-      await mutate();
-      setSeeded(false);
-      flashSaved();
-    } catch (e) {
-      setError(e instanceof Error && e.message ? plainReason(e.message) : "save failed");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div className="space-y-3">
-      <p className="text-[0.7rem] text-ink-dim">
-        STT/TTS speech server for the mic on the dashboard and the kiosk voice panel. Wins over{" "}
-        <span className="font-mono">VOICE_SERVER_URL</span> and friends when set here.
-      </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Field label="Server URL">
-          <Input placeholder="http://homelab.local:8970" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
-        </Field>
-        <Field label="TTS URL (optional — defaults to server URL)">
-          <Input placeholder="http://homelab.local:8971" value={ttsUrl} onChange={(e) => setTtsUrl(e.target.value)} />
-        </Field>
-        <Field label="STT model">
-          <Input placeholder="leave blank for the server's default" value={sttModel} onChange={(e) => setSttModel(e.target.value)} />
-        </Field>
-        <Field label="TTS model">
-          <Input placeholder="leave blank for the server's default" value={ttsModel} onChange={(e) => setTtsModel(e.target.value)} />
-        </Field>
-        <Field label="TTS voice">
-          <Input placeholder="leave blank for the server's default" value={ttsVoice} onChange={(e) => setTtsVoice(e.target.value)} />
-        </Field>
-      </div>
-      <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
-        <span role="status" className="sr-only">{saved ? "Saved" : ""}</span>
-        {saved && <Badge variant="ok" aria-hidden>saved</Badge>}
-        {error && <span role="alert" className="text-[0.7rem] text-bad">{error}</span>}
-        <Button size="sm" disabled={saving} onClick={handleSave}>
-          <Save size={13} /> Save
-        </Button>
       </div>
     </div>
   );

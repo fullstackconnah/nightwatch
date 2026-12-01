@@ -1,7 +1,7 @@
 "use client";
 
-/* Settings on the strips pattern: the head says whether anything needs you, thirteen strips each hold one area's forms
-   (Access, six integrations, Hermes, Dashboard). The page owns the tile draft and the widget/tile writes (3b gives
+/* Settings on the strips pattern: the head says whether anything needs you, eleven strips each hold one area's forms
+   (Access, six integrations, bins, calendar, restore drill, Dashboard). The page owns the tile draft and the widget/tile writes (3b gives
    those the strip treatment); every other form reports its draft and last error up through useFormReport. */
 
 import { useCallback, useEffect, useState } from "react";
@@ -14,7 +14,6 @@ import { legacyStripHash, settingsModel, type FormId, type FormState, type Strip
 import { useNow } from "@/lib/use-now";
 import { FormReportProvider } from "@/components/settings/form-report";
 import { AccessBody } from "@/components/settings/settings-access";
-import { SettingsHermes, SettingsHermesDaemon } from "@/components/settings/settings-hermes";
 import {
   ForgejoPanel,
   GithubPanel,
@@ -22,7 +21,6 @@ import {
   MediaPanel,
   MinecraftPanel,
   NpmPanel,
-  VoiceCard,
   BinNightCard,
   CalendarCard,
   RestoreDrillCard,
@@ -155,16 +153,9 @@ export default function SettingsPage() {
     github: <GithubPanel {...panel} />,
     minecraft: <MinecraftPanel {...panel} />,
     media: <MediaPanel {...panel} />,
-    voice: <VoiceCard {...panel} />,
     bins: <BinNightCard {...panel} />,
     calendar: <CalendarCard {...panel} />,
     restore: <RestoreDrillCard {...panel} />,
-    hermes: (
-      <div className="space-y-5">
-        <SettingsHermes />
-        <SettingsHermesDaemon />
-      </div>
-    ),
     dashboard: (
       <div className="relative space-y-5">
         <Badge variant="ok" className="nw-fade absolute -top-8 right-0" data-on={saved ? "" : undefined}>saved</Badge>

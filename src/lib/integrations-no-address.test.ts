@@ -5,16 +5,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
-// PR 4 covers /hermes; PR 5 adds /git and /proxy (pages, models, API routes, the lib files and their components).
+// PR 5 covers /git and /proxy (pages, models, API routes, the lib files and their components).
 const DIRS = [
-  join("app", "(dash)", "hermes"), join("lib", "hermes"), join("app", "api", "hermes-ctl"),
+  join("app", "api", "hermes-ctl"),
   join("app", "(dash)", "git"), join("lib", "git"), join("app", "api", "git"),
   join("app", "(dash)", "proxy"), join("lib", "proxy"), join("app", "api", "proxy-manager"),
 ];
 const FILES = [
   join("lib", "integration-head.ts"),
   join("lib", "hermes-ctl.ts"),
-  join("lib", "use-hermes.ts"),
   join("lib", "forgejo.ts"),
   join("lib", "npm.ts"),
   join("lib", "use-forgejo.ts"),

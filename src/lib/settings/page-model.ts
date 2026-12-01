@@ -1,4 +1,4 @@
-/* /settings' whole story in one pure function: the head (chip, answer, evidence, notice), the thirteen strips in a fixed
+/* /settings' whole story in one pure function: the head (chip, answer, evidence, notice), the eleven strips in a fixed
  * order, which strip the answer names, and whether writes are on. It claims nothing about reachability: only
  * configured flags, updatedAt stamps and the forms' own reports (R1). Type-only imports so node:test can load it.
  * Section 5 of the settings shape brief is the spec; page-model.test.ts has a case per row. */
@@ -6,11 +6,11 @@ import { ageText } from "../home.ts";
 import { drillDateText, validStoredDrill } from "../backup-status.ts";
 import type { SettingsFullResponse } from "../../components/settings/settings-integrations.tsx";
 
-export type StripId = "access" | "homeassistant" | "npm" | "forgejo" | "github" | "minecraft" | "media" | "voice" | "bins" | "calendar" | "restore" | "hermes" | "dashboard";
+export type StripId = "access" | "homeassistant" | "npm" | "forgejo" | "github" | "minecraft" | "media" | "bins" | "calendar" | "restore" | "dashboard";
 export type FormId =
   | "password" | "system" | "sso" | "orchestra" | "outside"
-  | "homeassistant" | "npm" | "forgejo" | "github" | "minecraft" | "media" | "voice" | "bins" | "calendar" | "restore"
-  | "hermes-model" | "hermes-daemon" | "widgets" | "tiles";
+  | "homeassistant" | "npm" | "forgejo" | "github" | "minecraft" | "media" | "bins" | "calendar" | "restore"
+  | "widgets" | "tiles";
 export type Tone = "ok" | "neutral" | "warn" | "bad";
 
 /** What a form reports upward (D5): an unsaved draft, and the last save's error. */
@@ -51,23 +51,22 @@ export interface Model {
 
 const TITLES: Record<StripId, string> = {
   access: "Access", homeassistant: "Home Assistant", npm: "NPM", forgejo: "Forgejo", github: "GitHub",
-  minecraft: "Minecraft", media: "Media", voice: "Voice", bins: "Bin night", calendar: "Calendar", restore: "Restore drill", hermes: "Hermes", dashboard: "Dashboard",
+  minecraft: "Minecraft", media: "Media", bins: "Bin night", calendar: "Calendar", restore: "Restore drill", dashboard: "Dashboard",
 };
 const ORDER = Object.keys(TITLES) as StripId[];
 /** Each form's strip, in the order a save failure is looked for. */
 const FORMS: Record<FormId, StripId> = {
   password: "access", system: "access", sso: "access", orchestra: "access", outside: "access",
-  homeassistant: "homeassistant", npm: "npm", forgejo: "forgejo", github: "github", minecraft: "minecraft", media: "media", voice: "voice", bins: "bins", calendar: "calendar", restore: "restore",
-  "hermes-model": "hermes", "hermes-daemon": "hermes", widgets: "dashboard", tiles: "dashboard",
+  homeassistant: "homeassistant", npm: "npm", forgejo: "forgejo", github: "github", minecraft: "minecraft", media: "media", bins: "bins", calendar: "calendar", restore: "restore",
+  widgets: "dashboard", tiles: "dashboard",
 };
 const FORM_TITLE: Record<FormId, string> = {
   password: "the password", system: "System settings", sso: "SSO", orchestra: "Orchestra", outside: "the outside check",
-  homeassistant: "Home Assistant", npm: "NPM", forgejo: "Forgejo", github: "GitHub", minecraft: "Minecraft", media: "Media", voice: "Voice", bins: "the bin schedule", calendar: "the calendar link", restore: "the restore drill date",
-  "hermes-model": "the Hermes model", "hermes-daemon": "the Hermes daemon", widgets: "the widgets", tiles: "the tiles",
+  homeassistant: "Home Assistant", npm: "NPM", forgejo: "Forgejo", github: "GitHub", minecraft: "Minecraft", media: "Media", bins: "the bin schedule", calendar: "the calendar link", restore: "the restore drill date",
+  widgets: "the widgets", tiles: "the tiles",
 };
 const FORM_IDS = Object.keys(FORMS) as FormId[];
 const CALM_EVIDENCE = "Saved on the server in config.json, never in git.";
-const TIER = { local: "Local", openrouter: "OpenRouter", anthropic: "Anthropic" } as const;
 
 /** Old anchors map to the strip that now holds them (an old bookmark). */
 export const legacyStripHash = (hash: string): string => ({ "#integrations": "#homeassistant", "#reference": "#dashboard" } as Record<string, string>)[hash] ?? hash;
@@ -100,26 +99,21 @@ export function settingsModel(i: ModelInput): Model {
   }
 
   // ---- facts ----
-  const { integrations: ig, system, hermesDaemon: hd, meta } = data;
+  const { integrations: ig, system, meta } = data;
   // a hand-edited rule may lack the array or hold junk entries: count only object rows
   const drillStored = validStoredDrill(data.config.restoreTestedOn); // a hand-edited bad date reads as not recorded
   const savedBins =(Array.isArray(data.config.bins?.collections) ? data.config.bins.collections : []).filter((c) => c && typeof c === "object").length;
-  const hermes = data.config.hermes;
-  const counted = [ig.homeassistant.configured, ig.npm.configured, ig.forgejo.configured, ig.github.configured, ig.minecraft.configured, ig.media.configured, system.voiceConfigured, ig.calendar.configured, savedBins > 0];
+  const counted = [ig.homeassistant.configured, ig.npm.configured, ig.forgejo.configured, ig.github.configured, ig.minecraft.configured, ig.media.configured, ig.calendar.configured, savedBins > 0];
   const setUp = counted.filter(Boolean).length;
   const stamps: [string, string | null | undefined][] = [
     ["Home Assistant", ig.homeassistant.updatedAt], ["NPM", ig.npm.updatedAt], ["Forgejo", ig.forgejo.updatedAt],
     ["GitHub", ig.github.updatedAt], ["Minecraft", ig.minecraft.updatedAt], ["Media", ig.media.updatedAt], ["System settings", system.updatedAt],
-    ["Calendar", ig.calendar.updatedAt], ["Hermes model", meta.hermesModelUpdatedAt], ["Hermes daemon", hd.updatedAt],
+    ["Calendar", ig.calendar.updatedAt],
   ];
   const newest = stamps
     .flatMap(([name, at]) => (at && !isNaN(Date.parse(at)) ? [{ name, ts: Date.parse(at) }] : []))
     .sort((a, b) => b.ts - a.ts)[0];
   const last = newest ? `Last change: ${newest.name}, ${ago(now - newest.ts)}.` : "Nothing has been changed here yet.";
-  const keyMissing =
-    (hermes?.tier === "openrouter" && !ig.hermes.openrouterConfigured) || (hermes?.tier === "anthropic" && !ig.hermes.anthropicConfigured)
-      ? TIER[hermes.tier]
-      : null;
   const failed = FORM_IDS.find((f) => i.forms[f]?.error);
   const draftStrips = ORDER.filter((s) => FORM_IDS.some((f) => FORMS[f] === s && i.forms[f]?.dirty));
 
@@ -135,11 +129,6 @@ export function settingsModel(i: ModelInput): Model {
     chip = { tone: "neutral", label: "Unsaved" };
     answer = `Unsaved changes in ${TITLES[draftStrips[0]]}${more ? `, and ${more} more` : ""}. They stay while this page is open.`;
     autoTarget = "keep";
-  }
-  if (keyMissing) {
-    chip = { tone: "warn", label: "Needs a key" };
-    answer = `Hermes is set to ${keyMissing} but no ${keyMissing} key is saved. Add it in Hermes.`;
-    autoTarget = "hermes";
   }
   if (!meta.authConfigured) {
     chip = { tone: "bad", label: "Sign-in off" };
@@ -175,20 +164,9 @@ export function settingsModel(i: ModelInput): Model {
     github: { state: integration(ig.github), tone: null },
     minecraft: { state: integration(ig.minecraft, ig.minecraft.curseforgeKeySet ? "" : " · no CurseForge key"), tone: null },
     media: { state: integration(ig.media), tone: null },
-    voice: { state: system.voiceConfigured ? "Set up" : "Not set up", tone: null },
     bins: { state: savedBins ? plural(savedBins, "bin") : "Not set up", tone: null },
     calendar: { state: integration({ configured: ig.calendar.configured, updatedAt: ig.calendar.updatedAt ?? undefined }), tone: null },
     restore: { state: drillStored ? `Last drill ${drillDateText(drillStored)}` : "Not recorded", tone: null },
-    hermes: keyMissing
-      ? { state: `${keyMissing} · no key saved`, tone: "warn" }
-      : {
-          state: [
-            `${TIER[hermes?.tier ?? "local"]} · ${hermes?.model || "no model"}`,
-            hd.updatedAt === null || hd.digestHour == null ? "daemon not saved yet" : `digest ${String(hd.digestHour).padStart(2, "0")}:${String(hd.digestMinute ?? 0).padStart(2, "0")}`,
-            ...(hd.dryRun ? ["dry run"] : []),
-          ].join(" · "),
-          tone: null,
-        },
     dashboard: {
       state: [plural(data.config.widgets.length, "widget"), ...(i.tiles ? [i.tiles.total > 0 ? `${i.tiles.customized} of ${i.tiles.total} tiles customised` : `${i.tiles.customized} tiles customised`] : [])].join(" · "),
       tone: null,

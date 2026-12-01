@@ -4,20 +4,19 @@
  *
  *   BASE_URL=http://host:3006 OUT_DIR=shots node scripts/settings-shots.mjs
  *   SENTINELS=1 adds C3, which writes to the REAL test-stack API: tear the stack and its data volume down afterwards
- *   (the SSO, Hermes and Discord secrets have no clear path).
+ *   (the SSO secrets have no clear path).
  *
  * Needs the test stack (docker-compose.test.yml) and Playwright >= 1.45 (page.clock), not a dependency of this repo.
  * State fixtures mock GET /api/settings and the container list from scripts/fixtures/settings/fixtures.mjs (placeholders
  * only); the write routes answer from the mock. Time is page.clock (installed before goto); the zone is pinned.
  *
- * Checks written: C1 height, C2 inventory (the 98 spec kinds as probes, see inventory.json), RF refresh-failed, SF save-failed, C2c no write before Yes (Clear and widget Delete), C10 K12 real-API saves, C3 sentinels,
+ * Checks written: C1 height, C2 inventory (the 78 spec kinds as probes, see inventory.json), RF refresh-failed, SF save-failed, C2c no write before Yes (Clear and widget Delete), C10 K12 real-API saves, C3 sentinels,
  * C5s auto-open on paint, C6 calm paint, C7 answer slot, C9 drafts, C11 deep link, C12 targets / motion / errors,
  * C14 page errors and foreign requests, and the restore drill strip (blank, typed, invalid, future, saving, save-failed, offline, saved-due; tap target and contrast).
  * Captures, per width: calm, partial, none, loading, load-error, refresh-failed, save-failed, no-password,
- * hermes-key-missing, unsaved-draft: a padded crop of the open strip (else the head); plus one full page per width for calm.
+ * unsaved-draft: a padded crop of the open strip (else the head); plus one full page per width for calm.
  *
  *   ONLY=stepup BASE_URL=http://host:3006 OUT_DIR=shots node scripts/settings-shots.mjs   runs only the step-up section
- *   ONLY=stepup-discord ... runs only the Discord step-up section on the Hermes daemon card (idle, asking, wrong, no-password)
  *   ONLY=pw72 ... runs only the Change password card with a 73-letter new password (pw-too-long, both widths; Save disabled, hint names 72 bytes)
  *   ONLY=so186 ... runs only the Sign out everywhere card (Access): the confirm frame, then Cancel (never confirmed: it would end the stack's session)
  *   ONLY=hunt69 ... runs only the Orchestra Clear section (saved token: Clear shown; environment-only token: no Clear)
@@ -40,16 +39,15 @@ const VIEWPORTS = [
   { name: "390", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 ];
 const SLOW = 40_000;
-const STRIPS = ["access", "homeassistant", "npm", "forgejo", "github", "minecraft", "voice", "hermes", "dashboard"];
+const STRIPS = ["access", "homeassistant", "npm", "forgejo", "github", "minecraft", "dashboard"];
 // [fixture, capture name, chip text, phrase the answer holds, strip that opens by itself (null: none)]
 const STATES = [
   ["loading", "loading", "Loading", "Loading settings", null],
   ["loadError", "load-error", "Not loaded", "couldn’t load", null],
   ["calm", "calm", "Ready", "integrations are set up", null],
-  ["partial", "partial", "Ready", "of 9 integrations are set up", null],
+  ["partial", "partial", "Ready", "of 8 integrations are set up", null],
   ["none", "none", "Not set up", "No integrations are set up", null],
   ["noPassword", "no-password", "Sign-in off", "No login password", "access"],
-  ["hermesKeyMissing", "hermes-key-missing", "Needs a key", "no OpenRouter key is saved", "hermes"],
 ];
 
 mkdirSync(OUT_DIR, { recursive: true });
@@ -131,10 +129,6 @@ async function visit(s, key, { hash = "", reduced = false, real = false } = {}) 
       // A7 needs a revealed token: the generate call answers with a placeholder.
       return json(route, route.request().postData()?.includes("generateMcpToken") ? { ok: true, generatedMcpToken: "0".repeat(48) } : { ok: true });
     });
-    await page.route("**/api/hermes/local-models", (route) => json(route, { reachable: false, detail: "ollama not reachable (placeholder)", models: [] }));
-    await page.route("**/api/hermes/openrouter-models", (route) =>
-      json(route, { status: "ok", cachedAt: new Date(NOW).toISOString(), models: [{ id: "vendor/model", name: "Vendor Model", promptPrice: 0.000001, completionPrice: 0.000002, contextLength: 128000 }] }),
-    );
   }
   await page.clock.install({ time: NOW });
   try {
@@ -388,7 +382,7 @@ await guarded("C9", () =>
     record("C9 answer names Minecraft", s.name, (await text(page, "[data-feature=answer]")).includes("Minecraft"));
     record("C9 strip line reads Edited", s.name, (await text(page, '[data-row-id="minecraft"] .st-state')).includes("Edited · not saved"));
     await shot(page, s, "unsaved-draft");
-    await openStrip(page, "hermes");
+    await openStrip(page, "npm");
     await page.locator('[data-k="open-minecraft"]').click();
     if (!(await isOpen(page, "minecraft"))) await page.locator('[data-k="open-minecraft"]').click();
     record("C9 value kept", s.name, (await field(page, "Manager URL").inputValue()) === "http://homelab.local:9999");
@@ -434,21 +428,14 @@ await guarded("C2c-widget", () =>
   }),
 );
 
-// ---- C9 (Hermes, Dashboard): a typed draft survives closing and reopening; the line, chip and answer say so ----
-await guarded("C9-hermes-dashboard", () =>
+// ---- C9 (Dashboard): an open widget editor survives closing and reopening; the line says so ----
+await guarded("C9-dashboard", () =>
   each(async (s) => {
-    const { page } = await visit(s, "calm", { hash: "#hermes" });
-    await field(visibleBody(page), "Channel ID").fill("123456789");
-    await page.waitForTimeout(150);
-    record("C9 hermes chip Unsaved", s.name, (await text(page, "[data-feature=chip]")).trim() === "Unsaved");
-    record("C9 hermes answer names Hermes", s.name, (await text(page, "[data-feature=answer]")).includes("Hermes"));
-    record("C9 hermes line reads Edited", s.name, (await text(page, '[data-row-id="hermes"] .st-state')).includes("Edited · not saved"));
-    await openStrip(page, "dashboard");
+    const { page } = await visit(s, "calm", { hash: "#dashboard" });
     await visibleBody(page).getByRole("button", { name: "Add widget" }).click();
     await page.waitForTimeout(150);
     record("C9 dashboard line reads Edited (editor open)", s.name, (await text(page, '[data-row-id="dashboard"] .st-state')).includes("Edited · not saved"));
-    await openStrip(page, "hermes");
-    record("C9 hermes value kept", s.name, (await field(visibleBody(page), "Channel ID").inputValue()) === "123456789");
+    await openStrip(page, "npm");
     await openStrip(page, "dashboard");
     record("C9 widget editor kept", s.name, await visibleBody(page).getByRole("button", { name: "Save widget" }).isVisible());
     await page.close();
@@ -464,7 +451,7 @@ await guarded("C11", () =>
   }),
 );
 
-// ---- C2: inventory (inventory.json: the 98 spec kinds as probes): each is found and visible once its strip is open and its steps ran ----
+// ---- C2: inventory (inventory.json: the 78 spec kinds as probes): each is found and visible once its strip is open and its steps ran ----
 // Entries with steps get a fresh page; the rest share one per fixture. `none` entries have no stable selector and are listed, not probed.
 const probe = (body, k) => {
   const scope = k.scope ? body.locator(k.scope) : body;
@@ -563,19 +550,6 @@ await guarded("widget-switch", () =>
     record("H13 A1 editor shows widget B after A (title = container)", s.name, { first, second, url, ok: first === "sonarr" && second === "radarr" && url === "http://homelab.local:7878" });
     record("H13 A1 no write while switching", s.name, mock.posts.length === 0);
     await cropEl(page, s, editor, "widget-switch");
-    await page.close();
-  }),
-);
-await guarded("budget-hint", () =>
-  each(async (s) => {
-    const { page } = await visit(s, "calm", { hash: "#hermes" });
-    const input = field(visibleBody(page), "Daily budget (USD)").first();
-    const group = input.locator("xpath=..");
-    const copy = "Blank keeps the current cap. It can't be removed; the most is $1000.";
-    record("H13 A5 budget hint copy", s.name, (await group.innerText()).includes(copy));
-    const ids = (await input.getAttribute("aria-describedby")) ?? "";
-    record("H13 A5 hint wired by aria-describedby", s.name, ids.includes("-hint"));
-    await cropEl(page, s, group, "budget-hint");
     await page.close();
   }),
 );
@@ -864,8 +838,6 @@ if (process.env.SENTINELS) {
       ["homeassistant", "Long-lived access token"], ["npm", "Admin password"], ["forgejo", "Access token"], ["github", "Personal access token"],
       ["minecraft", "Manager token"], ["minecraft", "CurseForge API key"], ["minecraft", "RCON password"],
       ["access", "Kiosk PIN"], ["access", "Client secret"], ["access", "Service token"],
-      // Hermes model keys sit in the first Save form, the Discord pair in the second (page order).
-      ["hermes", "OpenRouter API key", "first"], ["hermes", "Anthropic API key", "first"], ["hermes", "Webhook URL", "last"], ["hermes", "Bot token", "last"],
     ];
     for (const [strip, label, which = "last"] of fields) {
       stage = `C3:${strip}:${label}`;
@@ -1029,76 +1001,6 @@ if (process.env.C10 || process.env.SENTINELS) {
   );
 }
 
-// ---- step-up for Discord access on the Hermes daemon card (ONLY=stepup-discord runs just this) ----
-// States: idle (no field), asking (allowlist edited: field shows, Save disabled), wrong (403: footer error, field empty and focused),
-// no-password (fixture with no admin password: warning, no field). Every API call stays mocked.
-await guarded("stepup-discord", () =>
-  each(async (s) => {
-    const su = (name, ok) => record(`SU discord ${name}`, s.name, ok);
-    const card = (page) => visibleBody(page).first().locator('section:has(> div > h2:text-is("Hermes · daemon"))');
-    const pw = (c) => field(c, "Current password");
-    const open = async (key) => {
-      const { page } = await visit(s, key, { hash: "#hermes" });
-      const sent = [];
-      await page.route("**/api/settings/hermes-daemon", (route) => {
-        sent.push(route.request().postData());
-        return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Current password is incorrect.", stepUp: "wrong" }) });
-      });
-      return { page, sent, c: card(page) };
-    };
-    const box = (loc) => loc.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: r.left, width: r.width, h: r.height, top: r.top, bottom: r.bottom }; });
-    {
-      const { page, c } = await open("calm");
-      su("idle: no Current password field", (await pw(c).count()) === 0);
-      await cropEl(page, s, c, "stepup-discord-idle", true);
-      await page.close();
-    }
-    {
-      const { page, c } = await open("calm");
-      const ids = field(c, "Allowed user IDs (comma-separated)");
-      await ids.pressSequentially(", 201");
-      await pw(c).waitFor({ timeout: SLOW });
-      const [a, p, ch] = [await box(ids), await box(pw(c)), await box(field(c, "Channel ID"))];
-      su("asking: Save disabled", await c.getByRole("button", { name: "Save", exact: true }).isDisabled());
-      su("asking: field as tall as Channel ID", p.h === ch.h);
-      su("asking: field left edge and width equal Allowed user IDs", p.left === a.left && p.width === a.width);
-      su("asking: no horizontal scroll", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      su("asking: hint is 0.7rem ink-faint", await c.locator("#discord-step-up-hint").evaluate((e) => getComputedStyle(e).fontSize === "11.2px"));
-      await cropEl(page, s, c, "stepup-discord-asking", true);
-      await pw(c).fill("not-the-password");
-      await c.getByRole("button", { name: "Save", exact: true }).click();
-      await page.waitForTimeout(600);
-      const err = c.locator(".text-bad");
-      su("wrong: footer error shown", (await err.count()) === 1 && (await err.innerText()).includes("Current password is incorrect"));
-      su("wrong: field empty and focused", (await pw(c).inputValue()) === "" && (await pw(c).evaluate((e) => e === document.activeElement)));
-      await cropEl(page, s, c, "stepup-discord-wrong", false);
-      await page.close();
-    }
-    {
-      const { page, c } = await open("noPassword");
-      await c.waitFor({ timeout: SLOW });
-      su("no password: warning shown, no field", (await c.getByText("No admin password is set").count()) === 1 && (await pw(c).count()) === 0);
-      await cropEl(page, s, c, "stepup-discord-no-password", false);
-      await page.close();
-    }
-    {
-      // Hunt 186 F1: no password and a stale sign-in. The route answers stepUp "reauth": the footer error and a Sign in again button, still no field.
-      const { page, c } = await open("noPassword");
-      await page.route("**/api/settings/hermes-daemon", (route) =>
-        route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Sign in again to change this. Sign-in settings need a sign-in from the last 10 minutes.", stepUp: "reauth" }) }),
-      );
-      await c.waitFor({ timeout: SLOW });
-      await field(c, "Allowed user IDs (comma-separated)").pressSequentially(", 201");
-      await c.getByRole("button", { name: "Save", exact: true }).click();
-      const again = c.getByRole("button", { name: "Sign in again", exact: true });
-      await again.waitFor({ timeout: SLOW });
-      su("P186A reauth link shown", (await c.locator(".text-bad").innerText()).includes("Sign in again to change this") && (await pw(c).count()) === 0 && (await again.evaluate((e) => e.getBoundingClientRect().height)) >= 28);
-      await cropEl(page, s, c, "stepup-discord-reauth", false);
-      await page.close();
-    }
-  }),
-);
-
 // ---- hunt 69: Clear on the Orchestra row shows only for a token saved in Settings (ONLY=hunt69 runs just this) ----
 // States: orchestra-saved (Clear shown), orchestra-env-only (GET mocked with orchestraTokenSaved false: no Clear, Save stays put).
 await guarded("hunt69", () =>
@@ -1192,8 +1094,8 @@ await guarded("unreadable-copy", () =>
   }),
 );
 
-// ---- Settings polish (PR 297): Orchestra token-from-environment hint, Hermes password cleared when its field hides (ONLY=settings-polish runs just this) ----
-// States: orchestra-env-only, orchestra-saved, orchestra-none, hermes-ask-shown, hermes-ask-hidden-after-typing. Every API call stays mocked; the password is made up.
+// ---- Settings polish (PR 297): Orchestra token-from-environment hint (ONLY=settings-polish runs just this) ----
+// States: orchestra-env-only, orchestra-saved, orchestra-none. Every API call stays mocked.
 FIXTURES.orchestraNone ??= (() => { const f = structuredClone(FIXTURES.orchestraEnvOnly); f.get.meta.orchestraTokenSet = false; return f; })();
 await guarded("settings-polish", () =>
   each(async (s) => {
@@ -1232,29 +1134,6 @@ await guarded("settings-polish", () =>
     sp("SP6", saved.hintCount === 0 && saved.clear === 1 && saved.described === 0, `hints=${saved.hintCount} clear=${saved.clear} described=${saved.described}`);
     sp("SP7", none.hintCount === 0 && none.clear === 0, `hints=${none.hintCount} clear=${none.clear}`);
 
-    const card = (page) => visibleBody(page).first().locator('section:has(> div > h2:text-is("Hermes · daemon"))');
-    const open = async () => { const { page } = await visit(s, "calm", { hash: "#hermes" }); return { page, c: card(page) }; };
-    const typeChange = (ids) => ids.pressSequentially(", 201");
-    {
-      const { page, c } = await open();
-      const ids = field(c, "Allowed user IDs (comma-separated)");
-      const pw = field(c, "Current password");
-      const loaded = await ids.inputValue();
-      await typeChange(ids);
-      await pw.waitFor({ timeout: SLOW });
-      await pw.fill("shots-password");
-      sp("SP8", (await pw.isVisible()) && (await pw.inputValue()) === "shots-password", `visible, value length ${(await pw.inputValue()).length}`);
-      await cropEl(page, s, c, "settings-polish-hermes-ask-shown", false);
-      await ids.fill(loaded);
-      await pw.waitFor({ state: "detached", timeout: SLOW });
-      sp("SP9", (await pw.count()) === 0, `password fields after undo: ${await pw.count()}`);
-      await cropEl(page, s, c, "settings-polish-hermes-ask-hidden-after-typing", false);
-      sp("SP11", await ids.evaluate((e) => e === document.activeElement), "activeElement is the Allowed user IDs input after the clear");
-      await typeChange(ids);
-      await pw.waitFor({ timeout: SLOW });
-      sp("SP10", (await pw.inputValue()) === "", `value after re-show: ${JSON.stringify(await pw.inputValue())}`);
-      await page.close();
-    }
   }),
 );
 
