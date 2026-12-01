@@ -8,18 +8,10 @@
    localhost insecure origin, so the browser blocks both
    `navigator.mediaDevices.getUserMedia` and SpeechRecognition. Every voice
    path is therefore unavailable on the wall tablet regardless of how it is
-   written, and `useVoiceSupport()` in src/lib/use-voice.ts already detects
-   exactly this and falls back to text.
+   written, so the text field is the only control.
 
-   So the text field here is the PRIMARY control, not a degraded fallback,
-   and the mic only appears where the browser can actually grant it. The
-   alternative — shipping a prominent mic button that silently never works —
-   would read as a broken feature rather than an absent one. If HTTPS is ever
-   put in front of this surface the mic appears on its own, no code change.
-
-   Device control does not go through the model: /kiosk/api/assistant matches
-   intents deterministically server-side and only falls through to hermes for
-   open questions. See src/lib/kiosk-intent.ts for why. */
+   Device control does not go through a model: /kiosk/api/assistant matches
+   intents deterministically server-side. See src/lib/kiosk-intent.ts for why. */
 
 import { useCallback, useRef, useState } from "react";
 import { Loader2, Send, Sparkles } from "lucide-react";

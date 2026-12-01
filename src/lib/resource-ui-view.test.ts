@@ -18,8 +18,6 @@ test("A1: failed-run text is redacted, empty keeps the fallback", () => {
   assert.ok(!failedRunText("boom password=hunter2").includes("hunter2"));
   assert.match(failedRunText(""), /no further detail/);
   assert.match(failedRunText(null), /no further detail/);
-  const src = readFileSync(new URL("../components/integrations/hermes-actions.tsx", import.meta.url), "utf8");
-  assert.match(src, /failedRunText\(job\.error\)/);
 });
 
 test("A2: poll fast only when running and no error", () => {
@@ -64,11 +62,6 @@ test("components are wired to the helpers", () => {
   const growth = read("../components/resources/disk-growth.tsx");
   assert.match(growth, /cappedMounts\(mountpoints\)/);
   assert.match(growth, /moreMountsNote\(dropped\)/);
-});
-
-test("H12: Hermes Ask renders the failed-run error through failedRunText", () => {
-  const src = readFileSync(new URL("../components/integrations/hermes-ask.tsx", import.meta.url), "utf8");
-  assert.match(src, /failedRunText\(job\.error\)/);
 });
 
 test("skippedDirsLabel: singular, plural, and nothing for 0 or a missing field", () => {

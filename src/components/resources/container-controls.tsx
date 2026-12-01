@@ -207,8 +207,8 @@ export function LifecycleActions({
 }
 
 /**
- * The inline two-step for Stop (the same shape as RemoveContainerAction and
- * hermes-actions): a short sentence, Cancel, then "Yes, stop {name}" as the only
+ * The inline two-step for Stop (the same shape as RemoveContainerAction):
+ * a short sentence, Cancel, then "Yes, stop {name}" as the only
  * danger-coloured control. Stopping drops live connections, so it is asked once.
  * Escape cancels; Yes takes focus on open.
  */

@@ -203,9 +203,7 @@ function SignOutEverywhereCard() {
 
 /** MCP token (with server-generated regenerate) + kiosk PIN — both
  *  write-only via SecretField, saved together through
- *  POST /api/settings/system. Regenerating the MCP token also re-syncs
- *  hermes-settings.json's nightwatchMcpToken server-side (GOAL B's sync
- *  rule) — nothing to do here beyond calling the same route. */
+ *  POST /api/settings/system. */
 function SystemConfigCard({ data, mutate }: { data: Data; mutate: Mutate }) {
   const mcpConfigured = data?.system.mcpTokenConfigured ?? false;
   const pinConfigured = data?.system.kioskPinConfigured ?? false;
@@ -220,7 +218,6 @@ function SystemConfigCard({ data, mutate }: { data: Data; mutate: Mutate }) {
   const [error, setError] = useState<string | null>(null);
   const [reauthMsg, setReauthMsg] = useState<string | null>(null);
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
-  const [syncFailed, setSyncFailed] = useState(false);
   const authConfigured = data?.meta.authConfigured ?? false;
   const [password, setPassword] = useState("");
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -239,10 +236,8 @@ function SystemConfigCard({ data, mutate }: { data: Data; mutate: Mutate }) {
   /** Throws on failure so the WriteAction frame shows the reason (K10: nothing is sent before Yes). A step-up refusal goes to the footer instead: the cleared field disables Generate, which would drop a frame error. */
   async function generate() {
     setError(null);
-    setSyncFailed(false);
     try {
-      const res = (await postJson("/api/settings/system", { generateMcpToken: true, currentPassword: password })) as { generatedMcpToken?: string; hermesSyncFailed?: boolean };
-      setSyncFailed(res.hermesSyncFailed === true);
+      const res = (await postJson("/api/settings/system", { generateMcpToken: true, currentPassword: password })) as { generatedMcpToken?: string };
       await mutate();
       setMcpDraft("");
       setSaveVersion((v) => v + 1);
@@ -270,14 +265,12 @@ function SystemConfigCard({ data, mutate }: { data: Data; mutate: Mutate }) {
   async function handleSave() {
     setSaving(true);
     setError(null);
-    setSyncFailed(false);
     try {
       const body: Record<string, unknown> = {};
       if (mcpDraft.trim()) body.mcpToken = mcpDraft.trim();
       if (pinDraft.trim()) body.kioskPin = pinDraft.trim();
       body.currentPassword = password;
-      const res = (await postJson("/api/settings/system", body)) as { hermesSyncFailed?: boolean } | undefined;
-      setSyncFailed(res?.hermesSyncFailed === true);
+      await postJson("/api/settings/system", body);
       await mutate();
       setMcpDraft("");
       setPinDraft("");
@@ -336,11 +329,6 @@ function SystemConfigCard({ data, mutate }: { data: Data; mutate: Mutate }) {
               <CopyButton value={revealedToken} label="MCP token" />
             </div>
           </div>
-        )}
-        {syncFailed && (
-          <p role="status" className="mt-2 text-[0.7rem] text-warn/80">
-            Hermes did not get the new token. Try again, or copy it into Hermes by hand.
-          </p>
         )}
         {mcpConfigured && mcpEndpoint && (
           <p className="mt-1.5 font-mono text-[0.65rem] text-ink-faint break-all">
@@ -716,7 +704,6 @@ function SystemAccessPanel({ data }: { data: Data }) {
   const mcpEndpoint = meta?.mcpEndpoint;
   const customPin = meta?.kioskPinConfigured ?? false;
   const dockgeUrl = meta?.dockgeUrl;
-  const hermesOn = meta?.hermesApiConfigured ?? false;
   const ssoOn = meta?.ssoConfigured ?? false;
   const ssoIssuerHost = meta?.ssoIssuerHost;
   const open = "shrink-0 inline-flex min-h-11 min-w-11 items-center justify-center gap-1 text-xs text-accent hover:underline md:min-h-0 md:min-w-0";
@@ -741,20 +728,6 @@ function SystemAccessPanel({ data }: { data: Data }) {
             the environment) to enable <span className="font-mono">/api/mcp</span>.
           </>
         )}
-      </AccessRow>
-
-      <AccessRow
-        name="Hermes API"
-        badge={hermesOn ? <Badge variant="ok">configured</Badge> : <Badge variant="neutral">disabled</Badge>}
-        action={
-          <Link href="/hermes" className={open}>
-            Open <ExternalLink size={12} />
-          </Link>
-        }
-      >
-        {hermesOn
-          ? "Ops daemon control wired up."
-          : "Set the Hermes API URL and token in the Hermes section's Daemon card (or HERMES_API_URL / HERMES_API_TOKEN in the environment) to enable the /hermes control page."}
       </AccessRow>
 
       <AccessRow name="SSO / Authelia" badge={ssoOn ? <Badge variant="ok">configured</Badge> : <Badge variant="neutral">not configured</Badge>}>

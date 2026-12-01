@@ -91,8 +91,7 @@ function WidgetEditor({
             </Field>
             {/* A <label> element would be lying here: this captions a repeating
                 group of field rows, not one control, so there is nothing for it
-                to be `for`. It's a group caption wired by aria-labelledby —
-                same treatment settings-hermes.tsx gives its Tier/Model rows. */}
+                to be `for`. It's a group caption wired by aria-labelledby. */}
             <div className="sm:col-span-2" role="group" aria-labelledby="widget-fields-label">
               <div className="flex items-center justify-between mb-1.5">
                 <span id="widget-fields-label" className="microlabel">

@@ -4,7 +4,7 @@
  *   BASE_URL=http://localhost:3006 OUT_DIR=shots node scripts/mc-h198-shots.mjs
  * The Minecraft manager is not on the test stack, so status, backups and search are answered by page.route from
  * scripts/fixtures/minecraft/fixtures.mjs (the "calm" fixture), as minecraft-shots.mjs does. No theme switch exists on /minecraft.
- * No cropElement/fullPage helper exists in this repo, so the crop is voice-h197-shots.mjs's padded clip plus its fixed/sticky chrome
+ * No cropElement/fullPage helper exists in this repo, so the crop is a padded clip plus a fixed/sticky chrome
  * check, and the layout check is a small local one (page overflow, hint text clipped). The over-2 GB state cannot be captured (no 2 GB buffer).
  */
 import { chromium } from "playwright";

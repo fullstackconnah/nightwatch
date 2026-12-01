@@ -6,7 +6,7 @@
    through. Fix is a lens, not less data: a Customized/All segmented toggle
    (the one control DESIGN.md reserves for "switching a lens on the same
    subject") defaulting to Customized, plus a name filter — same idiom as the
-   OpenRouter model filter in settings-hermes.tsx and the Containers page
+   Containers page
    search. Editing semantics (group/url/icon/hidden merge logic) are moved
    here verbatim from the old page.tsx, just factored into named helpers; the
    parent still owns the draft object and the PUT, this component only reads

@@ -517,11 +517,10 @@ export const KIOSK_WIDGETS: readonly KioskWidgetDef[] = [
   {
     id: "assistant",
     label: "Assistant",
-    blurb: "Ask a question or control the house in plain words.",
+    blurb: "Control lights and climate in plain words.",
     allow: ["glance", "full"],
-    // No `requires`: the assistant is useful even when Home Assistant is
-    // unreachable (open questions still route to hermes), so gating it on a
-    // data source would hide it exactly when it might explain the outage.
+    // No `requires`: gating it on Home Assistant would hide the assistant
+    // exactly when it might explain the outage.
     // It never reports itself empty — an input field with nothing typed in
     // it is not an empty pane, it is a ready one.
     render: (ctx) => <KioskAssistant onShowCamera={ctx.onDoorbellClick} />,

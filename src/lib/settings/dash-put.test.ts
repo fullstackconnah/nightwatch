@@ -265,3 +265,16 @@ test("groups: a stored groups value that is not a list breaks no save", () => {
   assert.doesNotThrow(() => ok(mergeDashPut(broken, { urls: { jellyfin: "http://x" } })));
   assert.deepEqual(ok(mergeDashPut(broken, { groups: [{ name: "Media", containers: ["jellyfin"] }] })).groups, [{ name: "Media", containers: ["jellyfin"] }]);
 });
+
+test("hrm1: the settings page sends no hermes or voice fields, and a save keeps the stored ones", () => {
+  const stored = {
+    ...current,
+    hermes: { tier: "openrouter", model: "m", openrouterApiKey: "k" },
+    system: { voiceServerUrl: "http://voice.example:9000", voiceTtsVoice: "amy", mcpToken: "t" },
+  } as unknown as AppConfig;
+  for (const body of [{ widgets: [] }, { groups: [], urls: {}, icons: {}, hidden: [] }]) {
+    const next = ok(mergeDashPut(stored, body));
+    assert.equal(JSON.stringify(next.hermes), JSON.stringify(stored.hermes));
+    assert.equal(JSON.stringify(next.system), JSON.stringify(stored.system));
+  }
+});

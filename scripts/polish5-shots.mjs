@@ -1,23 +1,19 @@
-// nw-polish5 captures: Home heading with a partly unreadable change log (home-partial, home-full) and the kiosk 10-minute timeout line (kiosk-timeout, text-pretty).
+// nw-polish5 captures: Home heading with a partly unreadable change log (home-partial, home-full).
 // Never run on the PC: the lead runs it on the test stack. Run: BASE_URL=http://localhost:3006 OUT_DIR=shots node --experimental-strip-types scripts/polish5-shots.mjs
-// ONLY (or SHOTS_ONLY) = home-partial | home-full | kiosk-timeout; empty runs all. Playwright >= 1.45. BASE_URL must be a secure context (localhost) for the kiosk mic.
-// Clock and theme pinned as the source scripts do: Home on WK_NOW (a Thursday, Australia/Sydney, en-AU); kiosk on PINNED_ISO, theme=sunroom, wx=off.
+// ONLY (or SHOTS_ONLY) = home-partial | home-full; empty runs all. Playwright >= 1.45.
+// Clock and theme pinned as the source scripts do: Home on WK_NOW (a Thursday, Australia/Sydney, en-AU).
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { PINNED_ISO, QUIET, ROUTES, ZONE } from "./fixtures/kiosk/fixtures.mjs";
+import { ZONE } from "./fixtures/kiosk/fixtures.mjs";
 import { backupOk, build, buildWeek, CONTAINERS, WIDGETS } from "./fixtures/home/fixtures.ts";
 
 const BASE_URL = (process.env.BASE_URL ?? "http://localhost:3006").replace(/\/$/, "");
 const OUT_DIR = process.env.OUT_DIR ?? "shots";
 const ONLY = process.env.SHOTS_ONLY || process.env.ONLY || "";
-const COPY = "Hermes has not answered after 10 minutes. Stopped waiting; it may still be working.";
-const CAP_MS = 10 * 60 * 1000;
-const STEP_MS = 10_000;
 const PAD = 16;
 const WEEK_MS = 7 * 86_400_000;
 const WK_NOW = Date.parse("2026-11-12T09:00:00+11:00");
-const RUNNING = { ok: true, job: { state: "running", kind: "ask", startedAt: null, finishedAt: null, result: null, error: null } };
 const HEADING = "Last 7 days · log partly unreadable";
 
 mkdirSync(OUT_DIR, { recursive: true });
@@ -128,87 +124,10 @@ async function homeState(name, partial, widths) {
   }
 }
 
-async function kioskTimeout() {
-  const VIEWPORT = { width: 1024, height: 768 };
-  const browser = await chromium.launch({ headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
-  try {
-    const context = await browser.newContext({ viewport: VIEWPORT, permissions: ["microphone"], timezoneId: ZONE });
-    await context.clock.install({ time: new Date(PINNED_ISO) }); // daytime: a night run gets the overlay and the PIN pad never opens
-    const page = await context.newPage();
-    curPage = page;
-    page.setDefaultTimeout(STEP_MS);
-    let elevated = false;
-    const until = Date.parse(PINNED_ISO) + 3_600_000;
-    await page.route("**/kiosk/api/**", (route) => route.fulfill({ json: ROUTES[new URL(route.request().url()).pathname] ?? QUIET }));
-    await page.route("**/api/auth/kiosk", (route) => (route.request().method() === "POST" ? ((elevated = true), route.fulfill({ json: { ok: true, expiresAt: until } })) : route.fallback()));
-    await page.route("**/api/auth/kiosk/refresh", (route) => route.fulfill({ json: elevated ? { elevated: true, expiresAt: until } : { elevated: false } }));
-    await page.route("**/api/voice/status", (route) => route.fulfill({ json: { configured: true } }));
-    await page.route("**/api/voice/transcribe", (route) => route.fulfill({ json: { status: "ok", text: "Is the backup healthy?" } }));
-    await page.route("**/api/hermes-ctl/run", (route) => route.fulfill({ json: { jobId: "job-ask" } }));
-    await page.route("**/api/hermes-ctl/jobs/*", (route) => route.fulfill({ json: RUNNING }));
-    await page.goto(`${BASE_URL}/kiosk?theme=sunroom&wx=off&layout=standard`, { waitUntil: "domcontentloaded", timeout: 90_000 });
-    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
-    await page.locator('[data-kiosk-theme="sunroom"]').first().waitFor({ state: "attached" });
-    await page.waitForTimeout(1200);
-    await step("open admin pad", async () => {
-      await page.getByRole("button", { name: /^Admin/ }).first().click();
-      await page.getByRole("button", { name: "digit 0" }).waitFor();
-    });
-    await step("type pin", async () => {
-      for (const dg of "0000") await page.getByRole("button", { name: `digit ${dg}` }).click();
-    });
-    await step("wait elevated", () => page.getByText("elevated", { exact: true }).first().waitFor());
-    const mic = page.getByRole("button", { name: "Tap to ask Hermes" });
-    await step("mic start", async () => {
-      await mic.waitFor();
-      await mic.click();
-      await page.getByRole("button", { name: "Tap to stop" }).waitFor();
-    });
-    await page.waitForTimeout(800);
-    await step("mic stop", () => page.getByRole("button", { name: "Tap to stop" }).click());
-    await step("asking under the cap", async () => {
-      await page.getByRole("button", { name: "Asking Hermes…" }).waitFor();
-      await page.waitForTimeout(2500);
-    });
-    await page.clock.fastForward(CAP_MS + 1000);
-    const err = page.getByText(COPY, { exact: true });
-    await step("timeout shown", () => err.waitFor());
-    await page.waitForTimeout(500);
-    const m = await err.evaluate((el) => {
-      const node = el.firstChild;
-      const words = [];
-      const re = /\S+/g;
-      let w;
-      while ((w = re.exec(node.textContent))) {
-        const r = document.createRange();
-        r.setStart(node, w.index);
-        r.setEnd(node, w.index + w[0].length);
-        const b = r.getBoundingClientRect();
-        words.push({ top: Math.round(b.top), left: b.left, right: b.right });
-      }
-      const lastTop = Math.max(...words.map((x) => x.top));
-      const last = words.filter((x) => Math.abs(x.top - lastTop) <= 2);
-      const lineTops = new Set(words.map((x) => x.top)).size;
-      const lastWidth = Math.max(...last.map((x) => x.right)) - Math.min(...last.map((x) => x.left));
-      return { text: el.textContent, lineTops, lastWords: last.length, lastWidth, pw: el.clientWidth, textWrap: getComputedStyle(el).textWrap };
-    });
-    rec("kiosk-timeout: exact copy", m.text === COPY, m.text);
-    rec("kiosk-timeout: text-wrap is pretty", m.textWrap === "pretty", m.textWrap);
-    rec("kiosk-timeout: last line holds more than one word", m.lastWords > 1 || m.lastWidth >= 0.2 * m.pw, { lines: m.lineTops, lastWords: m.lastWords, lastWidth: Math.round(m.lastWidth), paragraphWidth: m.pw });
-    const panel = page.locator("span.microlabel", { hasText: /^voice$/ }).first().locator("xpath=..");
-    await paddedCrop(page, panel, "polish5-kiosk-timeout-1024x768.png", VIEWPORT);
-    await page.screenshot({ path: join(OUT_DIR, "polish5-kiosk-timeout-full-1024x768.png"), fullPage: true });
-    await context.close();
-  } finally {
-    await browser.close();
-  }
-}
-
 const want = (n) => !ONLY || ONLY.split(",").includes(n);
 try {
   if (want("home-partial")) await homeState("home-partial", true, [390, 1280]);
   if (want("home-full")) await homeState("home-full", false, [390]);
-  if (want("kiosk-timeout")) await kioskTimeout();
 } catch (e) {
   rec("script", false, String(e?.message ?? e));
 }
