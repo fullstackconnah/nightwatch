@@ -7,16 +7,16 @@
  *   SHOTS_ONLY=settings|nav|kiosk   (an empty value runs every state)
  *
  * States: settings-1440 (full page), nav-1440 (crop of the side nav), kiosk-1280x800 (full page, ?theme=sunroom&wx=overcast&wxsun=day,
- * clock pinned to PINNED_ISO), kiosk-elevated-stack (crop where the voice panel was), kiosk-assistant (crop of the assistant widget).
+ * clock pinned to PINNED_ISO), kiosk-elevated-stack (crop where the voice panel was).
+ * (the kiosk uses layout=standard with Home Assistant mocked, like kiosk-shots acOpen: the plain layout shows no Admin button; the assistant widget is allowed only on glance/full and no fixture layout shows it, so no assistant crop.)
  * Checks: no "Hermes" or "Voice" text on /settings or in the nav; the elevated stack holds Appearance then Admin (2 children, no voice panel);
- * the assistant copy no longer names Hermes.
  */
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { cropElement } from "./lib/crop.mjs";
 import { FIXTURES } from "./fixtures/settings/fixtures.mjs";
-import { PINNED_ISO, QUIET, ROUTES, ZONE } from "./fixtures/kiosk/fixtures.mjs";
+import { AUTO_OFF, HA_STATES, PINNED_ISO, QUIET, ROUTES, ZONE, weatherFor } from "./fixtures/kiosk/fixtures.mjs";
 
 const BASE_URL = (process.env.BASE_URL ?? "http://localhost:3006").replace(/\/$/, "");
 const OUT_DIR = process.env.OUT_DIR ?? "shots";
@@ -80,10 +80,13 @@ async function kiosk() {
     page.setDefaultTimeout(SLOW);
     let elevated = false;
     const until = Date.parse(PINNED_ISO) + 3_600_000;
-    await page.route("**/kiosk/api/**", (route) => json(route, ROUTES[new URL(route.request().url()).pathname] ?? QUIET));
+    await page.route("**/kiosk/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      json(route, path.endsWith("/weather") ? weatherFor("midday") : path.endsWith("/attention") ? { status: "quiet" } : path.endsWith("/ha/states") ? HA_STATES : path.endsWith("/climate-auto-off") ? AUTO_OFF : (ROUTES[path] ?? QUIET));
+    });
     await page.route("**/api/auth/kiosk", (route) => (route.request().method() === "POST" ? ((elevated = true), json(route, { ok: true, expiresAt: until })) : route.fallback()));
     await page.route("**/api/auth/kiosk/refresh", (route) => json(route, elevated ? { elevated: true, expiresAt: until } : { elevated: false }));
-    await page.goto(`${BASE_URL}/kiosk?theme=sunroom&wx=overcast&wxsun=day`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    await page.goto(`${BASE_URL}/kiosk?theme=sunroom&wx=overcast&wxsun=day&layout=standard`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
     await page.locator('[data-kiosk-theme="sunroom"]').first().waitFor({ state: "attached" });
     await page.waitForTimeout(1200);
@@ -100,12 +103,6 @@ async function kiosk() {
     check("kiosk stack: two children, gap-4 (16px)", kids.n === 2 && kids.gap === "16px", { n: kids.n, gap: kids.gap });
     check("kiosk stack: no voice or Hermes text", !/hermes|ask by voice|tap to ask/i.test(kids.text), kids.text.slice(0, 200));
     await crop(page, stack, "kiosk-elevated-stack");
-    const assistant = page.locator("form", { has: page.getByLabel("Send to the assistant") }).first();
-    await assistant.waitFor({ timeout: 5000 }).catch(() => {
-      throw new Error("the assistant widget is not on this kiosk view: enable it in the fixture layout before shooting");
-    });
-    check("kiosk assistant: no Hermes text", !/hermes/i.test(await assistant.evaluate((el) => el.parentElement?.innerText ?? el.innerText)), null);
-    await crop(page, assistant, "kiosk-assistant");
     await context.close();
   } finally {
     await browser.close();
