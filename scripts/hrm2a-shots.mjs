@@ -38,10 +38,11 @@ const STATES = [
 
 mkdirSync(OUT_DIR, { recursive: true });
 const browser = await chromium.launch({ headless: true });
-const failed = [];
+let failed = 0;
+const results = {};
 const check = (name, ok, detail = "") => {
-  console.log(`${ok ? "PASS" : "FAIL"} ${name} ${detail}`);
-  if (!ok) failed.push(name);
+  results[name] = !!ok;
+  if (!ok) { failed++; console.log(`FAIL ${name} ${detail}`); }
 };
 
 for (const { name, briefing } of STATES) {
@@ -55,7 +56,7 @@ for (const { name, briefing } of STATES) {
   });
   await page.goto(URL_, { waitUntil: "domcontentloaded" });
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
-  const card = page.locator("section", { has: page.locator("h2", { hasText: /^Morning Briefing/i }) }).last();
+  const card = page.locator('[data-kiosk-card="briefing"]');
   await card.waitFor({ state: "attached", timeout: 30_000 });
   await page.waitForTimeout(1500);
 
@@ -66,7 +67,7 @@ for (const { name, briefing } of STATES) {
     check("headlines: at most 4 rows", rows <= 4, `rows=${rows}`);
     check("headlines: no summary element", (await card.locator("[data-briefing-summary], .briefing-summary").count()) === 0);
     check("headlines: no digest text", !/Action needed|Overnight/i.test(text));
-    check("headlines: source label shown", text.includes("ABC News"));
+    check("headlines: source label shown", /ABC News/i.test(text));
   } else {
     check("preparing: no headline rows", rows === 0, `rows=${rows}`);
     check("preparing: placeholder shown", /being prepared/i.test(text));
@@ -77,7 +78,5 @@ for (const { name, briefing } of STATES) {
 }
 
 await browser.close();
-if (failed.length) {
-  console.log(`FAILED: ${failed.join("; ")}`);
-  process.exit(1);
-}
+console.log(JSON.stringify({ failed, checks: results }));
+process.exit(failed ? 1 : 0);

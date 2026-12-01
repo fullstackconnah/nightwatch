@@ -453,7 +453,7 @@ function BriefingCard({ briefing }: { briefing: ReturnType<typeof useKioskBriefi
   // treatment as the hub's sections.
   if (preparing) {
     return (
-      <section>
+      <section data-kiosk-card="briefing">
         <SectionLabel icon={Newspaper} label="Morning Briefing" />
         <div className="mt-2 flex items-center gap-2 text-xs text-ink-dim">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ink-faint motion-reduce:animate-none" aria-hidden />
@@ -465,7 +465,7 @@ function BriefingCard({ briefing }: { briefing: ReturnType<typeof useKioskBriefi
 
   if (data.status !== "ok") {
     return (
-      <section>
+      <section data-kiosk-card="briefing">
         <SectionLabel icon={Newspaper} label="Morning Briefing" />
         <p className="mt-2 text-xs text-ink-faint">Briefing unavailable.</p>
       </section>
@@ -475,7 +475,7 @@ function BriefingCard({ briefing }: { briefing: ReturnType<typeof useKioskBriefi
   const { news } = data;
 
   return (
-    <section>
+    <section data-kiosk-card="briefing">
       <SectionLabel icon={Newspaper} label="Morning Briefing" />
 
       {news && (
