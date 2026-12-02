@@ -47,9 +47,15 @@ function WidgetEditor({
           <ClearAction
             say={`Removes the saved ${label.toLowerCase()} from this widget. It stops working until you enter one again.`}
             failure={`Couldn’t clear the ${label.toLowerCase()}`}
+            disabled={saving}
             run={async () => {
-              if (!(await onClear({ ...widget, [clear]: true }))) throw new Error("the widget wasn’t saved");
-              set({ [f === "key" ? "keySet" : "passwordSet"]: false });
+              setSaving(true);
+              try {
+                if (!(await onClear({ ...widget, [clear]: true }))) throw new Error("the widget wasn’t saved");
+                set({ [f === "key" ? "keySet" : "passwordSet"]: false });
+              } finally {
+                setSaving(false);
+              }
             }}
           />
         </div>

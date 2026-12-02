@@ -105,6 +105,9 @@ for (const { name, briefing } of STATES) {
   await save.click({ force: true, timeout: 2000 }).catch(() => {});
   await page.waitForTimeout(800);
   check("widget: Save disabled while the PUT is pending", (await save.evaluate((b) => b.disabled)) === true);
+  const clears = page.getByRole("button", { name: /^Clear/ }).filter({ visible: true }); // w1 has keySet, so its Clear renders
+  const nClear = await clears.count();
+  check("widget: Clear buttons are disabled while the PUT is pending", nClear > 0 && (await clears.evaluateAll((bs) => bs.every((b) => b.disabled))), `clears=${nClear}`);
   check("widget: exactly one PUT after two clicks", puts.length === 1, `puts=${puts.length}`);
   const res = await cropElement(page, save.locator("xpath=../.."), join(OUT_DIR, "pol216-widget-saving.png"));
   check("widget: crop is clear of chrome", res.ok, res.ok ? "" : JSON.stringify(res));
