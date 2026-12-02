@@ -43,7 +43,9 @@ const check = (name, ok, detail = "") => {
 };
 
 for (const { name, briefing } of STATES) {
-  const context = await browser.newContext({ viewport: VIEWPORT, timezoneId: ZONE });
+  let context;
+  try {
+  context = await browser.newContext({ viewport: VIEWPORT, timezoneId: ZONE });
   await context.clock.setFixedTime(new Date(calInstant("07:30")));
   const page = await context.newPage();
   await page.route("**/kiosk/api/**", (route) => {
@@ -72,19 +74,27 @@ for (const { name, briefing } of STATES) {
   check("headlines: line-height = 1.375 x font-size within 0.5px on every row", bad.length === 0, JSON.stringify(bad));
   const res = await cropElement(page, card, join(OUT_DIR, "pol216-briefing-headlines.png"));
   check(`${name}: crop is clear of chrome`, res.ok, res.ok ? "" : JSON.stringify(res));
-  await context.close();
+  } catch (e) { check(`${name}: kiosk section ran`, false, String(e.message).slice(0, 300)); }
+  await context?.close();
 }
 
 // ---- Save widget pending state (1440x900) ----
 {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: ZONE });
+  try {
+  // The test stack's dev login takes any password (as settings-shots.mjs).
+  const login = await context.request.post(`${BASE_URL}/api/auth/login`, { data: { password: "x" } });
+  if (!login.ok()) throw new Error(`login failed: HTTP ${login.status()}`);
   const page = await context.newPage();
   const puts = [];
   page.on("request", (r) => r.method() === "PUT" && new URL(r.url()).pathname === "/api/settings" && puts.push(1));
   await page.route("**/api/docker/containers", (route) => route.fulfill({ json: CONTAINERS }));
   await page.route("**/api/settings", (route) => (route.request().method() === "GET" ? route.fulfill({ json: FIXTURES.calm.get }) : new Promise(() => {}))); // PUT never answers
   await page.clock.install({ time: NOW });
-  await page.goto(`${BASE_URL}/settings#dashboard`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${BASE_URL}/settings`, { waitUntil: "domcontentloaded" });
+  const strip = page.locator('[data-k="open-dashboard"]'); // the Dashboard strip holds the widget list (settings-shots.mjs openStrip)
+  await strip.waitFor({ timeout: 30_000 });
+  if ((await strip.getAttribute("aria-expanded")) !== "true") await strip.click();
   const edit = page.getByRole("button", { name: "edit", exact: true }).filter({ visible: true }).first();
   await edit.waitFor({ timeout: 30_000 });
   await edit.click();
@@ -98,6 +108,7 @@ for (const { name, briefing } of STATES) {
   check("widget: exactly one PUT after two clicks", puts.length === 1, `puts=${puts.length}`);
   const res = await cropElement(page, save.locator("xpath=../.."), join(OUT_DIR, "pol216-widget-saving.png"));
   check("widget: crop is clear of chrome", res.ok, res.ok ? "" : JSON.stringify(res));
+  } catch (e) { check("widget: settings section ran", false, String(e.message).slice(0, 300)); }
   await context.close();
 }
 
