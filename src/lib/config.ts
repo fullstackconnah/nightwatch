@@ -270,7 +270,7 @@ const REMOVED_SYSTEM_KEYS = ["hermesApiUrl", "hermesApiToken", "voiceServerUrl",
 /** Old files still hold the Hermes block and its system keys (secrets included). Drop them on load so no reader sees them and the next save removes them. */
 function dropRemovedHermesKeys(config: AppConfig): void {
   delete (config as unknown as Record<string, unknown>).hermes;
-  if (config.system && typeof config.system === "object") {
+  if (config.system && typeof config.system === "object" && !Array.isArray(config.system)) {
     config.system = Object.fromEntries(Object.entries(config.system).filter(([k]) => !REMOVED_SYSTEM_KEYS.includes(k)));
   }
 }

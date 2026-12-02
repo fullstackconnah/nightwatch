@@ -81,3 +81,19 @@ describe("hrm2b: a config.json that still holds the Hermes and voice keys", () =
     assert.equal(JSON.parse(onDisk).somethingNew.keepMe, true);
   });
 });
+
+describe("pol216: a hand-edited config.json with an array system", () => {
+  it("passes the array through unchanged instead of turning it into an index object", () => {
+    const prev = process.env.DATA_DIR;
+    const dir = mkdtempSync(join(tmpdir(), "nw-pol216-"));
+    process.env.DATA_DIR = dir;
+    try {
+      writeFileSync(join(dir, "config.json"), JSON.stringify({ system: ["a", "b"] }));
+      assert.deepEqual((loadConfig() as unknown as Record<string, unknown>).system, ["a", "b"]);
+    } finally {
+      if (prev === undefined) delete process.env.DATA_DIR;
+      else process.env.DATA_DIR = prev;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

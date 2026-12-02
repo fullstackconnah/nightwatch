@@ -35,6 +35,7 @@ function WidgetEditor({
   onCancel: () => void;
 }) {
   const [w, setW] = useState<WidgetInstance>(widget);
+  const [saving, setSaving] = useState(false);
   const set = (patch: Partial<WidgetInstance>) => setW({ ...w, ...patch });
   const generic = w.type === "generic";
   // Secrets are write-only: the server sends keySet/passwordSet, an empty draft keeps the stored value, Clear removes it.
@@ -46,9 +47,15 @@ function WidgetEditor({
           <ClearAction
             say={`Removes the saved ${label.toLowerCase()} from this widget. It stops working until you enter one again.`}
             failure={`Couldn’t clear the ${label.toLowerCase()}`}
+            disabled={saving}
             run={async () => {
-              if (!(await onClear({ ...widget, [clear]: true }))) throw new Error("the widget wasn’t saved");
-              set({ [f === "key" ? "keySet" : "passwordSet"]: false });
+              setSaving(true);
+              try {
+                if (!(await onClear({ ...widget, [clear]: true }))) throw new Error("the widget wasn’t saved");
+                set({ [f === "key" ? "keySet" : "passwordSet"]: false });
+              } finally {
+                setSaving(false);
+              }
             }}
           />
         </div>
@@ -125,7 +132,14 @@ function WidgetEditor({
       </div>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button disabled={!w.container || !w.url} onClick={() => onSave(w)}>
+        <Button disabled={saving || !w.container || !w.url} onClick={async () => {
+          setSaving(true);
+          try {
+            await onSave(w);
+          } finally {
+            setSaving(false);
+          }
+        }}>
           <Save size={13} /> Save widget
         </Button>
       </div>
