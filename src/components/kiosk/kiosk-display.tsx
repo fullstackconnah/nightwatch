@@ -483,7 +483,7 @@ function BriefingCard({ briefing }: { briefing: ReturnType<typeof useKioskBriefi
         <div className="mt-2">
           <ul className="space-y-1">
             {news.headlines.slice(0, 4).map((line, i) => (
-              <li key={i} className="text-xs text-ink-dim">
+              <li key={i} className="text-xs leading-snug text-ink-dim">
                 {line}
               </li>
             ))}
