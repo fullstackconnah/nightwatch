@@ -4,6 +4,7 @@ import { forwardRef } from "react";
 import { formatWallClock } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
+import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 
 const dateFormatter = new Intl.DateTimeFormat("en-AU", {
   weekday: "long",
@@ -62,6 +63,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
   const now = useNow(true);
   const date = now === 0 ? null : new Date(now);
   const full = size === "full";
+  const sr = useKioskTheme() === "sunroom";
   const clock = date ? formatWallClock(date) : null;
 
   return (
@@ -69,6 +71,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
       <div
         data-sr-live
         data-hero="time"
+        data-flip-font={sr || undefined}
         className={cn(
           "font-mono tabular-nums leading-none text-ink",
           full ? "text-lg md:text-xl" : "text-[4.5rem] min-[420px]:text-[5.5rem] md:text-[7rem]",

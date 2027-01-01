@@ -164,3 +164,99 @@
   font: var(--sr-type-meta);
   font-synthesis-weight: none;
 }
+
+/* T1 glance type (TYPE.md direction A). The inks come from the sky model (sunroom-light.ts) and apply at every size; the
+   sizes only where they were designed: landscape, at least 900 x 740, nothing playing. */
+[data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="time"] {
+  color: var(--sr-clock-ink);
+}
+[data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="time"] > .text-ink-dim {
+  color: var(--sr-period-ink);
+}
+[data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="date"],
+[data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="temp"],
+[data-kiosk-theme="sunroom"] header[data-mode="glance"] .sr-fc-hi {
+  color: var(--sr-key-ink);
+}
+[data-kiosk-theme="sunroom"] header[data-mode="full"] [data-hero="time"] {
+  color: var(--sr-board-clock-ink);
+}
+[data-kiosk-theme="sunroom"] header[data-mode="full"] [data-hero="temp"] {
+  color: var(--sr-board-clock-ink);
+}
+[data-kiosk-theme="sunroom"] header [data-hero="temp"][data-temp-hue="cold"] {
+  color: var(--sr-temp-cold);
+}
+[data-kiosk-theme="sunroom"] header [data-hero="temp"][data-temp-hue="warm"] {
+  color: var(--sr-temp-warm);
+}
+[data-kiosk-theme="sunroom"] header [data-hero="temp"][data-temp-hue="hot"] {
+  color: var(--sr-temp-hot);
+}
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 740px) {
+  /* Anchored from the top instead of centred, so the clock sits at 96 px; the spacer gives way when the column is tall. */
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) {
+    justify-content: flex-start;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np])::before {
+    content: "";
+    flex: 0 1 56px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] {
+    gap: var(--sr-space-1);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] [data-hero="time"] {
+    font: var(--sr-type-clock);
+    font-synthesis-weight: none;
+    letter-spacing: var(--sr-track-clock);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] [data-hero="time"] > .text-ink-dim {
+    font: var(--sr-type-condition);
+    letter-spacing: var(--sr-track-condition);
+    margin-left: 14px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] [data-hero="date"] {
+    margin-top: -10px;
+    font: var(--sr-type-date);
+    letter-spacing: var(--sr-track-date);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] [data-hero="temp"] {
+    font: var(--sr-type-temp);
+    font-synthesis-weight: none;
+    letter-spacing: var(--sr-track-temp);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] [data-hero="cond"] {
+    font: var(--sr-type-condition);
+    letter-spacing: var(--sr-track-condition);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] div:has(> [data-hero="temp"]) > svg {
+    width: 36px;
+    height: 36px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] > [data-testid="kiosk-forecast-slot"] {
+    margin-top: 14px;
+  }
+  /* Five 34 px highs need more than the carousel's 576 px, and the rail clips what does not fit. */
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] > [data-testid="kiosk-forecast-slot"] > div {
+    max-width: 42rem;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] .sr-fc-day {
+    font-size: 18px;
+    line-height: 22px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] .sr-fc-hi {
+    font: var(--sr-type-high);
+    font-synthesis-weight: none;
+    letter-spacing: var(--sr-track-high);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] .sr-fc-lo {
+    font-size: 18px;
+    line-height: 22px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] > :nth-child(4),
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) [data-glance-widget="weather-outlook"] p {
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
+  }
+}

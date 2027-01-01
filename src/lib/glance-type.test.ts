@@ -1,5 +1,6 @@
 // TYPE-T1: the sky-tinted kiosk inks, the outside temperature's hue and the clock's travel between views.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { SUNROOM_STOPS, sunroomCssVars, sunroomStateAt } from "./sunroom-light.ts";
 import { tempHue, type TempHue } from "./temp-hue.ts";
@@ -81,5 +82,26 @@ describe("clock travel between glance and board (J)", () => {
   it("a reversal mid-flight starts from where the node is on screen", () => {
     // halfway: the on-screen box is 2x its layout box, which is now the glance one (212 px against the 53 px before)
     assert.equal(flipScale({ oldWidth: 960, newWidth: 480, oldFont: 53, newFont: 212, inFlight: true }), 0.5);
+  });
+});
+
+const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const section = () => src("../app/kiosk/sunroom/surface.css").split("/* T1 glance type")[1];
+
+describe("glance type is Sunroom only (C, D, H)", () => {
+  it("every T1 selector is scoped to the Sunroom theme", () => {
+    const rules = section().replace(/^[\s\S]*?\*\//, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{/g, "");
+    const selectors = [...rules.matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1].split(/,\n/)).map((s) => s.trim());
+    assert.ok(selectors.length > 10);
+    for (const s of selectors) assert.ok(s.startsWith('[data-kiosk-theme="sunroom"] '), s);
+  });
+  it("the new sizes apply only on a wide, tall landscape screen with no now-playing", () => {
+    const sized = section().split("@media (orientation: landscape) and (min-width: 900px) and (min-height: 740px) {")[1];
+    assert.match(sized, /:not\(\[data-np\]\) > header\[data-mode="glance"\] \[data-hero="time"\] \{[^}]*font: var\(--sr-type-clock\);[^}]*font-synthesis-weight: none;/);
+    for (const t of ["date", "temp", "condition", "high"]) assert.match(sized, new RegExp(`var\\(--sr-type-${t}\\)`), t);
+  });
+  it("the added attributes exist only on Sunroom, so other themes' markup is unchanged", () => {
+    assert.match(src("../components/kiosk/kiosk-clock.tsx"), /data-flip-font=\{sr \|\| undefined\}/);
+    assert.match(src("../components/kiosk/kiosk-surface.tsx"), /data-temp-hue=\{\(sr && hue\) \|\| undefined\}/);
   });
 });
