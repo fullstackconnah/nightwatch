@@ -108,8 +108,8 @@ export function sampleStreak(p: RainParams, band: WetBand, rng: () => number): S
 
 // --- puddle line -----------------------------------------------------------
 
-/* Rain marks beyond the streaks: rings on a wet floor, crowns on the forecast
-   panel's top edge, a floor sheen. Index 0..3 is drizzle..heavy, 4 is storm. */
+/* Rain marks beyond the streaks: rings on a wet floor, crowns on the drawn
+   cards' top edges (splashEdges), a floor sheen. Index 0..3 is drizzle..heavy, 4 is storm. */
 export const PUDDLE = {
   ringRate: { day: [12, 20, 26, 40, 48], dark: [8, 16, 26, 40, 48] },
   crownRate: [2, 5, 9, 14, 18],
@@ -124,10 +124,10 @@ export const PUDDLE = {
   crownRadius: 2.2,
   crownFloor: 0.3,
   sheenAlpha: { day: 0.1, dark: 0.06 },
-  sheenFloor: { day: 1, dark: 0 }, // a daytime lightening needs no mask
+  sheenFloor: { day: 1, dark: 1 }, // even by day and night: a masked night floor draws dark boxes round the controls
   // The reduced-motion still: by day a slate wet band (a darkening, counted in the gate's still stack); dark as the sheen.
   stillSheenAlpha: { day: 0.12, dark: 0.06 },
-  stillSheenFloor: { day: 1, dark: 0 },
+  stillSheenFloor: { day: 1, dark: 1 },
   streakShare: 0.6,
   // Day is 0.3, not the shape brief's 0.5: a wet dawn ground (inkDim base 5.0) drops to 4.29 at 0.5.
   streakFloor: { day: 0.3, dark: 0.5 },
@@ -225,6 +225,110 @@ export function ringSpawnOk(x: number, y: number, r: number, zones: Float32Array
     if (nx * nx + ny * ny <= 1) return false;
   }
   return true;
+}
+
+// --- rain arriving and leaving ----------------------------------------------
+
+const RAIN_FILL_S = 3;
+const RAIN_DRY_S = 1.5;
+
+/** 0 (dry) to 1 (fully wet): scales the sheen and the ring and crown rates. */
+export function easeWet(mix: number, wet: boolean, dt: number): number {
+  return wet ? Math.min(1, mix + dt / RAIN_FILL_S) : Math.max(0, mix - dt / RAIN_DRY_S);
+}
+
+/** Streaks to add this frame. Only a page opened in rain (not `arriving`) is scattered
+ *  over the whole screen; otherwise they fill from the top over 3 s. A target of 0 is leaving. */
+export function fillStep(live: number, target: number, acc: number, dt: number, arriving: boolean) {
+  if (live === 0 && !arriving) return { spawn: target, scatter: target > 0, acc: 0 };
+  if (live >= target) return { spawn: 0, scatter: false, acc: 0 };
+  const sum = Math.min(acc + (dt * target) / RAIN_FILL_S, target - live);
+  const spawn = Math.floor(sum);
+  return { spawn, scatter: false, acc: sum - spawn };
+}
+
+export function rainDrained(live: number, rings: number, crowns: number, wetMix: number): boolean {
+  return live === 0 && rings === 0 && crowns === 0 && wetMix === 0;
+}
+
+/** Streak strength while rain leaves: drops fall out on their own, and any still in the air
+ *  (drizzle takes 4 to 5 s) fade from 2.2 s and are gone by 2.8 s. Rain again eases it back. */
+export function easeFade(fade: number, dryFor: number, dt: number): number {
+  if (dryFor === 0) return Math.min(1, fade + dt / 0.6);
+  return dryFor < 2.2 ? fade : Math.max(0, Math.min(fade, (2.8 - dryFor) / 0.6));
+}
+
+// --- splashes ----------------------------------------------------------------
+
+/** A drawn card in stage px (y down) with its corner radius. */
+export interface Surface {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  r: number;
+}
+
+export interface SplashEdge {
+  x0: number;
+  x1: number;
+  y: number;
+  /** The mask slot this card sits in (its splashes skip it), or -1. */
+  zone: number;
+  /** Mask floor of a splash born here. */
+  floor: number;
+}
+
+/** The top edges that take splashes: the pill, each button and the board's cards.
+ *  The forecast keeps them only when Glance shows neither pill nor buttons. */
+export function splashEdges(
+  found: { pill: Surface[]; buttons: Surface[]; panels: Surface[]; forecast: Surface | null },
+  glance: boolean,
+  stageH: number,
+): SplashEdge[] {
+  const out: SplashEdge[] = [];
+  const add = (s: Surface, zone: number, floor: number) => {
+    // A round end is not a top edge; a circle keeps 8 px at its crest.
+    const inset = Math.min(s.r, (s.y1 - s.y0) / 2, (s.x1 - s.x0) / 2 - 4);
+    if (inset < 0 || s.y0 <= 0 || s.y0 >= stageH) return;
+    out.push({ x0: s.x0 + inset, x1: s.x1 - inset, y: s.y0, zone, floor });
+  };
+  for (const s of found.pill) add(s, RAIN_ZONE_SLOT.playing, 1);
+  for (const s of found.buttons) add(s, RAIN_ZONE_SLOT.tiles, 1);
+  for (const s of found.panels) add(s, -1, 1);
+  if (glance && found.forecast && !found.pill.length && !found.buttons.length) add(found.forecast, -1, PUDDLE.crownFloor);
+  return out;
+}
+
+/** A birth point for `u` in [0, 1), uniform over the edges' total length, so the total rate is shared and gaps get none. */
+export function pickBirth(edges: SplashEdge[], u: number): { x: number; edge: number } | null {
+  let t = 0;
+  for (const e of edges) t += e.x1 - e.x0;
+  t *= u;
+  for (let i = 0; i < edges.length; i++) {
+    const len = edges[i].x1 - edges[i].x0;
+    if (t < len || i === edges.length - 1) return { x: edges[i].x0 + t, edge: i };
+    t -= len;
+  }
+  return null;
+}
+
+/** True when (x, y) is inside a zone rect grown by `g` px, the slot `skip` aside. Allocates nothing. */
+export function nearZone(x: number, y: number, zones: Float32Array, n: number, g: number, skip: number): boolean {
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    if (i !== skip && x > zones[o] - g && x < zones[o + 2] + g && y > zones[o + 1] - g && y < zones[o + 3] + g) return true;
+  }
+  return false;
+}
+
+// --- cloud texture -------------------------------------------------------------
+
+/** Alpha 0..255 of the soft cloud texture at `d` (distance from centre, 1 = closest side), `u` a random 0..1.
+ *  The cloud is a few percent strong, so a plain gradient steps in visible rings; the noise breaks them up. */
+export function cloudTexel(d: number, u: number): number {
+  const a = clamp01(1 - d / 0.72);
+  return Math.round(Math.min(255, Math.max(0, a * 255 + (u - 0.5) * 24 * Math.min(1, a * 8))));
 }
 
 // --- lightning -------------------------------------------------------------

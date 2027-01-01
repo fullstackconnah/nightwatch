@@ -274,7 +274,8 @@ const fx = JSON.parse(
 const out = { flash: f.FLASH_PEAK_ALPHA, glow: f.FLASH_GLOW_HEX, bands: {} };
 for (const [name, band, storm] of [["drizzle","drizzle",false],["light","light",false],["moderate","moderate",false],["heavy","heavy",false],["storm","heavy",true]]) {
   const r = f.rainParams(band, 0, 1280, 800);
-  out.bands[name] = { alpha: r.alphaNear, floor: { day: f.puddleParams(band, storm, false, 1280, 800).streakFloor, dark: f.puddleParams(band, storm, true, 1280, 800).streakFloor }, storm,
+  const n = f.puddleParams(band, storm, true, 1280, 800);
+  out.bands[name] = { alpha: r.alphaNear, sheen: n.sheenAlpha * n.sheenFloor, floor: { day: f.puddleParams(band, storm, false, 1280, 800).streakFloor, dark: f.puddleParams(band, storm, true, 1280, 800).streakFloor }, storm,
     still: Object.fromEntries([["day", false], ["dark", true]].map(([m, d]) => { const q = f.puddleParams(band, storm, d, 1280, 800); return [m, [q.stillSheenAlpha, q.stillSheenFloor]]; })) };
 }
 console.log(JSON.stringify(out));`,
@@ -301,14 +302,28 @@ for (let i = 0; i < SUNROOM_STOPS.length; i++) {
     const mode = st.isDark ? "dark" : "light";
     const bg = hexRgb(st.palette.bg);
     maxFlashStep = Math.max(maxFlashStep, Math.abs(lumRgb(blend(bg, glowRgb, fx.flash[mode])) - lumRgb(bg)));
-    for (const ink of ["ink", "inkDim"]) {
+    for (const ink of ["ink", "inkDim", "inkFaint"]) {
       const base = contrastRgb(hexRgb(st.palette[ink]), bg);
       if (base < AA) continue; // only layers we add may fail
       for (const [name, b] of Object.entries(fx.bands)) {
-        let px = bg;
-        if (b.storm && st.isDark) px = blend(px, glowRgb, fx.flash.dark);
-        px = blend(px, st.isDark ? glowRgb : dayStreak, b.alpha[mode] * (st.isDark ? b.floor.dark : b.floor.day));
-        const c = contrastRgb(hexRgb(st.palette[ink]), px);
+        // faint is checked outside the flash only, and on the night floor, where the even sheen (W7) is new.
+        if (ink === "inkFaint" && !st.isDark) continue;
+        const flashOn = b.storm && st.isDark && ink !== "inkFaint";
+        const streakA = b.alpha[mode] * (st.isDark ? b.floor.dark : b.floor.day);
+        const at = (flash, sheen) => {
+          let px = flash ? blend(bg, glowRgb, flash) : bg;
+          if (sheen) px = blend(px, glowRgb, sheen);
+          return contrastRgb(hexRgb(st.palette[ink]), blend(px, st.isDark ? glowRgb : dayStreak, streakA));
+        };
+        let c = at(flashOn ? fx.flash.dark : 0, 0);
+        /* The night floor band, y/H 0.7 to 1: the sheen ramps 0 to full down it, and the lowest strike
+         * (centred at 0.4 H, texture 0.8, 0.25, 0) is spent at 1.0 H, so the two maxima never share a pixel. */
+        for (let i = 0; st.isDark && i <= 30; i++) {
+          const sheen = (b.sheen * i) / 30;
+          const d = Math.min(1, (0.7 + i / 100 - 0.4) / 0.6);
+          c = Math.min(c, at(0, sheen));
+          if (flashOn) c = Math.min(c, at(fx.flash.dark * (d < 0.5 ? 0.8 - 1.1 * d : 0.5 - 0.5 * d), sheen));
+        }
         rainChecked++;
         if (!rainWorst || c < rainWorst.c) rainWorst = { c, label: `${SUNROOM_STOPS[i].name}+${k} ${ink} ${name}` };
         if (c < AA) failures.push(`rain marks: ${SUNROOM_STOPS[i].name}+${k} wet ${ink} ${name} = ${c.toFixed(2)}`);
@@ -320,7 +335,7 @@ console.log(`  ${rainChecked} cells checked, worst ${rainWorst.c.toFixed(2)} (${
 if (maxFlashStep > 0.05) failures.push(`flash luminance step ${maxFlashStep.toFixed(3)} is over 0.05`);
 
 /* Reduced motion: the still frame is the sheen alone (no streak, no flash, no rings). By day it is a slate
- * darkening, unmasked (floor 1), so it is counted here; at dusk and night it is the dark sheen at floor 0. */
+ * darkening, unmasked (floor 1), so it is counted here; at dusk and night it is the dark sheen, even too (W7). */
 let stillChecked = 0;
 let stillWorst = null;
 for (let i = 0; i < SUNROOM_STOPS.length; i++) {
