@@ -10,7 +10,7 @@ const good = (action: string, body: unknown): LightsCommand => {
   return r as LightsCommand;
 };
 const bad = (action: string, body: unknown) => assert.ok("error" in parse(action, body), `${action} ${JSON.stringify(body)} should be refused`);
-const edit = (doc: LightsDoc, action: string, body: unknown) => editDoc(doc, good(action, body) as Parameters<typeof editDoc>[1]);
+const edit = (doc: LightsDoc, action: string, body: unknown) => editDoc(doc, good(action, body) as Parameters<typeof editDoc>[1], 0);
 const done = (doc: LightsDoc, action: string, body: unknown): LightsDoc => {
   const r = edit(doc, action, body);
   assert.ok("doc" in r, `${action} refused: ${"error" in r && r.error}`);
@@ -36,7 +36,7 @@ describe("request parsing", () => {
     bad("light", light({ icon: "star" }));
   });
   it("refuses unknown keys, non light ids and non objects", () => {
-    bad("light", light({ autoOffMin: 60 }));
+    bad("light", light({ autoOffMin: 61 }));
     bad("light", light({ levels: [] }));
     bad("light", { entityId: "switch.a", name: "x" });
     bad("light", { entityId: "light.A", name: "x" });
@@ -116,12 +116,16 @@ describe("limits", () => {
 
 describe("stored file", () => {
   it("keeps unknown keys at the top and inside a light", () => {
-    const raw = { v: 1, lights: { "light.a": { name: "x", autoOffMin: 60 } }, order: [], moods: [], schedules: [{ id: "s" }] };
+    const raw = { v: 1, lights: { "light.a": { name: "x", autoOffMin: 60 } }, order: [], moods: [], schedules: [{ id: "s" }], timers: {}, ramps: {}, sun: [], resume: {}, later: 1 };
     const doc = parseLightsFile(JSON.stringify(raw)) as LightsDoc;
     assert.deepEqual(doc, raw);
     const next = done(doc, "light", light({ name: null }));
     assert.deepEqual(next.lights["light.a"], { autoOffMin: 60 });
     assert.deepEqual((next as unknown as { schedules: unknown }).schedules, [{ id: "s" }]);
+  });
+  it("loads a file from before schedules with its settings and moods intact", () => {
+    const old = { v: 1, lights: { "light.a": { name: "x", tapLevel: 40 } }, order: ["light.a"], moods: [{ id: id(1), name: "Calm", set: { "light.a": { pct: 10 } } }] };
+    assert.deepEqual(parseLightsFile(JSON.stringify(old)), { ...old, schedules: [], timers: {}, ramps: {}, sun: [], resume: {} });
   });
   it("rejects a wrong shape", () => {
     for (const raw of ["{", "[]", '{"v":2}', '{"v":1,"lights":[]}', '{"v":1,"order":{}}', '{"v":1,"moods":[{}]}', '{"v":1,"lights":{"light.a":null}}']) {

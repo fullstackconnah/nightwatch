@@ -5,5 +5,7 @@ export async function register() {
     startTelemetryRecorder();
     const { seedAuthState } = await import("@/lib/config");
     seedAuthState();
+    const { startLightsEngine } = await import("@/lib/kiosk-lights-engine");
+    startLightsEngine();
   }
 }

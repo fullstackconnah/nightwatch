@@ -53,7 +53,7 @@ describe("kiosk lights store", () => {
   it("saves, answers with the whole document, and reads it back from disk", async () => {
     const r = await name("light.a", "Desk");
     assert.equal(r.status, 200);
-    const doc = { v: 1, lights: { "light.a": { name: "Desk" } }, order: [], moods: [] };
+    const doc = { v: 1, lights: { "light.a": { name: "Desk" } }, order: [], moods: [], schedules: [], timers: {}, engine: false };
     assert.deepEqual(r.json, doc);
     resetKioskLightsState();
     assert.deepEqual((await handleLightsGet()).json, doc);
@@ -62,7 +62,7 @@ describe("kiosk lights store", () => {
     for (let i = 0; i < 4; i++) {
       fs.writeFileSync(file(), "{nope");
       resetKioskLightsState();
-      assert.deepEqual((await handleLightsGet()).json, { v: 1, lights: {}, order: [], moods: [], recovered: true });
+      assert.deepEqual((await handleLightsGet()).json, { v: 1, lights: {}, order: [], moods: [], schedules: [], timers: {}, engine: false, recovered: true });
       await new Promise((r) => setTimeout(r, 5)); // the kept name is a timestamp
     }
     assert.equal(fs.readdirSync(dir).filter((n) => n.includes(".corrupt.")).length, 3);
@@ -72,11 +72,26 @@ describe("kiosk lights store", () => {
     assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file(), "utf8")).lights).sort(), ["light.a", "light.b"]);
   });
   it("writes unknown top-level keys back unchanged and does not serve them", async () => {
-    const schedules = [{ id: "s1", days: [1] }];
-    fs.writeFileSync(file(), JSON.stringify({ v: 1, lights: {}, order: [], moods: [], schedules }));
+    const later = [{ id: "s1" }];
+    fs.writeFileSync(file(), JSON.stringify({ v: 1, lights: {}, order: [], moods: [], later, ramps: {}, resume: { "light.a": 5 } }));
     const r = await name("light.a", "Desk");
-    assert.equal("schedules" in (r.json as object), false);
-    assert.deepEqual(JSON.parse(fs.readFileSync(file(), "utf8")).schedules, schedules);
+    for (const key of ["later", "ramps", "sun", "resume"]) assert.equal(key in (r.json as object), false, key);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file(), "utf8")).later, later);
+  });
+  it("sets armedFrom itself, refuses it from a client, and removes a gone light's schedule", async () => {
+    const put = { create: true, id: id(1), entityId: "light.a", on: true, days: [1], at: { kind: "time", hhmm: "06:30" }, do: { turn: "on", pct: 50 }, fadeMin: 0 };
+    for (const extra of [{ armedFrom: 1 }, { lastDate: "2027-01-01" }, { missed: null }, { fadeMin: 1 }, { days: [] }, { at: { kind: "sunset", offsetMin: 10 } }]) {
+      assert.equal((await send("schedule-put", { ...put, ...extra })).status, 400, JSON.stringify(extra));
+    }
+    assert.equal((await send("schedule-put", { ...put, entityId: "light.hidden" })).status, 400);
+    assert.equal((await send("schedule-put", put)).status, 200);
+    const saved = () => JSON.parse(fs.readFileSync(file(), "utf8")).schedules;
+    assert.equal(saved()[0].armedFrom, now);
+    globalThis.fetch = (async () => Response.json([])) as typeof fetch;
+    assert.equal((await send("schedule-put", { ...put, create: false, on: false })).status, 200);
+    assert.equal((await send("schedule-remove", { id: id(1) })).status, 200);
+    assert.deepEqual(saved(), []);
+    assert.equal((await send("timer", { entityId: "light.a", minutes: null })).status, 200);
   });
   it("an unreadable file answers 503 and reads as no settings", async () => {
     fs.mkdirSync(file());
@@ -93,7 +108,7 @@ describe("kiosk lights store", () => {
     assert.equal(fs.readFileSync(file(), "utf8"), before);
   });
   it("refuses an unknown action, an over-cap body, bad JSON and the 41st write in a minute", async () => {
-    assert.equal((await send("schedule-put", {})).status, 404);
+    assert.equal((await send("nope", {})).status, 404);
     assert.deepEqual((await handleLightsAction("light", { body: "x".repeat(2049), contentLength: 0, hidden: async () => hidden, now })).json, { error: "too_large" });
     assert.deepEqual((await handleLightsAction("light", { body: "{", contentLength: 0, hidden: async () => hidden, now })).json, { error: "bad_json" });
     for (let i = 0; i < 40; i++) assert.equal((await name("light.a", "x")).status, 200);

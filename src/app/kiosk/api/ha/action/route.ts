@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { contentLengthError } from "@/lib/upload-limit";
 import { getHiddenSettingsIds, performHaAction } from "@/lib/ha";
 import { kioskActionRefusal } from "@/lib/ha-settings-entities";
-import { kioskToggle } from "@/lib/kiosk-lights-store";
+import { afterKioskWrite, beforeKioskWrite, kioskToggle } from "@/lib/kiosk-lights-store";
 import type { HaActionRequest, HaActionResult } from "@/lib/types/ha";
 
 export const dynamic = "force-dynamic";
@@ -242,7 +242,11 @@ export async function POST(req: NextRequest) {
   if (refusal === "unknown") return NextResponse.json({ error: "Home Assistant action failed" }, { status: 503 });
 
   // A tap on a light follows its saved turn-on level and fade.
+  // Kiosk writes win over a running fade.
+  const setLight = parsed.action === "set_light";
+  if (setLight) await beforeKioskWrite([parsed.entityId.toLowerCase()], Date.now());
   const result = parsed.action === "toggle" ? await kioskToggle(parsed.entityId) : await performHaAction(actionReq);
+  if (setLight && result.ok) await afterKioskWrite(parsed.entityId.toLowerCase(), parsed.on === true);
   if (result.ok) return NextResponse.json({ ok: true });
 
   // HA's own error text stays in the server log; the anonymous caller gets the generic line.

@@ -8,18 +8,56 @@ export const MAX_LEVELS = 6;
 export const MAX_MOODS = 8;
 export const MAX_LIGHT_NAME = 24;
 export const MAX_ITEM_NAME = 16;
+export const MAX_SCHEDULES = 20;
+export const AUTO_OFF_MIN = [60, 120, 240, 480] as const;
+const TIMER_MIN = [15, 30, 60, 90] as const;
+const FADE_MIN = [0, 5, 15, 30] as const;
+/** The last minutes of a sleep timer, when the light dims. */
+export const DIM_MS = 5 * 60_000;
 
 export type LightIcon = (typeof ICONS)[number];
 export type LightColour = { kelvin: number } | { hs: [number, number] };
 export interface LightValue { pct?: number; kelvin?: number; hs?: [number, number]; members?: Record<string, LightColour> }
 export interface LightLevel extends LightValue { id: string; name: string }
-export interface LightSettings { name?: string; icon?: LightIcon; tapLevel?: number; fadeS?: (typeof FADES)[number]; levels?: LightLevel[] }
+export interface LightSettings { name?: string; icon?: LightIcon; tapLevel?: number; fadeS?: (typeof FADES)[number]; autoOffMin?: (typeof AUTO_OFF_MIN)[number]; levels?: LightLevel[] }
 export type MoodEntry = LightValue & { on?: boolean };
 export interface Mood { id: string; name: string; set: Record<string, MoodEntry> }
 /** The stored file may also hold keys a later build added; they are carried along untouched. */
-export interface LightsDoc { v: 1; lights: Record<string, LightSettings>; order: string[]; moods: Mood[] }
+export interface LightsDoc {
+  v: 1; lights: Record<string, LightSettings>; order: string[]; moods: Mood[];
+  schedules: Schedule[]; timers: Record<string, { offAt: number }>;
+  /** Internal, as are sun and resume: never sent to a client. */
+  ramps: Record<string, Ramp>; sun: SunDay[];
+  /** The level a light had before a fade took it off. */
+  resume: Record<string, number>;
+}
 
-type Patch = { [K in "name" | "icon" | "tapLevel" | "fadeS"]?: LightSettings[K] | null };
+export type ScheduleAt = { kind: "time"; hhmm: string } | { kind: "sunrise" | "sunset"; offsetMin: number };
+export type ScheduleDo = { turn: "on"; pct?: number; kelvin?: number } | { turn: "off" };
+export interface ScheduleInput {
+  id: string; entityId: string; on: boolean;
+  /** 0 = Sunday. The day of the time or sun event, even when the offset crosses midnight. */
+  days: number[];
+  at: ScheduleAt; do: ScheduleDo; fadeMin: (typeof FADE_MIN)[number];
+}
+export interface Schedule extends ScheduleInput {
+  /** Epoch ms of the last save; only later times fire. */
+  armedFrom: number;
+  lastDate?: string;
+  missed?: { date: string; reason: "home_assistant" | "server" | "sun" };
+}
+/** A schedule or timer under way. endAt = startAt is a single write. to 0 means on with no level. */
+export interface Ramp {
+  source: "schedule" | "timer"; from: number; to: number; startAt: number; endAt: number; thenOff: boolean;
+  /** Its members and the groups holding it: a kiosk write to any of them drops this. */
+  related: string[];
+  kelvin?: number;
+  schedule?: { id: string; date: string };
+}
+/** Local ISO times in the household zone, as the weather feed gives them. */
+export interface SunDay { date: string; sunrise: string; sunset: string }
+
+type Patch = { [K in "name" | "icon" | "tapLevel" | "fadeS" | "autoOffMin"]?: LightSettings[K] | null };
 export type LightsCommand =
   | { action: "light"; entityId: string; patch: Patch }
   | { action: "level-put"; entityId: string; create: boolean; level: LightLevel }
@@ -28,9 +66,12 @@ export type LightsCommand =
   | { action: "mood-put"; create: boolean; mood: Mood }
   | { action: "mood-remove"; id: string }
   | { action: "mood-apply"; id: string }
-  | { action: "reset"; entityId: string };
+  | { action: "reset"; entityId: string }
+  | { action: "schedule-put"; create: boolean; schedule: ScheduleInput }
+  | { action: "schedule-remove"; id: string }
+  | { action: "timer"; entityId: string; minutes: number | null };
 
-export const emptyDoc = (): LightsDoc => ({ v: 1, lights: {}, order: [], moods: [] });
+export const emptyDoc = (): LightsDoc => ({ v: 1, lights: {}, order: [], moods: [], schedules: [], timers: {}, ramps: {}, sun: [], resume: {} });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isLightId = (v: unknown): v is string => typeof v === "string" && /^light\.[a-z0-9_]+$/.test(v);
@@ -78,7 +119,10 @@ function valueOf(v: Record<string, unknown>): LightValue | null {
 
 const VALUE_KEYS = ["pct", "kelvin", "hs", "members"];
 const KEYS: Record<LightsCommand["action"], string[]> = {
-  light: ["entityId", "name", "icon", "tapLevel", "fadeS"],
+  light: ["entityId", "name", "icon", "tapLevel", "fadeS", "autoOffMin"],
+  "schedule-put": ["create", "id", "entityId", "on", "days", "at", "do", "fadeMin"],
+  "schedule-remove": ["id"],
+  timer: ["entityId", "minutes"],
   "level-put": ["entityId", "create", "id", "name", ...VALUE_KEYS],
   "level-remove": ["entityId", "id"],
   order: ["order"],
@@ -88,6 +132,21 @@ const KEYS: Record<LightsCommand["action"], string[]> = {
   reset: ["entityId"],
 };
 export const isLightsAction = (a: string): a is LightsCommand["action"] => Object.hasOwn(KEYS, a);
+
+function atOf(v: unknown): ScheduleAt | null {
+  if (!isObj(v)) return null;
+  if (v.kind === "time") return only(v, ["kind", "hhmm"]) && typeof v.hhmm === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.hhmm) ? { kind: "time", hhmm: v.hhmm } : null;
+  if (v.kind !== "sunrise" && v.kind !== "sunset") return null;
+  return only(v, ["kind", "offsetMin"]) && whole(v.offsetMin, -120, 120) && v.offsetMin % 15 === 0 ? { kind: v.kind, offsetMin: v.offsetMin } : null;
+}
+
+function doOf(v: unknown): ScheduleDo | null {
+  if (!isObj(v)) return null;
+  if (v.turn === "off") return only(v, ["turn"]) ? { turn: "off" } : null;
+  if (v.turn !== "on" || !only(v, ["turn", "pct", "kelvin"])) return null;
+  if ((v.pct !== undefined && !whole(v.pct, 1, 100)) || (v.kelvin !== undefined && !whole(v.kelvin, 1000, 20000))) return null;
+  return { turn: "on", ...(v.pct !== undefined && { pct: v.pct as number }), ...(v.kelvin !== undefined && { kelvin: v.kelvin as number }) };
+}
 
 /** Strict: an unknown key anywhere refuses the whole request. */
 export function parseRequest(action: string, body: unknown): LightsCommand | { error: string } {
@@ -122,8 +181,28 @@ export function parseRequest(action: string, body: unknown): LightsCommand | { e
         if (b.fadeS !== null && !(FADES as readonly unknown[]).includes(b.fadeS)) return no("bad_fade");
         patch.fadeS = b.fadeS as LightSettings["fadeS"] | null;
       }
+      if (b.autoOffMin !== undefined) {
+        if (b.autoOffMin !== null && !(AUTO_OFF_MIN as readonly unknown[]).includes(b.autoOffMin)) return no("bad_auto_off");
+        patch.autoOffMin = b.autoOffMin as LightSettings["autoOffMin"] | null;
+      }
       return { action, entityId, patch };
     }
+    case "schedule-put": {
+      const days = b.days;
+      if (typeof b.on !== "boolean") return no("bad_on");
+      if (!Array.isArray(days) || !days.length || !days.every((d) => whole(d, 0, 6)) || new Set(days).size !== days.length) return no("bad_days");
+      const when = atOf(b.at);
+      if (!when) return no("bad_at");
+      const what = doOf(b.do);
+      if (!what) return no("bad_do");
+      if (!(FADE_MIN as readonly unknown[]).includes(b.fadeMin)) return no("bad_fade");
+      return { action, create, schedule: { id, entityId, on: b.on, days, at: when, do: what, fadeMin: b.fadeMin as ScheduleInput["fadeMin"] } };
+    }
+    case "timer": {
+      if (b.minutes !== null && !(TIMER_MIN as readonly unknown[]).includes(b.minutes)) return no("bad_minutes");
+      return { action, entityId, minutes: b.minutes as number | null };
+    }
+    case "schedule-remove": return { action, id };
     case "level-put": {
       const name = cleanName(b.name, MAX_ITEM_NAME);
       if (!name) return no("bad_name");
@@ -158,7 +237,7 @@ export function parseRequest(action: string, body: unknown): LightsCommand | { e
 }
 
 /** Applies a write to the document without touching the original. */
-export function editDoc(doc: LightsDoc, cmd: Exclude<LightsCommand, { action: "mood-apply" }>): { doc: LightsDoc } | { status: number; error: string } {
+export function editDoc(doc: LightsDoc, cmd: Exclude<LightsCommand, { action: "mood-apply" }>, now: number): { doc: LightsDoc } | { status: number; error: string } {
   const full = { status: 409, error: "full" };
   const exists = { status: 409, error: "exists" };
   const missing = { status: 404, error: "missing" };
@@ -212,6 +291,28 @@ export function editDoc(doc: LightsDoc, cmd: Exclude<LightsCommand, { action: "m
     }
     case "reset":
       return withLight(cmd.entityId, {});
+    case "schedule-put": {
+      const old = doc.schedules.find((s) => s.id === cmd.schedule.id);
+      if (cmd.create && old) return exists;
+      if (!cmd.create && !old) return missing;
+      if (cmd.create && doc.schedules.length >= MAX_SCHEDULES) return full;
+      const next: Schedule = { ...old, ...cmd.schedule, armedFrom: now };
+      delete next.lastDate;
+      delete next.missed;
+      return { doc: { ...doc, schedules: old ? doc.schedules.map((s) => (s === old ? next : s)) : [...doc.schedules, next] } };
+    }
+    case "schedule-remove":
+      if (!doc.schedules.some((s) => s.id === cmd.id)) return missing;
+      return { doc: { ...doc, schedules: doc.schedules.filter((s) => s.id !== cmd.id) } };
+    case "timer": {
+      const timers = { ...doc.timers };
+      const ramps = { ...doc.ramps };
+      // A new or cleared timer ends its own dimming, never a schedule's fade.
+      if (ramps[cmd.entityId]?.source === "timer") delete ramps[cmd.entityId];
+      if (cmd.minutes === null) delete timers[cmd.entityId];
+      else timers[cmd.entityId] = { offAt: now + cmd.minutes * 60_000 };
+      return { doc: { ...doc, timers, ramps } };
+    }
   }
 }
 
@@ -221,12 +322,14 @@ export function parseLightsFile(raw: string): LightsDoc | null {
   let f: unknown;
   try { f = JSON.parse(raw); } catch { return null; }
   if (!isObj(f) || f.v !== 1) return null;
-  const { lights = {}, order = [], moods = [] } = f;
+  const { lights = {}, order = [], moods = [], schedules = [], timers = {}, ramps = {}, sun = [], resume = {} } = f;
   const objects = (v: unknown) => Array.isArray(v) && v.every(isObj);
   if (!isObj(lights) || !Object.values(lights).every((l) => isObj(l) && (l.levels === undefined || objects(l.levels)))) return null;
   if (!Array.isArray(order) || !order.every((id) => typeof id === "string")) return null;
   if (!Array.isArray(moods) || !moods.every((m) => isObj(m) && typeof m.id === "string" && isObj(m.set) && Object.values(m.set).every(isObj))) return null;
-  return { ...f, v: 1, lights, order, moods } as unknown as LightsDoc;
+  const byId = (v: unknown) => isObj(v) && Object.values(v).every(isObj);
+  if (!objects(schedules) || !objects(sun) || !byId(timers) || !byId(ramps) || !isObj(resume)) return null;
+  return { ...f, v: 1, lights, order, moods, schedules, timers, ramps, sun, resume } as unknown as LightsDoc;
 }
 
 /** What a tap on this light should send; values the file should not hold are ignored. */

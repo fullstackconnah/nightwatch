@@ -179,9 +179,35 @@ describe("saving against Home Assistant", () => {
   });
   it("GET returns the document and an over-cap body is refused", async () => {
     await saved("order", { order: ["light.plain"] });
-    assert.deepEqual(await (await lightsRoute.GET()).json(), { v: 1, lights: {}, order: ["light.plain"], moods: [] });
+    assert.deepEqual(await (await lightsRoute.GET()).json(), { v: 1, lights: {}, order: ["light.plain"], moods: [], schedules: [], timers: {}, engine: false });
     const res = await save("light", { entityId: "light.full", name: "x".repeat(2100) });
     assert.deepEqual([res.status, await res.json()], [400, { error: "too_large" }]);
+  });
+});
+
+describe("kiosk writes win", () => {
+  const seed = () => {
+    const ramp = { source: "schedule", from: 1, to: 80, startAt: 0, endAt: 9e12, thenOff: false, related: [] };
+    fs.writeFileSync(path.join(dir, "kiosk-lights.json"), JSON.stringify({ v: 1, ramps: { "light.full": ramp }, timers: { "light.full": { offAt: 9e12 } }, resume: { "light.full": 40 } }));
+    resetKioskLightsState();
+  };
+  const stored = () => JSON.parse(fs.readFileSync(path.join(dir, "kiosk-lights.json"), "utf8"));
+  const press = (body: object) => action.POST(new NextRequest("http://x/kiosk/api/ha/action", { method: "POST", body: JSON.stringify(body), headers: { "content-length": String(JSON.stringify(body).length) } }));
+
+  it("set_light off drops the fade and the timer, keeping the level to come back to", async () => {
+    seed();
+    assert.equal((await press({ entityId: "light.full", action: "set_light", on: false })).status, 200);
+    assert.deepEqual([stored().ramps, stored().timers, stored().resume], [{}, {}, { "light.full": 40 }]);
+  });
+  it("set_light on drops the fade and the saved level", async () => {
+    seed();
+    assert.equal((await press({ entityId: "light.full", action: "set_light", on: true, brightnessPct: 5 })).status, 200);
+    assert.deepEqual([stored().ramps, stored().resume], [{}, {}]);
+  });
+  it("a tap drops the fade", async () => {
+    seed();
+    assert.equal((await press({ entityId: "light.full", action: "toggle" })).status, 200);
+    assert.deepEqual(stored().ramps, {});
   });
 });
 

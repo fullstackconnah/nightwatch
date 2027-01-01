@@ -69,6 +69,7 @@ services:
       - PUBLIC_HOST=${PUBLIC_HOST:-homelab.local}
       - HOST_NAME=homelab # /host/proc hostname resolves to the container's UTS namespace, not the host's
       - DATA_DIR=/app/data
+      - KIOSK_LIGHTS_ENGINE=1 # this server drives light schedules and timers; never set it on a test copy
       # - CREATE_BIND_ROOTS=/mnt/media # create-container bind allowlist (default shown); adding /mnt/docker/stacks grants write access to every stack's compose and .env
       # - CREATE_NETWORKS=bridge # create-container network allowlist (default shown)
       - NVIDIA_VISIBLE_DEVICES=all
