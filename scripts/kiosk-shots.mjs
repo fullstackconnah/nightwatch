@@ -3871,7 +3871,7 @@ const TP = { failed: [], states: {}, widths: {}, reported: [] };
 results.typefaces = TP;
 const FONTS_SRC = readFileSync(new URL("../src/lib/kiosk-fonts.ts", import.meta.url), "utf8");
 const TP_FONTS = [...FONTS_SRC.matchAll(/\{ id: "([a-z-]+)", label: "[^"]+", kind: "(sans|serif|mono)", cssVar: ['"]var\((--font-t-[a-z-]+)\)/g)].map(([, id, kind, cssVar]) => ({ id, kind, cssVar }));
-const TP_MONO_DEFAULTS = new Set([...FONTS_SRC.matchAll(/mono: "([a-z-]+)" \}/g)].map((m) => m[1])); // the five serif Numerals defaults ride along
+const TP_MONO_DEFAULTS = new Set([...FONTS_SRC.matchAll(/mono: "([a-z-]+)" \}/g)].map((m) => m[1])); // off-kind Numerals defaults (five serifs, and Nunito) ride along
 const TP_TEXT = TP_FONTS.filter((f) => f.kind !== "mono");
 const TP_NUMERALS = TP_FONTS.filter((f) => f.kind === "mono" || TP_MONO_DEFAULTS.has(f.id));
 const tpRun = (name, fn) => guarded(`typefaces ${name}`, async () => { try { await fn(); } catch (e) { TP.failed.push(`${name}: ${String(e?.message ?? e).split("\n")[0]}`); throw e; } });
