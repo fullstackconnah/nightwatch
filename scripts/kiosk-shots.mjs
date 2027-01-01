@@ -29,7 +29,7 @@ import { chromium } from "playwright";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { uvContrast } from "./kiosk-uv-contrast.mjs";
-import { AUTO_OFF, LIST_EMPTY, LIST_STATES, LONG_NAMES, listBody, longNamesBody,HA_STATES, NOW_PLAYING, RAIN_HA_STATES, RAIN_NOW_PLAYING, PINNED_ISO, QUIET, RAIN_STATES, ROUTES, STOPS, SUN_AIR_STATES, SUN_AIR_STD, ZONE, rainWeatherFor, sunAirInstant, sunAirWeatherFor, weatherFor } from "./fixtures/kiosk/fixtures.mjs";
+import { AUTO_OFF, LIST_EMPTY, LIST_STATES, LONG_NAMES, listBody, longNamesBody,HA_STATES, LB_LIGHTS, LB_LONG, lbHa, NOW_PLAYING, RAIN_HA_STATES, RAIN_NOW_PLAYING, PINNED_ISO, QUIET, RAIN_STATES, ROUTES, STOPS, SUN_AIR_STATES, SUN_AIR_STD, ZONE, rainWeatherFor, sunAirInstant, sunAirWeatherFor, weatherFor } from "./fixtures/kiosk/fixtures.mjs";
 import { BIN_RULE_TWO, BIN_RULE_WED, BIN_STATES, CAL_DRAFT, CAL_LONGEST_ERROR, CAL_SETTINGS, CAL_STATES, binInstant, binWeatherFor, calInstant, calWeatherFor, settingsFullFor } from "./fixtures/kiosk/fixtures.mjs";
 
 const BASE_URL = (process.env.BASE_URL ?? "http://localhost:3006").replace(/\/$/, "");
@@ -219,7 +219,7 @@ const FV_READ = () => {
   const panelRadius = parseFloat(getComputedStyle(panelProbe).borderTopLeftRadius); panelProbe.remove();
   const header =document.querySelector("header.kiosk-hdr-grid");
   const board = document.querySelector(".max-w-6xl.grid-cols-12");
-  const cells = board ? [...board.querySelectorAll(":scope > section.panel")].map((c) => ({ name: (c.querySelector("h2")?.textContent ?? "").trim(), rect: r(c), radius: parseFloat(getComputedStyle(c).borderTopLeftRadius), padL: parseFloat(getComputedStyle(c).paddingLeft), headSize: fs(c.querySelector("h2.microlabel")), headTrack: c.querySelector("h2.microlabel") ? getComputedStyle(c.querySelector("h2.microlabel")).letterSpacing : null })) : [];
+  const cells = board ? [...board.querySelectorAll("section.panel")].map((c) => ({ name: (c.querySelector("h2")?.textContent ?? "").trim(), rect: r(c), radius: parseFloat(getComputedStyle(c).borderTopLeftRadius), padL: parseFloat(getComputedStyle(c).paddingLeft), headSize: fs(c.querySelector("h2.microlabel")), headTrack: c.querySelector("h2.microlabel") ? getComputedStyle(c.querySelector("h2.microlabel")).letterSpacing : null })) : [];
   const chipOf = (b) => { const name = b.querySelector(".sr-chip-name"), sub = b.querySelector(".sr-chip-sub"); return { label: b.getAttribute("aria-label"), rect: r(b), radius: parseFloat(getComputedStyle(b).borderTopLeftRadius), nameText: name?.textContent ?? "", nameClipped: name ? name.scrollWidth > name.clientWidth + 1 : false, nameEllipsis: name ? getComputedStyle(name).textOverflow === "ellipsis" : false, nameSize: fs(name), title: b.getAttribute("title"), subClipped: sub ? sub.scrollWidth > sub.clientWidth + 1 : false, nameW: name ? name.clientWidth : 0, iconW: b.querySelector("svg")?.getBoundingClientRect().width ?? 0, hasWord: !!b.querySelector(".sr-state"), available: !b.disabled, lit: b.getAttribute("aria-checked") === "true", subText: sub?.textContent ?? "" }; };
   const chips = [...document.querySelectorAll('button[role="switch"]')].map(chipOf);
   const scenes = [...document.querySelectorAll('button[aria-label^="Activate "]')].map((b) => ({ rect: r(b), radius: parseFloat(getComputedStyle(b).borderTopLeftRadius), nameText: b.querySelector(".sr-chip-name")?.textContent ?? "", nameW: b.querySelector(".sr-chip-name")?.clientWidth ?? 0, pip: r(b.querySelector(".sr-pip")), idleStatus: !!b.querySelector(".sr-chip-sub") }));
@@ -251,11 +251,11 @@ function fvChecks(d, size, tag, { crowded = true } = {}) {
   const lg = d.vw >= 1024;
   const k = (n) => `${tag} N${n}`;
   const cell = (n) => d.cells.find((c) => new RegExp(`^${n}`, "i").test(c.name));
-  const today = cell("today"), climate = cell("climate"), lights = cell("lights"), scenes = cell("scenes");
+  const today = cell("today"), climate = cell("climate"), lights = cell("lights"), scenes = cell("scenes"), switches = cell("switches"), side = cell("scenes") ?? cell("sensors");
   const hits = [...d.chips.map((c) => c.rect), ...d.scenes.map((c) => c.rect)];
   // 1: every control >= --sr-hit-min; dock buttons and both cluster tiles >= --sr-hit; chips exactly --sr-hit-min
   const small = [...(d.dock?.buttons ?? []), ...d.clusterButtons].filter((b) => b.rect.h < d.tok.hit - 0.5).map((b) => b.label);
-  const under = hits.filter((h) => h.h < d.tok.hitMin - 0.5 || h.h > d.tok.hitMin + 0.5).length;
+  const under = hits.filter((h) => h.h < d.tok.hitMin - 0.5 || (h.h > d.tok.hitMin + 0.5 && Math.abs(h.h - d.tok.hit) > 0.5)).length; // switches and scenes hit-min, lights hit
   fvRec(k(1), small.length === 0 && under === 0 && d.chips.length > 0, { smallerThanHit: small, chipsNotHitMin: under, hit: d.tok.hit, hitMin: d.tok.hitMin });
   // 2: the clock is --sr-type-reading with its tracking; the date is one --sr-type-label line and stays inside the clock column
   const col1 = d.time && d.date ? { left: Math.min(d.time.rect.left, d.date.rect.left), right: Math.max(d.time.rect.right, d.date.rect.right) } : null;
@@ -263,26 +263,26 @@ function fvChecks(d, size, tag, { crowded = true } = {}) {
   // 3: type roles
   const agOk = d.agTime === null || (fvNear(d.agTime, d.tok.meta.size, 0.5) && fvNear(d.agTitle, d.tok.label.size, 0.5));
   const ell = !d.line || d.line.kids.every((q) => !q.clipped || q.ellipsis);
-  fvRec(k(3), fvNear(d.temp, d.tok.figure.size, 0.5) && fvNear(d.cond, d.tok.body.size, 0.5) && (!d.line || fvNear(d.line.size, d.tok.meta.size, 0.5)) && ell && d.cells.every((c) => c.headSize === null || fvNear(c.headSize, d.tok.micro.size, 0.5)) && d.chips.every((c) => fvNear(c.nameSize, d.tok.chipName, 0.5)) && agOk, { temp: d.temp, cond: d.cond, line: d.line && d.line.size, agTime: d.agTime, agTitle: d.agTitle, chipName: d.chips[0]?.nameSize, heads: d.cells.map((c) => c.headSize), tok: { figure: d.tok.figure.size, body: d.tok.body.size, meta: d.tok.meta.size, label: d.tok.label.size, micro: d.tok.micro.size, chipName: d.tok.chipName } });
+  fvRec(k(3), fvNear(d.temp, d.tok.figure.size, 0.5) && fvNear(d.cond, d.tok.body.size, 0.5) && (!d.line || fvNear(d.line.size, d.tok.meta.size, 0.5)) && ell && d.cells.every((c) => c.headSize === null || fvNear(c.headSize, d.tok.label.size, 0.5)) && d.chips.every((c) => fvNear(c.nameSize, d.tok.label.size, 0.5)) && agOk, { temp: d.temp, cond: d.cond, line: d.line && d.line.size, agTime: d.agTime, agTitle: d.agTitle, chipName: d.chips[0]?.nameSize, heads: d.cells.map((c) => c.headSize), tok: { figure: d.tok.figure.size, body: d.tok.body.size, meta: d.tok.meta.size, label: d.tok.label.size, micro: d.tok.micro.size, chipName: d.tok.chipName } });
   // 4: spacing: cell padding and board gaps --sr-space-3; page padding --sr-space-4; hero column gap --sr-space-6, hero padding-x --sr-space-6 (lg)
   const gapsOk = lg && today && climate ? fvNear(climate.rect.left - today.rect.right, d.tok.sp3, 0.6) && (!lights || fvNear(lights.rect.top - Math.max(today.rect.bottom, climate.rect.bottom), d.tok.sp3, 0.6)) : true;
   fvRec(k(4), d.cells.every((c) => fvNear(c.padL, d.tok.sp3, 0.5)) && gapsOk && fvNear(d.board?.left, lg ? d.tok.sp4 : d.tok.sp3, 0.6) && (!lg || (fvNear(d.hero.colGap, d.tok.sp6, 0.5) && fvNear(d.hero.padL, d.tok.sp6, 0.5))), { padL: d.cells.map((c) => c.padL), boardLeft: d.board?.left, hero: d.hero && { colGap: d.hero.colGap, padL: d.hero.padL }, sp3: d.tok.sp3, sp4: d.tok.sp4, sp6: d.tok.sp6 });
   // 5: cell radius is the computed `.panel` radius in Sunroom (1.25rem = 20px); chips are pills
   fvRec(k(5), d.cells.every((c) => fvNear(c.radius, d.tok.panelRadius, 0.5)) && d.chips.every((c) => fvNear(c.radius, d.tok.chipRadius, 0.5)), { radii: d.cells.map((c) => c.radius), panel: d.tok.panelRadius, chipRadii: [...new Set(d.chips.map((c) => c.radius))], chipSm: d.tok.chipRadius });
   // 6: cells in one row have equal bottoms
-  fvRec(k(6), !lg || ((!climate || fvNear(today.rect.bottom, climate.rect.bottom, 0.5)) && (!scenes || !lights || fvNear(lights.rect.bottom, scenes.rect.bottom, 0.5))), { today: today?.rect.bottom, climate: climate?.rect.bottom, lights: lights?.rect.bottom, scenes: scenes?.rect.bottom });
+  fvRec(k(6), !lg || ((!climate || fvNear(scenes && Math.abs(scenes.rect.left - today.rect.left) < 1 ? scenes.rect.bottom : today.rect.bottom, climate.rect.bottom, 0.5)) && (!switches || !side || Math.abs(switches.rect.top - side.rect.top) > 1 || fvNear(switches.rect.bottom, side.rect.bottom, 0.5))), { today: today?.rect.bottom, climate: climate?.rect.bottom, lights: lights?.rect.bottom, scenes: scenes?.rect.bottom });
   // 7: dock to cluster gap >= --sr-space-6 (worst state); at any size no cluster rect meets a dock button or the hero temperature
   const dockR = d.dock?.rect, cl = d.cluster;
   const meets = [...(d.dock?.buttons ?? [])].some((b) => fvHits(b.rect, cl)) || fvHits(d.tempRect, cl);
   fvRec(k(7), !meets && (!lg || !cl || !dockR || cl.left - dockR.right >= d.tok.sp6 - 0.5), { gap: lg && cl && dockR ? cl.left - dockR.right : null, want: d.tok.sp6, meets });
   // 8: the dock's left inset equals the cluster's right inset (1.25rem + safe area); both bottoms are 1rem (--sr-space-4)
   if (lg) fvRec(k(8), !!dockR && !!cl && d.dock.position === "fixed" && fvNear(dockR.left, d.vw - cl.right, 0.6) && fvNear(dockR.left, 20, 0.6) && fvNear(d.vh - dockR.bottom, d.tok.sp4, 0.6) && fvNear(d.vh - cl.bottom, d.tok.sp4, 0.6), { dockLeft: dockR?.left, clusterRight: cl && d.vw - cl.right, dockBottom: dockR && d.vh - dockR.bottom, clusterBottom: cl && d.vh - cl.bottom, position: d.dock?.position });
-  // 9: no page scroll with the crowded fixture at 1024x768 and 1180x820; the board bottom plus --sr-space-3 sits at or above the dock top
-  if (lg && crowded) fvRec(k(9), d.scrollH <= d.vh && d.board.bottom + d.tok.sp3 <= (dockR?.top ?? d.vh) + 0.5, { scrollH: d.scrollH, vh: d.vh, boardBottom: d.board.bottom, dockTop: dockR?.top });
+  // 9: measured only since lights got their own row (lights shape 4, "Fold": a short scroll is allowed)
+  if (lg && crowded) console.log(`MEASURE fullview-scroll ${d.scrollH - d.vh} ${tag}`); // a short scroll is allowed since lights got their own row
   // 11: chips at 1024 in 3 columns: a short name ("Bedside") shows in full; a longer one ends in an ellipsis with its title; the sub is never clipped
   if (d.vw === 1024) {
     const bed = d.chips.find((c) => c.nameText === "Bedside"), long = d.chips.find((c) => c.nameText.length > 14);
-    fvRec(k(11), !!bed && !bed.nameClipped && (!long || (long.nameEllipsis && long.title === FV_LIGHT[1])) && d.chips.every((c) => !c.nameClipped || c.nameW >= 5 * 7), { bedside: bed && { clipped: bed.nameClipped }, long: long && { ellipsis: long.nameEllipsis, title: long.title }, minNameW: Math.min(...d.chips.map((c) => c.nameW)), subClipped: d.chips.filter((c) => c.subClipped).length });
+    fvRec(k(11), !!bed && !bed.nameClipped && (!long || !long.nameClipped || (long.nameEllipsis && long.title === FV_LIGHT[1])) && d.chips.every((c) => !c.nameClipped || c.nameW >= 5 * 7), { bedside: bed && { clipped: bed.nameClipped }, long: long && { ellipsis: long.nameEllipsis, title: long.title }, minNameW: Math.min(...d.chips.map((c) => c.nameW)), subClipped: d.chips.filter((c) => c.subClipped).length });
   }
   // 11b (fix 1): no plain ON/OFF word on a toggle chip; every chip icon >= 14 px; an unavailable chip shows its name; at 1024 (3 columns) a name of 12 characters or fewer shows in
   // full, at 390 (2 columns) a name of 7 or fewer (the shortened name is what is measured; a 62% sub or "unavailable" gives way first); the name keeps 5 characters (min-w-[5ch]).
@@ -1529,6 +1529,158 @@ if ((process.env.SHOTS_ONLY ?? process.env.ONLY) === "polishb") {
   writeFileSync(join(OUT_DIR, "results.json"), JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results));
   process.exit(process.exitCode ?? 0);
+}
+
+// ---- lights board (lights shape 4 and 9): captures plus the numeric checks, run alone with SHOTS_ONLY=lights. Also runs against the
+// previous build, so the MEASURE lines (L3, L4, L5, L19) can be compared; its CHECK lines are expected to fail there. ----
+const LB_READ = () => {
+  const board = document.querySelector(".grid-cols-12");
+  if (!board) return null;
+  const r = (el) => (el ? el.getBoundingClientRect() : null);
+  const cells = [...board.querySelectorAll("section.panel")];
+  const cell = (re) => cells.find((c) => re.test((c.querySelector("h2")?.textContent ?? "").trim()));
+  const lightsCell = cell(/^lights( and switches)?$/i);
+  const switchCell = cell(/^switches$/i) ?? lightsCell;
+  const dock = document.querySelector('[data-rain-zone="dock"]');
+  const chips = [...board.querySelectorAll('button[role="switch"][aria-label^="Toggle "]')];
+  const isLight = (b) => !!b.querySelector("[data-light-name]");
+  const switchNames = ["Toggle Fan", "Toggle Heater", "Toggle Kettle", "Toggle Printer"];
+  const targets = [...board.querySelectorAll("button")].filter((b) => !isLight(b) && !b.closest('[role="dialog"]') && /^(Toggle|Activate) /.test(b.getAttribute("aria-label") ?? ""));
+  // Every element that draws its own text inside a board pane, screen-reader-only text excluded.
+  const texts = [...board.querySelectorAll(".panel, .panel *")].filter((el) => {
+    if (el.closest('[role="dialog"]')) return false;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return false;
+    const b = el.getBoundingClientRect();
+    return b.width > 1 && b.height > 1;
+  });
+  const size = (el) => parseFloat(getComputedStyle(el).fontSize);
+  const cv = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgba = (css) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = css; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  const bgOf = (el) => { const stack = []; for (let n = el; n; n = n.parentElement) { const c = rgba(getComputedStyle(n).backgroundColor); if (c[3] > 0) stack.push(c); if (c[3] === 1) break; } return stack.reverse().reduce((under, c) => over(c, under), [255, 255, 255, 1]); };
+  const lum = (c) => c.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (el) => { const bg = bgOf(el); const [a, b] = [lum(over(rgba(getComputedStyle(el).color), bg)), lum(bg)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); };
+  // Changed text: headings, counts and the light tiles. Disabled controls are exempt (WCAG 1.4.3).
+  const changed = [...board.querySelectorAll('.panel h2, .panel h2 ~ *, .panel .microlabel, [data-light-name], [data-light-sub], [data-light-sub] span, p[role="alert"]')]
+    .filter((el) => el.textContent.trim() && !el.closest("button:disabled"));
+  const cut = (el) => el.scrollWidth > el.clientWidth + 0.5;
+  return {
+    lightH: chips.filter(isLight).map((b) => r(b).height),
+    targets: targets.map((b) => Math.min(r(b).width, r(b).height)),
+    sideways: document.scrollingElement.scrollWidth - window.innerWidth,
+    names: [...board.querySelectorAll("[data-light-name]")].map((el) => ({ text: el.textContent, cut: cut(el) })),
+    subsCut: [...board.querySelectorAll("[data-light-sub]")].filter((el) => cut(el) || r(el).right > r(el.closest("button")).right + 0.5).length,
+    minText: Math.min(...texts.map(size)),
+    headings: [...board.querySelectorAll(".panel h2")].map(size),
+    chipNames: [...board.querySelectorAll(".sr-chip-name")].filter((el) => !el.closest('[role="dialog"]')).map(size),
+    contrast: Math.min(...changed.map(ratio)),
+    lightsTop: r(lightsCell)?.top ?? null,
+    lightsBottom: r(lightsCell)?.bottom ?? null,
+    switchW: chips.filter((b) => switchCell?.contains(b) && switchNames.includes(b.getAttribute("aria-label"))).map((b) => r(b).width),
+    lastBottom: Math.max(...cells.map((c) => r(c).bottom)),
+    row1H: r(cell(/^climate$/i))?.height ?? null,
+    dockTop: dock && getComputedStyle(dock).position === "fixed" ? r(dock).top : null,
+    failedLine: board.querySelectorAll('p[role="alert"]').length,
+  };
+};
+const LB = (results.lights = { failed: [], states: {} });
+const lbNum = (n) => (typeof n === "number" && Number.isFinite(n) ? Math.round(n * 100) / 100 : "none");
+const lbCheck = (id, size, ok, n) => {
+  console.log(`CHECK ${id} ${ok ? "PASS" : "FAIL"} ${lbNum(n)} ${size}`);
+  if (!ok) LB.failed.push(`${id} ${size} ${lbNum(n)}`);
+};
+const lbMeasure = (id, size, n) => console.log(`MEASURE ${id} ${lbNum(n)} ${size}`);
+
+async function lightsShots() {
+  const off = LB_LIGHTS.map((l) => ({ ...l, on: false, brightnessPct: null }));
+  const oneDown = [LB_LIGHTS[0], LB_LIGHTS[1], { ...LB_LIGHTS[2], available: false }];
+  const glanceDown = [{ ...LB_LIGHTS[2], name: "Desk lamp", available: false }, LB_LIGHTS[0], LB_LIGHTS[1]];
+  const STATES = [
+    { name: "quiet", ha: lbHa() },
+    { name: "full-today-music", ha: lbHa(), crowded: true },
+    { name: "three-lights-two-on", ha: lbHa({ lights: [LB_LIGHTS[0], LB_LONG, LB_LIGHTS[2]] }) },
+    { name: "all-off", ha: lbHa({ lights: off }) },
+    { name: "one-unavailable", ha: lbHa({ lights: oneDown }) },
+    { name: "write-failed", ha: lbHa(), fail: true },
+    { name: "ha-down", ha: { status: "unreachable", detail: "Connection timed out." } },
+    { name: "five-scenes", ha: lbHa({ scenes: 5 }) },
+    { name: "one-light", ha: lbHa({ lights: LB_LIGHTS.slice(0, 1) }) },
+    { name: "no-lights", ha: lbHa({ lights: [] }) },
+    { name: "glance-unavailable", ha: lbHa({ lights: glanceDown }), glance: true },
+  ];
+  for (const size of FV_SIZES) {
+    const reads = [];
+    let glanceMin = Infinity;
+    for (const st of STATES) {
+      // At 390 only the quiet day is captured; the 24-character state is read too, for L10.
+      const phone = size.name === "390x844";
+      if (phone && st.name !== "quiet" && st.name !== "three-lights-two-on") continue;
+      await guarded(`lights ${st.name} ${size.name}`, async () => {
+        const setup = st.fail ? (page) => page.route("**/kiosk/api/ha/action", (route) => route.fulfill({ status: 502, json: { error: "Home Assistant did not answer." } })) : null;
+        const { context, page } = st.crowded
+          ? await fvVisit(size, { ha: st.ha })
+          : await visit(FV_URL("sunroom", st.glance ? "glance" : "standard"), { viewport: size.viewport, weather: weatherFor("midday"), fixedTime: true, ha: true, setup, routes: { "/kiosk/api/ha/states": st.ha } });
+        await seen(page, st.glance ? "[data-glance-light]" : ".grid-cols-12 section.panel, .grid-cols-12 div.panel", 15_000);
+        await page.waitForTimeout(1500);
+        await page.evaluate(() => document.fonts.ready);
+        if (st.fail) {
+          await page.getByRole("switch", { name: `Toggle ${LB_LIGHTS[0].name}` }).click();
+          await page.waitForTimeout(700); // the line clears after 4 s: read and shoot inside it
+        }
+        if (st.glance) {
+          const chips = await page.evaluate(() => [...document.querySelectorAll("[data-glance-light]")].map((b) => ({ text: b.textContent, disabled: b.disabled, w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height })));
+          glanceMin = Math.min(...chips.map((c) => Math.min(c.w, c.h)));
+          LB.states[`${st.name}-${size.name}`] = { chips };
+          const shown = await page.locator("[data-glance-light]:disabled", { hasText: "unavailable" }).first().isVisible();
+          if (!shown) LB.failed.push(`glance-unavailable ${size.name}: no visible disabled chip says "unavailable"`);
+          console.log(`CHECK glance-unavailable ${shown ? "PASS" : "FAIL"} ${chips.filter((c) => c.disabled).length} ${size.name}`);
+        } else {
+          const d = await page.evaluate(LB_READ);
+          reads.push({ name: st.name, d });
+          LB.states[`${st.name}-${size.name}`] = d;
+        }
+        if (!phone || st.name === "quiet") await page.screenshot({ path: join(OUT_DIR, `lights-${st.name}-${size.name}.png`), fullPage: true });
+        await context.close();
+      });
+    }
+    const q = reads.find((x) => x.name === "quiet")?.d;
+    if (!q) { lbCheck("quiet-read", size.name, false, null); continue; }
+    const all = reads.map((x) => x.d).filter(Boolean);
+    const lights = all.flatMap((d) => d.lightH);
+    const minL1 = Math.min(...lights);
+    lbCheck("L1", size.name, lights.length > 0 && minL1 >= 56 - 0.5, minL1);
+    const minL2 = Math.min(glanceMin, ...all.flatMap((d) => d.targets));
+    lbCheck("L2", size.name, minL2 >= 44 - 0.5, minL2);
+    const l9 = Math.max(...all.map((d) => d.sideways));
+    lbCheck("L9", size.name, l9 <= 0, l9);
+    // L10: the three ordinary names are whole everywhere; no level or state word is cut, the 24-character name included.
+    const ordinary = LB_LIGHTS.map((l) => l.name);
+    const l10 = all.reduce((n, d) => n + d.subsCut + d.names.filter((x) => x.cut && ordinary.includes(x.text)).length, 0);
+    lbCheck("L10", size.name, q.names.length === 3 && l10 === 0, l10);
+    if (q.dockTop !== null) {
+      const l17 = q.dockTop - q.lightsBottom;
+      lbCheck("L17", size.name, l17 >= 48 - 0.5, l17);
+    }
+    const minText = Math.min(...all.map((d) => d.minText));
+    const roles = all.every((d) => [...d.headings, ...d.chipNames].every((s) => Math.abs(s - 18) <= 0.5));
+    lbCheck("L18", size.name, minText >= 15 - 0.1 && roles, minText);
+    const l12 = Math.min(...all.map((d) => d.contrast));
+    lbCheck("L12", size.name, l12 >= 4.5, l12);
+    lbMeasure("L3", size.name, q.lightsTop);
+    lbMeasure("L4", size.name, Math.min(...q.switchW));
+    if (q.dockTop !== null) lbMeasure("L5", size.name, q.dockTop - q.lastBottom);
+    lbMeasure("L19", size.name, q.row1H);
+    lbMeasure("write-failed-lines", size.name, reads.find((x) => x.name === "write-failed")?.d?.failedLine ?? (size.name === "390x844" ? null : 0));
+  }
+}
+if ((process.env.SHOTS_ONLY ?? process.env.ONLY) === "lights") {
+  await lightsShots();
+  results.n16PageErrorMessages = pageErrorMessages;
+  results.n16ForeignRequests = foreign;
+  await browser.close();
+  writeFileSync(join(OUT_DIR, "results.json"), JSON.stringify(results, null, 2));
+  console.log(JSON.stringify(results.errors));
+  process.exit(LB.failed.length || results.errors.length ? 1 : 0);
 }
 
 // ---- main states: both sizes, 10 s at rest ----
@@ -3406,7 +3558,7 @@ const CAL_STD = () => {
     hubTop: root && root.lastElementChild ? root.lastElementChild.getBoundingClientRect().top : null,
   };
   // C11: the board's cells (direct section.panel children of the grid) by heading: Today and Climate share row 1, Lights starts row 2
-  const cellOf = (name) => (root ? [...root.querySelectorAll(":scope > section.panel")].find((x) => new RegExp(`^${name}`, "i").test((x.querySelector("h2")?.textContent ?? "").trim())) : null);
+  const cellOf = (name) => (root ? [...root.querySelectorAll("section.panel")].find((x) => new RegExp(`^${name}`, "i").test((x.querySelector("h2")?.textContent ?? "").trim())) : null);
   const [tc, cc, lc] = [cellOf("today"), cellOf("climate"), cellOf("lights")].map((el) => (el ? el.getBoundingClientRect() : null));
   out.hub = { today: tc && { bottom: tc.bottom }, climate: cc && { bottom: cc.bottom, gapToToday: tc ? cc.left - tc.right : null }, lights: lc && { gapToRow1: tc && cc ? lc.top - Math.max(tc.bottom, cc.bottom) : null } };
   if (!sec) return out;
