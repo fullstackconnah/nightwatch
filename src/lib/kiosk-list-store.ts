@@ -41,7 +41,7 @@ const st = (): State => (g.__kioskList ??= { file: null, chain: Promise.resolve(
 /** Test hook: forget the memory copy, restore buffer and limiter. */
 export function resetKioskListState(): void { g.__kioskList = undefined; }
 
-const dataDir = (): string => process.env.DATA_DIR || path.join(process.cwd(), "data");
+export const dataDir = (): string => process.env.DATA_DIR || path.join(process.cwd(), "data");
 const listPath = (): string => path.join(dataDir(), "kiosk-list.json");
 const isMissing = (err: unknown): boolean => (err as NodeJS.ErrnoException | null)?.code === "ENOENT";
 
@@ -61,43 +61,53 @@ async function load(): Promise<ListFile> {
   }
   const parsed = parseListFile(raw);
   if (parsed) return (s.file = parsed);
-  const kept = `${listPath()}.corrupt.${new Date().toISOString().replace(/\D/g, "")}`; // UTC digits: a later corrupt file never overwrites an earlier copy
-  try { await fs.rename(listPath(), kept); } catch { throw new StoreError("corrupt file not kept"); } // never write over an unreadable file we could not keep
-  try {
-    const old = (await fs.readdir(dataDir())).filter((n) => /^kiosk-list\.json\.corrupt\.\d+$/.test(n)).sort().slice(0, -KEEP_CORRUPT);
-    for (const n of old) await fs.rm(path.join(dataDir(), n), { recursive: true, force: true });
-  } catch { /* pruning is best effort */ }
+  try { await keepCorrupt(listPath()); } catch { throw new StoreError("corrupt file not kept"); } // never write over an unreadable file we could not keep
   console.warn("[kiosk-list] unparsable list file, kept as .corrupt.<time>, starting empty");
   return (s.file = { v: 1, items: [], history: [] });
 }
 
-async function write(next: ListFile): Promise<void> {
-  const file = listPath();
-  const tmp = `${file}.${process.pid}.${st().seq++}.tmp`;
+/** Renames an unreadable file aside, keeping the newest few; throws if it cannot be kept. */
+export async function keepCorrupt(file: string): Promise<void> {
+  const kept = `${file}.corrupt.${new Date().toISOString().replace(/\D/g, "")}`; // UTC digits: a later corrupt file never overwrites an earlier copy
+  await fs.rename(file, kept);
   try {
-    await fs.mkdir(dataDir(), { recursive: true });
+    const prefix = `${path.basename(file)}.corrupt.`;
+    const old = (await fs.readdir(path.dirname(file))).filter((n) => n.startsWith(prefix) && /^\d+$/.test(n.slice(prefix.length))).sort().slice(0, -KEEP_CORRUPT);
+    for (const n of old) await fs.rm(path.join(path.dirname(file), n), { recursive: true, force: true });
+  } catch { /* pruning is best effort */ }
+}
+
+/** Temp file, fsync, rename. Throws with the old file left as it was. */
+export async function writeJsonAtomic(file: string, value: unknown, seq: number): Promise<void> {
+  const tmp = `${file}.${process.pid}.${seq}.tmp`;
+  try {
+    await fs.mkdir(path.dirname(file), { recursive: true });
     const fh = await fs.open(tmp, "w");
     try {
-      await fh.writeFile(JSON.stringify(next));
+      await fh.writeFile(JSON.stringify(value));
       await fh.sync(); // so a power cut cannot leave the renamed file empty
     } finally {
       await fh.close();
     }
     await fs.rename(tmp, file);
-  } catch {
+  } catch (err) {
     await fs.rm(tmp, { force: true }).catch(() => {});
-    throw new StoreError("write failed");
+    throw err;
   }
+}
+
+async function write(next: ListFile): Promise<void> {
+  try { await writeJsonAtomic(listPath(), next, st().seq++); } catch { throw new StoreError("write failed"); }
   st().file = next; // swapped only after the rename, so memory and file always agree
 }
 
-/** One operation at a time; a failed one never breaks the chain. */
-function locked<T>(fn: () => Promise<T>): Promise<T> {
-  const s = st();
+/** One operation at a time per store; a failed one never breaks the chain. */
+export function chained<T>(s: { chain: Promise<unknown> }, fn: () => Promise<T>): Promise<T> {
   const run = s.chain.then(fn);
   s.chain = run.catch(() => {});
   return run;
 }
+const locked = <T>(fn: () => Promise<T>): Promise<T> => chained(st(), fn);
 
 function sweep(f: ListFile, tz: string, now: number): ListFile {
   const boundary = sweepBoundary(tz, now);
@@ -120,8 +130,7 @@ function bump(history: AddHistory[], text: string, now: number): AddHistory[] {
 }
 
 /** Fixed budget, server-wide (no trustworthy client identity); a refused write is not recorded. */
-function allow(now: number): boolean {
-  const s = st();
+export function allowWrite(s: { writes: number[] }, now: number): boolean {
   s.writes = s.writes.filter((t) => t > now - 86400000);
   if (s.writes.length >= PER_DAY || s.writes.filter((t) => t > now - 60_000).length >= PER_MINUTE) return false;
   s.writes.push(now);
@@ -201,7 +210,7 @@ export async function handleListAction(action: string, input: ListActionInput): 
     restoreIds = r;
   }
   if (action === "clear-all" && !(await elevated(input.sessionCookie, input.elevationCookie))) return fail(403, "elevation");
-  if (!allow(now)) return fail(429, "rate");
+  if (!allowWrite(st(), now)) return fail(429, "rate");
 
   try {
     return await locked(async () => {

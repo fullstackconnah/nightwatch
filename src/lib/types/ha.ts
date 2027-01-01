@@ -30,6 +30,9 @@ export interface HaLight {
   colour?: { h: number | null; s: number | null };
   /** HA's `color_mode`. */
   colourMode?: string;
+  /** Saved in the kiosk settings; kiosk feed only. haName is Home Assistant's own name, kept when renamed. */
+  icon?: string;
+  haName?: string;
   /** Set on a light group: the lights in it. */
   members?: Pick<HaLight, "entityId" | "name" | "available" | "kelvin" | "colour" | "colourMode">[];
 }
