@@ -504,7 +504,7 @@ export function sunroomCssVars(state: SunroomState, light: SunroomLight): Record
   vars["--sr-press-y"] = px(press.y);
   // S4: the tray (a well for touch) and the key standing in it. Computed here, not color-mix, so the contrast gate sees them.
   const p = state.palette;
-  vars["--sr-tray"] = state.isDark ? p.panel2 : mixHex(p.panel2, light.shadowRgb.split(",").map(Number), 0.1);
+  vars["--sr-tray"] = p.panel2; // the 10% shade the board sketch had put bad and accent text under 4.5
   vars["--sr-key"] = state.isDark ? mixHex(p.panel, hexChannels(p.lineBright), 0.28) : mixHex(p.panel, [255, 255, 255], 0.55);
   for (const [k, v] of Object.entries(sunroomShadows(light))) vars[`--sr-shadow-${k}`] = v;
   return vars;

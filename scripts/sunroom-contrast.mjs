@@ -85,7 +85,7 @@ try {
   process.exit(1);
 }
 
-const { SUNROOM_STOPS, sunroomStateAt, sunroomT, sunroomShadows } = ramp.mod;
+const { SUNROOM_STOPS, sunroomStateAt, sunroomT, sunroomShadows, sunroomCssVars } = ramp.mod;
 
 const failures = [];
 
@@ -605,10 +605,50 @@ console.log(JSON.stringify(out));`], { cwd: process.cwd(), maxBuffer: 32 * 1024 
     if (share > 0.2 || share * seconds > 0.8) failures.push(`C7b ${label}: under 4.5 for ${(share * 100).toFixed(1)}%, ${(share * seconds).toFixed(2)}s`);
   }
 
-  /* C8: the lit auto-off pill's ink on its sunlit face. */
-  const pill = SUNROOM_STOPS.map((s) => ({ name: s.name, ratio: contrast(s.palette.ink, s.palette.sunlit) }));
-  console.log(`  C8  ink on sunlit: ${pill.map((p) => `${p.name} ${p.ratio.toFixed(2)}`).join(", ")}`);
-  for (const p of pill) if (p.ratio < AA) failures.push(`C8: ink on sunlit at ${p.name} = ${p.ratio.toFixed(2)}`);
+  /* C8: the lit auto-off key's ink (S4: a plain key, no sunlit face). */
+  const pill = SUNROOM_STOPS.map((st, i) => {
+    const state = sunroomStateAt(i, { elev01: 0.5 });
+    return { name: st.name, ratio: contrast(state.palette.ink, sunroomCssVars(state, state.light)["--sr-key"]) };
+  });
+  console.log(`  C8  ink on key: ${pill.map((p) => `${p.name} ${p.ratio.toFixed(2)}`).join(", ")}`);
+  for (const p of pill) if (p.ratio < AA) failures.push(`C8: ink on key at ${p.name} = ${p.ratio.toFixed(2)}`);
+}
+
+/* GATE 8 (S4): text and dot on the tray, the key and the lit key, over the stops, the steps between and the weather cube.
+ * Slab is --sr-panel and disabled / unavailable is ink-faint on panel-2: both are gate 1. */
+{
+  console.log("\nGATE 8 — trays and keys\n");
+  const hex2 = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const over = (top, base, a) => `#${hex2(base).map((c, i) => Math.round(c + (hex2(top)[i] - c) * a).toString(16).padStart(2, "0")).join("")}`;
+  const worst = {};
+  const sample = (state, label) => {
+    const p = state.palette;
+    const v = sunroomCssVars(state, state.light);
+    const grounds = { tray: v["--sr-tray"], key: v["--sr-key"] };
+    const pairs = [];
+    for (const [g, bg] of Object.entries(grounds)) for (const fg of ["ink", "inkDim", "inkFaint", "accent", "ok", "warn", "bad"]) pairs.push([`${fg} on ${g}`, p[fg], bg, AA]);
+    const lit = over(p.sunlit, grounds.key, Number(p.onRest));
+    pairs.push(["ink on lit key", p.ink, lit, AA], ["dot on lit key", p.ink, lit, 3]);
+    for (const [name, fg, bg, need] of pairs) {
+      const ratio = contrast(fg, bg);
+      if (!worst[name] || ratio < worst[name].ratio) worst[name] = { ratio, need, label };
+    }
+  };
+  for (let i = 0; i < SUNROOM_STOPS.length; i++)
+    for (let s = 0; s <= STEPS_BETWEEN; s++) sample(sunroomStateAt(i + s / (STEPS_BETWEEN + 1), { elev01: 0.5 }), `${SUNROOM_STOPS[i].name}+${(s / (STEPS_BETWEEN + 1)).toFixed(2)}`);
+  for (const cloud01 of [0, 0.35, 0.7, 1])
+    for (const rain01 of [0, 0.5, 1]) for (let s = 0; s < T_SAMPLES; s++) sample(sunroomStateAt((s / T_SAMPLES) * SUNROOM_STOPS.length, { cloud01, rain01 }), `c${cloud01} r${rain01} s${s}`);
+  for (const [name, w] of Object.entries(worst)) {
+    console.log(`  ${name.padEnd(20)} worst ${w.ratio.toFixed(2)} (need ${w.need}) at ${w.label}`);
+    if (w.ratio < w.need) failures.push(`S4 ${name} = ${w.ratio.toFixed(2)} (need ${w.need}) at ${w.label}`);
+  }
+  for (const name of ["midday", "dusk", "night"]) {
+    const i = SUNROOM_STOPS.findIndex((st) => st.name === name);
+    if (i < 0) continue;
+    const state = sunroomStateAt(i, { elev01: 0.5 });
+    const v = sunroomCssVars(state, state.light);
+    console.log(`  key/tray luminance step at ${name}: ${(relativeLuminance(v["--sr-key"]) - relativeLuminance(v["--sr-tray"])).toFixed(3)} (key ${v["--sr-key"]}, tray ${v["--sr-tray"]}, ratio ${contrast(v["--sr-key"], v["--sr-tray"]).toFixed(2)})`);
+  }
 }
 ramp.cleanup();
 
