@@ -578,3 +578,60 @@ describe("sleep timer", () => {
     assert.deepEqual([r.status, r.json], [400, { error: "light_off" }]);
   });
 });
+
+describe("a tap that names what it wants", () => {
+  const level = (k: string) => (ha[k].state === "on" ? Math.round((Number(ha[k].attributes.brightness) * 100) / 255) : 0);
+  const pair = (a: number, b: number) => {
+    ha["light.pair"] = { state: "off", attributes: { ...dimmable, entity_id: ["light.a", "light.b"] } };
+    ha["light.b"] = { state: "off", attributes: { ...dimmable } };
+    put("light.a", a); put("light.b", b);
+  };
+  it("a second tap during a fade-out turns the light on at its saved level", async () => {
+    put("light.a", 60);
+    await timer(15, SIX30);
+    await tick(SIX30 + 10 * MIN); // dimming: Home Assistant still says "on"
+    await store.kioskToggle("light.a", false);
+    put("light.a", 20); // Home Assistant reports "on" for the rest of the fade
+    await store.kioskToggle("light.a", true);
+    assert.deepEqual(writes.at(-1), ["turn_on light.a", { brightness_pct: 60 }]);
+  });
+  for (const want of [true, false]) {
+    const call = want ? "turn_on light.a" : "turn_off light.a";
+    it(`nothing saved: wanting ${want} never plain-toggles`, async () => {
+      put("light.a", want ? 40 : null);
+      await store.kioskToggle("light.a", want);
+      assert.deepEqual(writes, [[call, {}]]);
+    });
+    it(`a failed state read: wanting ${want} never plain-toggles`, async () => {
+      put("light.a", 40);
+      await send("light", { entityId: "light.a", tapLevel: 30 }, SIX30);
+      onRead = () => { throw new Error("down"); };
+      await store.kioskToggle("light.a", want);
+      assert.deepEqual(writes, [[call, {}]]);
+    });
+  }
+  it("off wanted on a light already off keeps the level saved for it", async () => {
+    put("light.a", 60);
+    await timer(15, SIX30);
+    await tick(SIX30 + 10 * MIN);
+    await tick(SIX30 + 15 * MIN);
+    await store.kioskToggle("light.a", false);
+    assert.deepEqual(stored().resume, { "light.a": 60 });
+  });
+  it("without a wish it toggles the live state, as voice does", async () => {
+    put("light.a", 40);
+    await store.kioskToggle("light.a");
+    assert.deepEqual(writes, [["toggle light.a", {}]]);
+  });
+  it("members turned on again outside do not keep an old level alive", async () => {
+    pair(80, 40);
+    await timer(15, SIX30, "light.pair");
+    await tick(SIX30 + 10 * MIN);
+    await tick(SIX30 + 15 * MIN);
+    put("light.a", 100);
+    put("light.b", 100);
+    await store.kioskToggle("light.pair");
+    await store.kioskToggle("light.pair");
+    assert.deepEqual([level("light.a"), level("light.b")], [100, 100]);
+  });
+});

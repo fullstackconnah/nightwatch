@@ -183,7 +183,12 @@ function parseBody(value: unknown): KioskHaActionBody | { error: string } {
     swingMode = v.swingMode;
   }
 
-  let light: LightFields = {};
+  // The board's tap on a light names the state it wants; without it this is a plain toggle.
+  if (action === "toggle" && v.on !== undefined && (domain !== "light" || typeof v.on !== "boolean")) {
+    return { error: "on must be true or false, for a light." };
+  }
+
+  let light: LightFields = action === "toggle" ? { on: v.on as boolean | undefined } : {};
   if (action === "set_light") {
     const parsed = parseLight(v, domain);
     if ("error" in parsed) return parsed;
@@ -260,7 +265,7 @@ export async function POST(req: NextRequest) {
     }
     await beforeKioskWrite([key], Date.now());
   }
-  const result = parsed.action === "toggle" ? await kioskToggle(parsed.entityId) : await performHaAction(actionReq);
+  const result = parsed.action === "toggle" ? await kioskToggle(parsed.entityId, parsed.on) : await performHaAction(actionReq);
   if (setLight && result.ok) await afterKioskWrite(key, parsed.on === true, members);
   if (result.ok) return NextResponse.json({ ok: true });
 
