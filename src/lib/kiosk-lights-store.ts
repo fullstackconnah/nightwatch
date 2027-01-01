@@ -22,7 +22,7 @@ export interface LightsActionInput {
 type Hidden = ReadonlySet<string> | null;
 export interface MoodResult { entityId: string; ok: boolean; reason?: "hidden" | "gone" | "unavailable" | "not_capable" | "member" | "failed" }
 
-interface State { doc: LightsDoc | null; chain: Promise<unknown>; writes: number[]; seq: number; recovered: boolean; held: Map<string, { pct: number; until: number }> }
+interface State { groups?: Record<string, string[]>; groupsRead?: boolean; groupsFailed?: boolean; doc: LightsDoc | null; chain: Promise<unknown>; writes: number[]; seq: number; recovered: boolean; held: Map<string, { pct: number; until: number }> }
 const g = globalThis as unknown as { __kioskLights?: State };
 const st = (): State => (g.__kioskLights ??= { doc: null, chain: Promise.resolve(), writes: [], seq: 0, recovered: false, held: new Map() });
 
@@ -124,23 +124,36 @@ export async function handleLightsGet(): Promise<ListReply> {
 
 /**
  * getHaStates() for the kiosk's readers. Home Assistant drops an unavailable group's member list, so the last
- * one seen is saved and stands in. The dashboard reads getHaStates().
+ * one seen is kept in memory and saved, and stands in. The dashboard reads getHaStates().
  */
 export async function getKioskHaStates(): Promise<HaStatesResponse> {
   const r = await getHaStates();
   const lights = r.entities?.lights;
   if (!lights) return r;
-  let groups: Record<string, string[]> = {};
-  await mutateLights((doc) => {
-    const seen = doc.groups ?? {};
-    groups = { ...seen };
-    // A group missing from the list keeps its entry: Home Assistant may still be starting, and an absent group folds nothing.
+  const s = st();
+  // A group missing from the list keeps its entry: Home Assistant may still be starting, and an absent group folds nothing.
+  const update = (seen: Record<string, string[]> = {}) => {
+    const next = { ...seen };
     for (const l of lights) {
-      if (l.members) groups[l.entityId] = l.members.map((m) => m.entityId);
-      else if (l.available) delete groups[l.entityId];
+      if (l.members) next[l.entityId] = l.members.map((m) => m.entityId);
+      else if (l.available) delete next[l.entityId];
     }
-    return isDeepStrictEqual(groups, seen) ? null : { ...doc, groups };
-  }).catch((err: unknown) => console.warn("[kiosk-lights] could not save group members", err));
+    return (s.groups = next);
+  };
+  await mutateLights((doc) => {
+    // The saved list counts until it has been read once; from then on memory is the newer one.
+    const next = update(s.groupsRead ? s.groups : { ...doc.groups, ...s.groups });
+    s.groupsRead = true;
+    return isDeepStrictEqual(next, doc.groups ?? {}) ? null : { ...doc, groups: next };
+  }).then(
+    () => { s.groupsFailed = false; },
+    (err: unknown) => {
+      update(s.groups);
+      if (!s.groupsFailed) console.warn("[kiosk-lights] could not save group members", err);
+      s.groupsFailed = true;
+    },
+  );
+  const groups = s.groups ?? {};
   const byId = new Map(lights.map((l) => [l.entityId, l]));
   const filled = lights.map((l) => {
     if (l.members) return l;

@@ -31,10 +31,16 @@ export function withoutSettingsEntities<T extends Record<string, { entityId: str
 
 type Light = { entityId: string; available?: boolean; members?: { entityId: string }[] };
 
-/** A plain light in a group, answering or not, is shown by that group only. Groups always stay, so nesting or a cycle loses nothing. */
+/**
+ * A plain light in a group is shown by that group only, unless it answers while the group is unavailable: Home
+ * Assistant says that only when no member answers, so such a group is left over or still starting and must not
+ * hide a working lamp. Groups always stay, so nesting or a cycle loses nothing.
+ */
 function foldMembers(lights: Light[]): Light[] {
-  const folded = new Set(lights.flatMap((l) => l.members?.map((m) => m.entityId) ?? []));
-  return lights.filter((l) => l.members || !folded.has(l.entityId));
+  const ids = (groups: Light[]) => new Set(groups.flatMap((l) => l.members?.map((m) => m.entityId) ?? []));
+  const grouped = ids(lights);
+  const live = ids(lights.filter((l) => l.available !== false));
+  return lights.filter((l) => l.members || !(live.has(l.entityId) || (l.available === false && grouped.has(l.entityId))));
 }
 
 /** A hidden member is not named, and a group with none left has no `members`. */

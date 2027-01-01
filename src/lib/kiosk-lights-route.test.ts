@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 
 // The routes import "@/lib/..." and "next/server", which plain node cannot resolve; map them for this process only.
 const SRC = new URL("../", import.meta.url).href;
@@ -367,11 +367,11 @@ describe("a group that goes unavailable", () => {
   };
   const all = ["light.corner", "light.low", "light.top"];
 
-  it("keeps its members off the feed, each with its own live availability", async () => {
+  it("keeps its silent members off the feed, each with its own live availability", async () => {
     await feedLights();
     drop();
-    entities["light.low"].state = "off";
-    assert.deepEqual(await ids(), ["light.corner"]);
+    entities["light.low"].state = "off"; // it answers, so it also shows as its own light
+    assert.deepEqual(await ids(), ["light.corner", "light.low"]);
     assert.deepEqual(await cornerMembers(), [["light.top", false], ["light.low", true]]);
   });
   it("still does after a restart, from the saved file, which no client is sent", async () => {
@@ -410,6 +410,50 @@ describe("a group that goes unavailable", () => {
     drop();
     await feedLights();
     assert.equal(fs.existsSync(file()), false);
+  });
+  const warned = (t: TestContext) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    return () => warn.mock.calls.filter((c) => String(c.arguments[0]).includes("group members")).length;
+  };
+  const together = async () => {
+    assert.deepEqual(await ids(), ["light.corner"]);
+    assert.deepEqual(await cornerMembers(), [["light.top", false], ["light.low", false]]);
+  };
+  it("keeps the last seen members when the save fails, logging once until a save works", async (t) => {
+    const logged = warned(t);
+    await lightsRoute.GET(); // loads the empty document, so only the writes fail
+    fs.mkdirSync(file());
+    await feedLights();
+    drop();
+    for (let i = 0; i < 9; i++) await feedLights();
+    await together();
+    assert.equal(logged(), 1);
+    fs.rmdirSync(file());
+    await feedLights();
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file(), "utf8")).groups), ["light.corner"]);
+    fs.rmSync(file());
+    fs.mkdirSync(file());
+    entities["light.corner"] = { state: "on", attributes: { entity_id: ["light.top"] } };
+    await feedLights();
+    assert.equal(logged(), 2);
+  });
+  it("keeps the last seen members when the file can't be read", async (t) => {
+    const logged = warned(t);
+    fs.mkdirSync(file());
+    await feedLights();
+    drop();
+    for (let i = 0; i < 9; i++) await feedLights();
+    await together();
+    assert.equal(logged(), 1);
+  });
+  it("still takes the saved members once the file can be read again", async (t) => {
+    warned(t);
+    fs.mkdirSync(file());
+    drop();
+    await feedLights();
+    fs.rmdirSync(file());
+    fs.writeFileSync(file(), JSON.stringify({ v: 1, groups: { "light.corner": ["light.top", "light.low"] } }));
+    await together();
   });
   it("a file without the field loads unchanged", async () => {
     const old = JSON.stringify({ v: 1, lights: { "light.corner": { name: "Nook" } } });
