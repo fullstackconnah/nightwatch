@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { getHaStates, getHiddenSettingsIds } from "@/lib/ha";
+import { getHiddenSettingsIds } from "@/lib/ha";
 import { readHiddenFailOpen, kioskEntities } from "@/lib/ha-settings-entities";
 import { applyLightSettings } from "@/lib/kiosk-lights";
-import { readKioskLights } from "@/lib/kiosk-lights-store";
+import { getKioskHaStates, readKioskLights } from "@/lib/kiosk-lights-store";
 import type { HaStatesResponse } from "@/lib/types/ha";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +14,12 @@ export const dynamic = "force-dynamic";
  * middleware.ts (PUBLIC_PATHS matches "/kiosk", which covers "/kiosk/api/*")
  * so a wall tablet can drive lights/switches/scenes/climate without an admin
  * session. Locks are a physical-security boundary, not a kiosk concern — they
- * are stripped here even though getHaStates() still fetches them, so nothing
+ * are stripped here even though getKioskHaStates() still fetches them, so nothing
  * about lock state (locked/unlocked/jammed) ever reaches this public surface.
  */
 export async function GET() {
   // Parallel: the registry read must not add its latency to the states fetch.
-  const [result, hidden, settings] = await Promise.all([getHaStates(), readHiddenFailOpen(getHiddenSettingsIds), readKioskLights()]);
+  const [result, hidden, settings] = await Promise.all([getKioskHaStates(), readHiddenFailOpen(getHiddenSettingsIds), readKioskLights()]);
   if (!result.entities) return NextResponse.json(result);
 
   // Wall kiosk shows daily controls only: HA config/diagnostic entities (camera

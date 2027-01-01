@@ -117,6 +117,18 @@ describe("kiosk lights store", () => {
   });
 });
 
+it("loads a malformed `groups` as none and keeps the rest of the file", async () => {
+  const moods = [{ id: id(1), name: "Late", set: { "light.a": { on: false } } }];
+  const schedules = [{ id: id(2) }];
+  for (const groups of [null, [], "x", { "light.a": "light.b" }, { "light.a": ["light.b", 1] }]) {
+    resetKioskLightsState();
+    fs.writeFileSync(file(), JSON.stringify({ v: 1, moods, schedules, groups }));
+    const doc = await readKioskLights();
+    assert.deepEqual([doc?.moods, doc?.schedules, doc?.groups], [moods, schedules, undefined], JSON.stringify(groups));
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => n.includes(".corrupt.")), []);
+  }
+});
+
 describe("the recovered notice", () => {
   const corrupt = async () => {
     fs.writeFileSync(file(), "{nope");
