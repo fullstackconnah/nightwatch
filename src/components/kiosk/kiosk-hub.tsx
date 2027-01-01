@@ -493,6 +493,7 @@ function TodayCell({ today, zones, scenes }: { today: ReactNode; zones: number; 
 const LightsSection = memo(function LightsSection({
   ha,
   lights,
+  lamps,
   entities,
   className,
   columns,
@@ -500,6 +501,8 @@ const LightsSection = memo(function LightsSection({
 }: {
   ha: UseKioskHaResult;
   lights: HaLight[];
+  /** Sunroom's holds, owned by KioskHub so they outlive this cell. */
+  lamps: ReturnType<typeof useLampHolds>;
   entities: HaEntities;
   /** Row 2 span and tile columns (kiosk-board.ts). */
   className: string;
@@ -507,8 +510,6 @@ const LightsSection = memo(function LightsSection({
   stale: boolean;
 }) {
   const sr = useKioskTheme() === "sunroom";
-  // Sunroom's keys show what was asked until the feed agrees; with nothing asked, `shown` is the feed.
-  const lamps = useLampHolds(ha, lights);
   if (sr) {
     const note = onNote(lamps.shown);
     return (
@@ -833,10 +834,17 @@ function HubEmpty() {
 /** The board's cells, as a fragment so they are direct children of FullContent's 12-column grid: Today beside Climate (row 1),
  *  then Lights, then Switches beside Scenes and Sensors (kiosk-board.ts). `today` is the Today cell's content: its span depends on the
  *  climate-zone count, which only this hook knows. A status state (not connected, error, empty) is the Climate-slot cell and the lower rows are absent. */
+const NO_LIGHTS: HaLight[] = [];
+
 export function KioskHub({ today }: { today: ReactNode }) {
   const ha = useKioskHa();
   const autoOff = useClimateAutoOff(ha);
   const { data, error, isLoading } = ha;
+  // The last lights Home Assistant reported: an outage must not drop what was asked.
+  const known = useRef(NO_LIGHTS);
+  if (data?.status === "ok" && data.entities) known.current = data.entities.lights;
+  // Sunroom's keys show what was asked until the feed agrees; with nothing asked, `shown` is the feed.
+  const lamps = useLampHolds(ha, known.current);
 
   if (isLoading && !data) return <><TodayCell today={today} zones={2} /><HubSkeleton /></>;
   if (Boolean(error) && !data) return <><TodayCell today={today} zones={2} /><HubLoadError error={error} /></>;
@@ -905,7 +913,7 @@ export function KioskHub({ today }: { today: ReactNode }) {
         />
       )}
       {two.lights > 0 && (
-        <LightsSection ha={ha} lights={entities.lights} entities={entities} className={span(two.lights)} columns={TILE_COLS[two.lightColumns]} stale={stale} />
+        <LightsSection ha={ha} lights={entities.lights} lamps={lamps} entities={entities} className={span(two.lights)} columns={TILE_COLS[two.lightColumns]} stale={stale} />
       )}
       {two.chips > 0 && (
         <SwitchesSection ha={ha} switches={entities.switches} entities={entities} className={span(two.chips)} columns={CHIP_COLS[two.chipColumns]} stale={stale} />

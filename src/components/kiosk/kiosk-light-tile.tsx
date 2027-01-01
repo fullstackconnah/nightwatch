@@ -4,7 +4,7 @@
    What a touch means, what is shown while waiting and the colours are src/lib/kiosk-lamp.ts; the look is
    kiosk/sunroom/board.css (`.sr-lamp`). Other themes keep LightTile in kiosk-hub.tsx. */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { HOLD_MS, dropHold, gestureBusy, lampColour, lampDelays, lampGesture, lampQueue, liveHolds, shownLight, type Gesture, type GestureEvent, type Holds } from "@/lib/kiosk-lamp";
 import { lampLight } from "@/lib/sunroom-light";
 import type { HaActionRequest, HaLight } from "@/lib/types/ha";
@@ -20,6 +20,11 @@ interface LampHa {
 }
 
 /** What the keys show: the feed, overlaid with what was just asked for. */
+export interface Paint {
+  day: string;
+  night: string;
+}
+
 export function useLampHolds(ha: LampHa, lights: HaLight[]) {
   const [holds, setHolds] = useState<Holds>({});
   const [tick, setTick] = useState(0);
@@ -93,33 +98,33 @@ export function useLampHolds(ha: LampHa, lights: HaLight[]) {
     setTick((n) => n + 1);
   }, []);
 
-  return { shown: lights.map((l) => shownLight(l, holds[l.entityId])), feed: lights, ask, send, revert, setHeld };
-}
-
-type Lamps = ReturnType<typeof useLampHolds>;
-
-interface Paint {
-  day: string;
-  night: string;
-}
-const UNKNOWN: Paint = { day: "var(--sr-sunlit)", night: "var(--sr-sunlit)" };
-const paintVars = (p: Paint) => ({ "--lamp-day": p.day, "--lamp-night": p.night });
-
-export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; columns: string; errors: Record<string, string> }) {
-  const { shown, feed } = lamps;
-  const grid = useRef<HTMLDivElement>(null);
-  const [centres, setCentres] = useState<number[]>([]);
-  const [dragging, setDragging] = useState<string | null>(null);
-
   // An off lamp reports no colour and no level: keep the last ones, so its light fades out as itself.
   const last = useRef(new Map<string, { paint?: Paint; pct?: number }>());
-  for (const light of feed) {
+  for (const light of lights) {
     const seen = last.current.get(light.entityId) ?? {};
     const hs = light.on ? lampColour(light) : null;
     if (hs) seen.paint = { day: lampLight(hs[0], hs[1], false), night: lampLight(hs[0], hs[1], true) };
     if (light.on && light.brightnessPct !== null) seen.pct = light.brightnessPct;
     last.current.set(light.entityId, seen);
   }
+
+  // Stable while nothing changed, so memo(LightsSection) still holds.
+  return useMemo(
+    () => ({ shown: lights.map((l) => shownLight(l, holds[l.entityId])), seen: last.current, ask, send, revert, setHeld }),
+    [lights, holds, ask, send, revert, setHeld],
+  );
+}
+
+type Lamps = ReturnType<typeof useLampHolds>;
+
+const UNKNOWN: Paint = { day: "var(--sr-sunlit)", night: "var(--sr-sunlit)" };
+const paintVars = (p: Paint) => ({ "--lamp-day": p.day, "--lamp-night": p.night });
+
+export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; columns: string; errors: Record<string, string> }) {
+  const { shown, seen } = lamps;
+  const grid = useRef<HTMLDivElement>(null);
+  const [centres, setCentres] = useState<number[]>([]);
+  const [dragging, setDragging] = useState<string | null>(null);
 
   const ids = shown.map((l) => l.entityId).join();
   useLayoutEffect(() => {
@@ -157,7 +162,7 @@ export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; column
             data-held={dragging === l.entityId || undefined}
             style={
               {
-                ...paintVars(last.current.get(l.entityId)?.paint ?? UNKNOWN),
+                ...paintVars(seen.get(l.entityId)?.paint ?? UNKNOWN),
                 "--x": `${centres[i] ?? 0}px`,
                 "--delay": `${dark.delays[l.entityId] ?? 0}ms`,
                 opacity: lit && centres.length ? `calc(var(--sr-lamp-cap) * ${(0.35 + 0.65 * ((l.brightnessPct ?? 100) / 100)).toFixed(4)})` : 0,
@@ -172,8 +177,8 @@ export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; column
             key={l.entityId}
             light={l}
             height={height}
-            paint={last.current.get(l.entityId)?.paint ?? UNKNOWN}
-            lastPct={last.current.get(l.entityId)?.pct}
+            paint={seen.get(l.entityId)?.paint ?? UNKNOWN}
+            lastPct={seen.get(l.entityId)?.pct}
             lamps={lamps}
             onDrag={setDragging}
           />
