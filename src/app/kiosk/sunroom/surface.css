@@ -188,14 +188,47 @@
 [data-kiosk-theme="sunroom"] header [data-hero="temp"][data-temp-hue="hot"] {
   color: var(--sr-temp-hot);
 }
+/* Bold type outside the large layout, landscape only: audio keeps today's sizes and places. */
+@media (orientation: landscape) {
+  [data-kiosk-theme="sunroom"] [data-np] > header[data-mode="glance"] [data-hero="time"],
+  [data-kiosk-theme="sunroom"] [data-np] > header[data-mode="glance"] [data-hero="temp"],
+  [data-kiosk-theme="sunroom"] [data-np] > header[data-mode="glance"] .sr-fc-hi {
+    font-weight: 900;
+    font-synthesis-weight: none;
+  }
+  [data-kiosk-theme="sunroom"] [data-np] > header[data-mode="glance"] [data-hero="date"],
+  [data-kiosk-theme="sunroom"] [data-np] > header[data-mode="glance"] [data-hero="cond"],
+  [data-kiosk-theme="sunroom"] [data-np] > header[data-mode="glance"] .sr-fc-day,
+  [data-kiosk-theme="sunroom"] [data-np] > header[data-mode="glance"] > :nth-child(4),
+  [data-kiosk-theme="sunroom"] [data-np] [data-glance-widget="weather-outlook"] p {
+    font-weight: 700;
+  }
+  [data-kiosk-theme="sunroom"] header[data-mode="glance"] .sr-fc-lo {
+    font-weight: 600;
+  }
+  [data-kiosk-theme="sunroom"] [data-glance-widget="scenes"] button,
+  [data-kiosk-theme="sunroom"] [data-rain-zone="tiles"] button:not([role="dialog"] *),
+  [data-kiosk-theme="sunroom"] [data-bin-night="line"] {
+    font-weight: 700;
+  }
+}
+
+/* Playing on a low screen keeps the 72 px clock (the shared class is !important, which this sheet could not beat). */
+@media (max-height: 800px) {
+  [data-kiosk-theme="sunroom"] [data-np] > header[data-mode="glance"] [data-hero="time"] {
+    font-size: 4.5rem;
+  }
+}
+
 @media (orientation: landscape) and (min-width: 900px) and (min-height: 740px) {
-  /* Anchored from the top instead of centred, so the clock sits at 96 px; the spacer gives way when the column is tall. */
+  /* Anchored from the top, clock at 96 px; the spacer gives way when the column is tall (bin night on a short screen). */
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) {
     justify-content: flex-start;
+    gap: var(--sr-space-1);
   }
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np])::before {
     content: "";
-    flex: 0 1 56px;
+    flex: 0 1 76px;
   }
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] {
     gap: var(--sr-space-1);
@@ -233,7 +266,17 @@
     height: 36px;
   }
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] > [data-testid="kiosk-forecast-slot"] {
-    margin-top: 14px;
+    margin-top: -8px;
+  }
+  /* The 132 px band stays (other panes fill it); the dot row rides up into the forecast pane's empty bottom. */
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] .sr-dots {
+    margin-top: -25px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] > :nth-child(4) {
+    margin-top: -5px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) [data-glance-widget="scenes"] {
+    margin-top: 6px;
   }
   /* Five 34 px highs need more than the carousel's 576 px, and the rail clips what does not fit. */
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] > [data-testid="kiosk-forecast-slot"] > div {
@@ -263,10 +306,91 @@
   }
 }
 
-/* Bin night adds a line: on a short wide screen the space above the forecast gives way, or the scene key is cut off. */
-@media (orientation: landscape) and (min-width: 900px) and (min-height: 740px) and (max-height: 800px) {
-  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]):has([data-bin-night="line"]) > header[data-mode="glance"] > [data-testid="kiosk-forecast-slot"] {
-    margin-top: 0;
+/* Audio playing with room for it and no bin line: the same layout, so the clock does not move. Keep equal to the block above (tested). */
+@media (orientation: landscape) and (min-width: 1180px) and (min-height: 800px) {
+  /* Anchored from the top, clock at 96 px; the spacer gives way when the column is tall (bin night on a short screen). */
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) {
+    justify-content: flex-start;
+    gap: var(--sr-space-1);
+    padding-bottom: 0;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"]))::before {
+    content: "";
+    flex: 0 1 76px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] {
+    gap: var(--sr-space-1);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] [data-hero="time"] {
+    font: var(--sr-type-clock);
+    font-synthesis-weight: none;
+    letter-spacing: var(--sr-track-clock);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] [data-hero="time"] > .text-ink-dim {
+    font: var(--sr-type-condition);
+    letter-spacing: var(--sr-track-condition);
+    margin-left: 14px;
+    /* "am" and "pm" differ in width; one box for both, so the centred digits hold still at noon. */
+    display: inline-block;
+    min-width: 1.8em;
+    text-align: left;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] [data-hero="date"] {
+    margin-top: -10px;
+    font: var(--sr-type-date);
+    letter-spacing: var(--sr-track-date);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] [data-hero="temp"] {
+    font: var(--sr-type-temp);
+    font-synthesis-weight: none;
+    letter-spacing: var(--sr-track-temp);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] [data-hero="cond"] {
+    font: var(--sr-type-condition);
+    letter-spacing: var(--sr-track-condition);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] div:has(> [data-hero="temp"]) > svg {
+    width: 36px;
+    height: 36px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] > [data-testid="kiosk-forecast-slot"] {
+    margin-top: -8px;
+  }
+  /* The 132 px band stays (other panes fill it); the dot row rides up into the forecast pane's empty bottom. */
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] .sr-dots {
+    margin-top: -25px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] > :nth-child(4) {
+    margin-top: -5px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) [data-glance-widget="scenes"] {
+    margin-top: 6px;
+  }
+  /* Five 34 px highs need more than the carousel's 576 px, and the rail clips what does not fit. */
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] > [data-testid="kiosk-forecast-slot"] > div {
+    max-width: 42rem;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] .sr-fc-day {
+    font-size: 18px;
+    line-height: 22px;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] .sr-fc-hi {
+    font: var(--sr-type-high);
+    font-synthesis-weight: none;
+    letter-spacing: var(--sr-track-high);
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] .sr-fc-lo {
+    font-size: 18px;
+    line-height: 22px;
+  }
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] > :nth-child(4),
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) [data-glance-widget="weather-outlook"] p {
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
   }
 }
 

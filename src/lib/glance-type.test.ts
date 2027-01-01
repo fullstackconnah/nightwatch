@@ -95,7 +95,7 @@ describe("glance type is Sunroom only (C, D, H)", () => {
     assert.ok(selectors.length > 10);
     for (const s of selectors) assert.ok(s.startsWith('[data-kiosk-theme="sunroom"] '), s);
   });
-  it("the new sizes apply only on a wide, tall landscape screen with no now-playing", () => {
+  it("the large sizes apply on a wide, tall landscape screen with nothing playing", () => {
     const sized = section().split("@media (orientation: landscape) and (min-width: 900px) and (min-height: 740px) {")[1];
     assert.match(sized, /:not\(\[data-np\]\) > header\[data-mode="glance"\] \[data-hero="time"\] \{[^}]*font: var\(--sr-type-clock\);[^}]*font-synthesis-weight: none;/);
     for (const t of ["date", "temp", "condition", "high"]) assert.match(sized, new RegExp(`var\\(--sr-type-${t}\\)`), t);
@@ -162,7 +162,49 @@ describe("T1 fix round 1", () => {
     const outsideMedia = section().split("/* The 10 pm to 5 am clock.")[1].split("@media")[0];
     assert.match(outsideMedia, /\[data-sr-night-clock\] \[data-sr-period\] \{\s*color: var\(--sr-night-period-ink\);\s*\}/);
   });
-  it("on a short wide screen the bin night takes the space above the forecast, so the scene key stays on screen", () => {
-    assert.match(section(), /@media \(orientation: landscape\) and \(min-width: 900px\) and \(min-height: 740px\) and \(max-height: 800px\) \{[^{}]*:has\(\[data-bin-night="line"\]\) > header\[data-mode="glance"\] > \[data-testid="kiosk-forecast-slot"\] \{\s*margin-top: 0;/);
+});
+
+describe("T1 fix round 2", () => {
+  const BIG = "@media (orientation: landscape) and (min-width: 900px) and (min-height: 740px) {\n";
+  const PLAYING = "@media (orientation: landscape) and (min-width: 1180px) and (min-height: 800px) {\n";
+  const media = (head: string) => section().split(head)[1]?.split("\n}\n")[0].replace(/\/\*[\s\S]*?\*\//g, "") ?? "";
+  const rule = (body: string, selectorEnd: string) => body.split("}").find((r) => r.split("{")[0].trim().endsWith(selectorEnd))?.split("{")[1] ?? "";
+
+  it("rows sit at the picked picture's tops: margins, root gap and spacer", () => {
+    const big = media(BIG);
+    assert.match(rule(big, ':not([data-np])'), /gap: var\(--sr-space-1\);/);
+    assert.match(rule(big, "::before"), /flex: 0 1 76px;/);
+    assert.match(rule(big, '[data-testid="kiosk-forecast-slot"]'), /margin-top: -8px;/);
+    assert.match(rule(big, ".sr-dots"), /margin-top: -25px;/);
+    assert.match(rule(big, "> :nth-child(4)"), /margin-top: -5px;/);
+    assert.match(rule(big, '[data-glance-widget="scenes"]'), /margin-top: 6px;/);
+  });
+  it("the round 1 bin night rule is gone: the spacer absorbs the line", () => {
+    assert.doesNotMatch(section(), /max-height: 800px\) \{[^{}]*:has\(\[data-bin-night="line"\]\)/);
+  });
+  it("with audio on a large screen with no bin line the layout is the same, and the bottom padding goes", () => {
+    const playing = media(PLAYING);
+    assert.match(playing, /padding-bottom: 0;/);
+    const same = playing.replaceAll('[data-np]:not(:has([data-bin-night="line"]))', ":not([data-np])").replace(/\n +padding-bottom: 0;/, "");
+    assert.equal(same, media(BIG));
+  });
+  it("with audio anywhere else in landscape only the weights change", () => {
+    const body = media("@media (orientation: landscape) {\n");
+    const np = body.split("}").filter((r) => r.includes("[data-np]"));
+    for (const r of np) assert.doesNotMatch(r.split("{")[1], /font:|font-size|margin|padding/);
+    const heavy = np.find((r) => r.includes("font-weight: 900;")) ?? "";
+    for (const s of ['[data-hero="time"]', '[data-hero="temp"]', ".sr-fc-hi"]) assert.ok(heavy.includes(s), s);
+    const bold = np.find((r) => r.includes("font-weight: 700;")) ?? "";
+    for (const s of ['[data-hero="date"]', '[data-hero="cond"]', ".sr-fc-day", ":nth-child(4)", '[data-glance-widget="weather-outlook"] p']) assert.ok(bold.includes(s), s);
+  });
+  it("lows 600; scene key, corner keys and bin line 700", () => {
+    const body = media("@media (orientation: landscape) {\n");
+    assert.match(rule(body, ".sr-fc-lo"), /font-weight: 600;/);
+    const keys = body.split("}").find((r) => r.includes('[data-rain-zone="tiles"] button')) ?? "";
+    for (const s of ['[data-glance-widget="scenes"] button', '[data-bin-night="line"]', "font-weight: 700;"]) assert.ok(keys.includes(s), s);
+  });
+  it("Sunroom's playing clock is not shrunk by the shared !important class at 800 px high", () => {
+    assert.match(src("../components/kiosk/kiosk-clock.tsx"), /!full && !sr && "group-data-\[np\]\/col:\[@media\(max-height:800px\)\]:!text-\[4\.5rem\]"/);
+    assert.match(section(), /@media \(max-height: 800px\) \{\s*\[data-kiosk-theme="sunroom"\] \[data-np\] > header\[data-mode="glance"\] \[data-hero="time"\] \{\s*font-size: 4\.5rem;/);
   });
 });
