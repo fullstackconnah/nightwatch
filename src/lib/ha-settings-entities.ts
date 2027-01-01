@@ -29,12 +29,25 @@ export function withoutSettingsEntities<T extends Record<string, { entityId: str
   return out as T;
 }
 
-/** The kiosk route body: locks emptied (physical-security boundary), settings switches and lights hidden. */
+/** A member of a group still in the feed is shown by its group only, and a hidden member is not named. */
+function asGroups<L extends { entityId: string; members?: { entityId: string }[] }>(
+  lights: L[],
+  hidden: ReadonlySet<string>,
+): L[] {
+  const grouped = new Set(lights.flatMap((l) => l.members?.map((m) => m.entityId) ?? []));
+  return lights
+    .filter((l) => !grouped.has(l.entityId))
+    .map((l) => (l.members ? { ...l, members: l.members.filter((m) => !hidden.has(m.entityId)) } : l));
+}
+
+/** The kiosk route body: locks emptied (physical-security boundary), settings switches and lights hidden, groups folded. */
 export function kioskEntities<T extends { locks: { entityId: string }[] }>(
   entities: T,
   hidden: ReadonlySet<string>,
 ): T {
-  return withoutSettingsEntities({ ...entities, locks: [] } as T & Record<string, { entityId: string }[]>, hidden);
+  const out = withoutSettingsEntities({ ...entities, locks: [] } as T & Record<string, { entityId: string }[]>, hidden);
+  const lights = (out as Record<string, { entityId: string }[]>).lights;
+  return lights ? { ...out, lights: asGroups(lights, hidden) } : out;
 }
 
 /** Any failure shows everything, as before this filter existed. */

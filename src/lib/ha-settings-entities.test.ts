@@ -233,3 +233,29 @@ test("ws: a late close after a good result does not change the outcome", () => w
   ws.onclose?.();
   assert.equal(ws.closes, 1);
 }));
+
+// --- light groups -------------------------------------------------------------
+const member = (entityId: string) => ({ entityId, name: entityId, available: true });
+const grouped = () => ({
+  lights: [
+    { entityId: "light.group", members: [member("light.shelf"), member("light.corner")] },
+    { entityId: "light.shelf" },
+    { entityId: "light.corner" },
+    { entityId: "light.alone" },
+  ],
+  locks: [],
+});
+const lightIds = (o: { lights: { entityId: string }[] }) => o.lights.map((l) => l.entityId);
+
+test("kiosk: members of a visible group are dropped, even with nothing hidden", () => {
+  const input = grouped();
+  assert.deepEqual(lightIds(kioskEntities(input, new Set())), ["light.group", "light.alone"]);
+  assert.equal(input.lights.length, 4);
+});
+test("kiosk: a hidden group leaves its members visible", () => {
+  assert.deepEqual(lightIds(kioskEntities(grouped(), new Set(["light.group"]))), ["light.shelf", "light.corner", "light.alone"]);
+});
+test("kiosk: a hidden member is not named in its group", () => {
+  const out = kioskEntities(grouped(), new Set(["light.shelf"]));
+  assert.deepEqual(out.lights[0].members, [member("light.corner")]);
+});
