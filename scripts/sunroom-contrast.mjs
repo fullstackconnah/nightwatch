@@ -542,6 +542,102 @@ for (const stop of SUNROOM_STOPS) {
   if (edge < EDGE_FLOOR[stop.name]) failures.push(`N4 ${stop.name}: pane edge ${edge.toFixed(3)} < ${EDGE_FLOOR[stop.name]}`);
 }
 
+/* GATE 7 — continuous light and the one changeover (C1, C2, C4, C7b, C8). No sample is exempt. */
+console.log("\nGATE 7 — elevation sweep, weather, per-tick ground, changeover fade, lit pill\n");
+{
+  const worstOf = (state) => auditPalette(state.palette)[0];
+  for (const [id, has, combos] of [
+    ["C1", [-150, -90, -30, 30, 90, 150], [[0, 0]]],
+    ["C2", [-90, 90], [0, 0.5, 1].flatMap((c) => [0, 0.5, 1].map((r) => [c, r]))],
+  ]) {
+    let worst = { ratio: Infinity };
+    let n = 0;
+    for (const hourAngleDeg of has) {
+      for (const [cloud01, rain01] of combos) {
+        for (let i = 0; i <= 10800; i++) {
+          const elevationDeg = 90 - i / 100;
+          const w = worstOf(sunroomStateAt(sunroomT({ elevationDeg, hourAngleDeg }), { cloud01, rain01 }));
+          n++;
+          if (w.ratio < worst.ratio) worst = { ...w, at: `el ${elevationDeg.toFixed(2)} ha ${hourAngleDeg} cloud ${cloud01} rain ${rain01}` };
+        }
+      }
+    }
+    console.log(`  ${id}  ${n} samples, worst ${worst.fg} on ${worst.surface} ${worst.ratio.toFixed(2)} at ${worst.at}`);
+    if (worst.ratio < AA) failures.push(`${id}: ${worst.fg} on ${worst.surface} = ${worst.ratio.toFixed(2)} at ${worst.at}`);
+  }
+
+  /* C4: a simulated day at 45° through the shipped sunAt and easing, one tick a minute. A reply lands every 15 min
+   * carrying a sun `age` minutes old. The server recomputes the sun on every reply, so 0 (and up to 1, a slow fetch)
+   * is what ships and is gated; 0..10, its old cache, is printed only. Cloud swings 0..100% every 3 h and rain
+   * 0..4 mm/h every 5 h. The flip tick itself is the changeover, not a step. */
+  const days = JSON.parse(execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e",
+    `import { sunAt, easeToward } from "./src/lib/kiosk/sunroom-sun.ts";
+const R = Math.PI / 180;
+const at = (m, dec) => { const hourAngleDeg = ((((m / 4) % 360) + 360) % 360) - 180;
+  return { elevationDeg: Math.asin(Math.sin(45 * R) * Math.sin(dec * R) + Math.cos(45 * R) * Math.cos(dec * R) * Math.cos(hourAngleDeg * R)) / R, hourAngleDeg }; };
+const out = [];
+for (const dec of [-23.44, 0, 23.44]) for (const [name, age] of [["0", () => 0], ["0..1", (k) => k % 2], ["0..10 (old cache)", (k) => (k * 7) % 11]]) {
+  let cloud = null, rain = null, reply, landed = 0; const ticks = [];
+  for (let m = 0; m <= 1440; m++) {
+    if (m % 15 === 0) { const t = m - age(m / 15); const a = at(t, dec); reply = { ...a, progress01: 0, next: { elevationDeg: at(t + 15, dec).elevationDeg } }; landed = m; }
+    cloud = easeToward(cloud, Math.floor(m / 180) % 2, 60000); rain = easeToward(rain, Math.floor(m / 300) % 2, 60000);
+    const s = sunAt(reply, m - landed);
+    ticks.push([s.elevationDeg, s.hourAngleDeg, cloud, rain]);
+  }
+  out.push({ label: "dec " + dec + " age " + name, ticks });
+}
+console.log(JSON.stringify(out));`], { cwd: process.cwd(), maxBuffer: 32 * 1024 * 1024 }).toString());
+  let step = { d: 0 };
+  let oldStep = 0;
+  for (const { label, ticks } of days) {
+    let prev = null;
+    ticks.forEach(([elevationDeg, hourAngleDeg, cloud01, rain01], m) => {
+      const state = sunroomStateAt(sunroomT({ elevationDeg, hourAngleDeg }), { cloud01, rain01 });
+      const lum = relativeLuminance(state.palette.bg);
+      const d = prev && prev.isDark === state.isDark ? Math.abs(lum - prev.lum) : 0;
+      if (label.includes("old cache")) oldStep = Math.max(oldStep, d);
+      else if (d > step.d) step = { d, at: `${label} minute ${m}` };
+      prev = { lum, isDark: state.isDark };
+    });
+  }
+  console.log(`  C4  ${days.length} simulated days, largest ground step ${step.d.toFixed(4)} (${step.at}); with the old 0..10 min cache ages ${oldStep.toFixed(4)}`);
+  if (!(step.d <= 0.02)) failures.push(`C4: ground luminance steps ${step.d.toFixed(4)} in one tick (${step.at})`);
+
+  /* C7b: the old look fading over the new one, with the shipped curve and duration from tokens.css. */
+  const css = readFileSync(join(process.cwd(), "src/app/kiosk/sunroom/tokens.css"), "utf8");
+  const [x1, y1, x2, y2] = /--sr-m-ease-cross: cubic-bezier\(([^)]+)\)/.exec(css)[1].split(",").map(Number);
+  const seconds = Number(/--sr-m-stop: ([\d.]+)s/.exec(css)[1]);
+  const bez = (u, a, b) => 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u * u * b + u ** 3;
+  const eased = (x) => {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (bez(mid, x1, x2) < x) lo = mid; else hi = mid; }
+    return bez(lo, y1, y2);
+  };
+  const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lumOf = (c) => 0.2126 * channelLuminance(c[0]) + 0.7152 * channelLuminance(c[1]) + 0.0722 * channelLuminance(c[2]);
+  const mix = (a, b, k) => a.map((v, i) => v * k + b[i] * (1 - k));
+  for (const hourAngleDeg of [-90, 90]) {
+    const above = sunroomStateAt(sunroomT({ elevationDeg: -1.35, hourAngleDeg }));
+    const below = sunroomStateAt(sunroomT({ elevationDeg: -1.37, hourAngleDeg }));
+    const [from, to] = hourAngleDeg < 0 ? [below, above] : [above, below];
+    const label = hourAngleDeg < 0 ? "night to day" : "day to night";
+    if (from.isDark === to.isDark) failures.push(`C7b ${label}: no switch between -1.35 and -1.37`);
+    let under = 0;
+    for (let i = 0; i < 2000; i++) {
+      const old = 1 - eased((i + 0.5) / 2000);
+      const [hi, lo] = ["ink", "panel"].map((n) => lumOf(mix(rgbOf(from.palette[n]), rgbOf(to.palette[n]), old))).sort((a, b) => b - a);
+      if ((hi + 0.05) / (lo + 0.05) < AA) under++;
+    }
+    const share = under / 2000;
+    console.log(`  C7b ${label}: ink on panel under 4.5 for ${(share * 100).toFixed(1)}% of ${seconds}s (${(share * seconds).toFixed(2)}s)`);
+    if (share > 0.2 || share * seconds > 0.8) failures.push(`C7b ${label}: under 4.5 for ${(share * 100).toFixed(1)}%, ${(share * seconds).toFixed(2)}s`);
+  }
+
+  /* C8: the lit auto-off pill's ink on its sunlit face. */
+  const pill = SUNROOM_STOPS.map((s) => ({ name: s.name, ratio: contrast(s.palette.ink, s.palette.sunlit) }));
+  console.log(`  C8  ink on sunlit: ${pill.map((p) => `${p.name} ${p.ratio.toFixed(2)}`).join(", ")}`);
+  for (const p of pill) if (p.ratio < AA) failures.push(`C8: ink on sunlit at ${p.name} = ${p.ratio.toFixed(2)}`);
+}
 ramp.cleanup();
 
 console.log("");
