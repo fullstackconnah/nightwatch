@@ -208,7 +208,8 @@
   }
   [data-kiosk-theme="sunroom"] [data-glance-widget="scenes"] button,
   [data-kiosk-theme="sunroom"] [data-rain-zone="tiles"] button:not([role="dialog"] *),
-  [data-kiosk-theme="sunroom"] [data-bin-night="line"] {
+  [data-kiosk-theme="sunroom"] [data-bin-night="line"],
+  [data-kiosk-theme="sunroom"] [data-bin-night="line"] span {
     font-weight: 700;
   }
 }

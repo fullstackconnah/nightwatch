@@ -201,7 +201,7 @@ describe("T1 fix round 2", () => {
     const body = media("@media (orientation: landscape) {\n");
     assert.match(rule(body, ".sr-fc-lo"), /font-weight: 600;/);
     const keys = body.split("}").find((r) => r.includes('[data-rain-zone="tiles"] button')) ?? "";
-    for (const s of ['[data-glance-widget="scenes"] button', '[data-bin-night="line"]', "font-weight: 700;"]) assert.ok(keys.includes(s), s);
+    for (const s of ['[data-glance-widget="scenes"] button', '[data-bin-night="line"]', '[data-bin-night="line"] span', "font-weight: 700;"]) assert.ok(keys.includes(s), s);
   });
   it("Sunroom's playing clock is not shrunk by the shared !important class at 800 px high", () => {
     assert.match(src("../components/kiosk/kiosk-clock.tsx"), /!full && !sr && "group-data-\[np\]\/col:\[@media\(max-height:800px\)\]:!text-\[4\.5rem\]"/);
