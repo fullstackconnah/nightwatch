@@ -80,7 +80,7 @@ const CHIP_OFF = "border-line text-ink-dim hover:border-line-bright hover:bg-pan
 const CLUSTER_GAP = 12; // gap-3
 const MORE_W = 56; // the "+n" chip is a w-14 square
 
-/** The bottom-left cluster: the timers button plus every available Home Assistant light, as compact chips.
+/** The bottom-left cluster: the timers button plus every Home Assistant light, as compact chips.
  *
  *  Deliberately NOT a reuse of kiosk-widgets.tsx's LightsWidget (wide wrapping tiles for the band and full mode); this is a
  *  corner control holding the same 56 px floor as KioskTimersButton beside it. Same `useKioskHa()` and optimistic `runAction`.
@@ -91,10 +91,10 @@ const MORE_W = 56; // the "+n" chip is a w-14 square
 function GlanceCluster({ lifted, onMore }: { lifted: boolean; onMore: () => void }) {
   const ha = useKioskHa();
   const entities = ha.data?.status === "ok" ? ha.data.entities : null;
-  const lights = useMemo(() => entities?.lights.filter((l) => l.available) ?? [], [entities]);
+  const lights = useMemo(() => entities?.lights ?? [], [entities]);
   // The typeface is part of the key: a new face changes every chip's natural width, so it re-measures like a new light set.
   const fontKey = useKioskFonts(useKioskTheme()).sans;
-  const key = lights.map((l) => `${l.entityId}:${l.name}`).join("|") + `#${fontKey}`;
+  const key = lights.map((l) => `${l.entityId}:${l.name}:${l.available}`).join("|") + `#${fontKey}`;
   const ref = useRef<HTMLDivElement>(null);
   const widths = useRef(new Map<string, number>());
   const [fit, setFit] = useState<{ key: string; k: number } | null>(null);
@@ -158,14 +158,15 @@ function GlanceCluster({ lifted, onMore }: { lifted: boolean; onMore: () => void
             key={l.entityId}
             type="button"
             data-glance-light={l.entityId}
-            disabled={pending}
+            disabled={pending || !l.available}
             aria-pressed={l.on}
-            aria-label={`${l.on ? "Turn off" : "Turn on"} ${l.name}`}
+            aria-label={!l.available ? `${l.name}, unavailable` : `${l.on ? "Turn off" : "Turn on"} ${l.name}`}
             onClick={() => void ha.runAction({ entityId: l.entityId, action: "toggle" })}
-            className={cn(GLANCE_CHIP, l.on ? "border-accent/40 bg-accent/10 text-accent" : CHIP_OFF, pending && "opacity-60")}
+            className={cn(GLANCE_CHIP, l.on && l.available ? "border-accent/40 bg-accent/10 text-accent" : CHIP_OFF, pending && "opacity-60", !l.available && "opacity-60")}
           >
             <Lightbulb size={15} className="shrink-0" aria-hidden />
             <span className="truncate">{l.name}</span>
+            {!l.available && <span className="shrink-0">unavailable</span>}
           </button>
         );
       })}

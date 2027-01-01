@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mergeToggles, rowOneSpans, rowTwoLayout } from "./kiosk-board.ts";
-import { shortenSharedPrefix } from "./kiosk-chip-names.ts";
+import { onNote, rowOneSpans, rowTwoLayout } from "./kiosk-board.ts";
 
 describe("rowOneSpans: Today and Climate by climate-zone count", () => {
   it("0 zones: Today spans the row and Climate is absent", () => {
@@ -19,40 +18,42 @@ describe("rowOneSpans: Today and Climate by climate-zone count", () => {
   });
 });
 
-describe("rowTwoLayout: lights and switches beside the scenes panel", () => {
-  it("both: 8 / 4, three chip columns, two scene columns", () => {
-    assert.deepEqual(rowTwoLayout(true, true), { chips: 8, side: 4, chipColumns: 3, sceneColumns: 2 });
+describe("rowTwoLayout: lights own a cell, switches another, scenes under Today (lights shape 4)", () => {
+  const lay = (lights: number, switches: number, scenes = 2, sensors = 0) => rowTwoLayout({ lights, switches, scenes, sensors });
+  const want = (lights: number, lightColumns: number, chips: number, chipColumns: number, side: number, sceneColumns: number, underToday: boolean) =>
+    ({ lights, lightColumns, chips, chipColumns, side, sceneColumns, underToday });
+
+  it("3 lights and switches: lights 12 in 3 columns, switches 12 in 4, scenes under Today", () => {
+    assert.deepEqual(lay(3, 4), want(12, 3, 12, 4, 0, 0, true));
+    assert.deepEqual(lay(3, 4, 2, 2), want(12, 3, 8, 3, 4, 2, true));
   });
-  it("no scenes and no sensors: chips span 12 with four columns", () => {
-    assert.deepEqual(rowTwoLayout(true, false), { chips: 12, side: 0, chipColumns: 4, sceneColumns: 0 });
+  it("2 or 4 lights take 2 tile columns", () => {
+    assert.deepEqual(lay(2, 4), want(12, 2, 12, 4, 0, 0, true));
+    assert.deepEqual(lay(4, 4), want(12, 2, 12, 4, 0, 0, true));
   });
-  it("no lights and no switches: the side panel spans 12 with scenes four across", () => {
-    assert.deepEqual(rowTwoLayout(false, true), { chips: 0, side: 12, chipColumns: 0, sceneColumns: 4 });
+  it("1 light: lights 4, switches 8, side on the next row 12 wide", () => {
+    assert.deepEqual(lay(1, 4), want(4, 1, 8, 3, 0, 0, true));
+    assert.deepEqual(lay(1, 4, 5), want(4, 1, 8, 3, 12, 4, false));
+  });
+  it("0 lights: exactly the old board, scenes beside the switches", () => {
+    assert.deepEqual(lay(0, 4), want(0, 0, 8, 3, 4, 2, false));
+    assert.deepEqual(lay(0, 4, 0), want(0, 0, 12, 4, 0, 0, false));
+    assert.deepEqual(lay(0, 0), want(0, 0, 0, 0, 12, 4, false));
+    assert.deepEqual(lay(0, 0, 0), want(0, 0, 0, 0, 0, 0, false));
+  });
+  it("lights and no switches: lights 8 beside the side panel, or 12", () => {
+    assert.deepEqual(lay(3, 0, 2, 1), want(8, 2, 0, 0, 4, 2, true));
+    assert.deepEqual(lay(3, 0), want(12, 3, 0, 0, 0, 0, true));
+    assert.deepEqual(lay(1, 0), want(12, 3, 0, 0, 0, 0, true));
+  });
+  it("4 scenes sit under Today; 5 stay beside Switches", () => {
+    assert.deepEqual(lay(3, 4, 4), want(12, 3, 12, 4, 0, 0, true));
+    assert.deepEqual(lay(3, 4, 5), want(12, 3, 8, 3, 4, 2, false));
   });
 });
 
-const it_ = (entityId: string, name: string, on: boolean) => ({ entityId, name, on });
-
-describe("mergeToggles: one grid, lights then switches", () => {
-  const lights = [it_("l1", "Front door Floodlight", true), it_("l2", "Front door Porch", false)];
-  const switches = [it_("s1", "Front door Doorbell chime", true), it_("s2", "Kettle", false)];
-  const m = mergeToggles(lights, switches);
-
-  it("keeps Home Assistant order inside each group, lights first, no break between", () => {
-    assert.deepEqual(m.entries.map((e) => [e.kind, e.item.entityId]), [["light", "l1"], ["light", "l2"], ["switch", "s1"], ["switch", "s2"]]);
-  });
-  it("counts on of total over both groups", () => {
-    assert.equal(m.note, "2 of 4 on");
-  });
-  it("runs the prefix strip once over the merged names (the group shares 'Front door' across lights and a switch)", () => {
-    assert.equal(m.qualifier, "Front door");
-    assert.deepEqual(m.entries.map((e) => e.label), ["Floodlight", "Porch", "Doorbell chime", "Kettle"]);
-  });
-  it("matches shortenSharedPrefix on the merged names exactly", () => {
-    const direct = shortenSharedPrefix([...lights, ...switches].map((e) => e.name));
-    assert.deepEqual(m.entries.map((e) => e.label), direct.labels);
-  });
-  it("an empty group still works", () => {
-    assert.equal(mergeToggles([], [it_("s", "Kettle", true)]).note, "1 of 1 on");
+describe("onNote: the count beside a cell heading", () => {
+  it("counts on of total", () => {
+    assert.equal(onNote([{ on: true }, { on: false }, { on: true }]), "2 of 3 on");
   });
 });
