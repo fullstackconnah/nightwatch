@@ -21,9 +21,9 @@ export interface LightsActionInput {
 type Hidden = ReadonlySet<string> | null;
 export interface MoodResult { entityId: string; ok: boolean; reason?: "hidden" | "gone" | "unavailable" | "not_capable" | "member" | "failed" }
 
-interface State { doc: LightsDoc | null; chain: Promise<unknown>; writes: number[]; seq: number; recovered: boolean }
+interface State { doc: LightsDoc | null; chain: Promise<unknown>; writes: number[]; seq: number; recovered: boolean; held: Map<string, { pct: number; until: number }> }
 const g = globalThis as unknown as { __kioskLights?: State };
-const st = (): State => (g.__kioskLights ??= { doc: null, chain: Promise.resolve(), writes: [], seq: 0, recovered: false });
+const st = (): State => (g.__kioskLights ??= { doc: null, chain: Promise.resolve(), writes: [], seq: 0, recovered: false, held: new Map() });
 
 /** Test hook: forget the memory copy and limiter. */
 export function resetKioskLightsState(): void { g.__kioskLights = undefined; }
@@ -104,6 +104,7 @@ export async function beforeKioskWrite(ids: string[], now: number): Promise<bool
 
 /** After a kiosk write that worked: off ends the sleep timer; a chosen level replaces the ones saved for coming back on (a group's members' too). */
 export async function afterKioskWrite(entityId: string, on: boolean, members: string[] = []): Promise<void> {
+  for (const id of [entityId, ...members]) st().held.delete(id); // any write outdates the level a tap held
   await tidy((doc) => {
     const map: Record<string, unknown> = on ? doc.resume : doc.timers;
     const ids = on ? [entityId, ...members] : [entityId];
@@ -260,36 +261,52 @@ export async function handleLightsAction(action: string, input: LightsActionInpu
 
 /**
  * The kiosk's tap on a light (panel and voice): turn on at the saved level and fade, or off with the fade.
- * Anything unreadable or unsaved is Home Assistant's plain toggle.
- * shortcut: reads the live state, which still says "on" during a fade-out; remember the sent state if quick re-taps misfire.
+ * Anything unreadable or unsaved is Home Assistant's plain toggle, or the plain write of `want`.
+ * The board names what it wants (`want`), because the live state still says "on" during a fade-out.
+ * shortcut: without it (voice, Glance) a quick re-tap in a fade can misfire; remember the sent state if that shows up.
  */
-export async function kioskToggle(entityId: string): Promise<HaActionResult> {
-  const plain = () => performHaAction({ entityId, action: "toggle" });
+export async function kioskToggle(entityId: string, want?: boolean): Promise<HaActionResult> {
+  const plain = () => (want === undefined ? performHaAction({ entityId, action: "toggle" }) : writeLight(entityId, want));
   if (!entityId.startsWith("light.")) return plain();
   const key = entityId.toLowerCase();
   const doc = await readKioskLights();
   const { tapLevel, fadeS } = tapSettings(doc?.lights[key]);
   const resume = doc?.resume[key];
   const faded = await beforeKioskWrite([key], Date.now());
+  const entry = st().held.get(key);
+  const live = entry && Date.now() < entry.until ? entry : undefined;
   // A sleep timer is only ever on a lit light, so a plain toggle of one turns it off.
   const plainTap = async () => {
     const r = await plain();
-    if (r.ok && doc?.timers[key]) await afterKioskWrite(key, false);
+    if (r.ok && want !== true && doc?.timers[key]) await afterKioskWrite(key, false);
     return r;
   };
   if (tapLevel === undefined && fadeS === undefined && resume === undefined) return plainTap();
   const read = await readLight(entityId);
   if ("failure" in read || (read.state !== "on" && read.state !== "off")) return plainTap();
   const { light } = read;
-  const on = read.state === "off";
+  const on = want ?? read.state === "off";
+  // Off by tap from a lit light: an older saved level is stale, unless this cuts a fade short, or a member
+  // it was saved for is still off. Read before the write, which turns every member off.
+  let stale = !on && read.state === "on" && !faded;
+  if (stale) {
+    const saved = read.members.filter((m) => doc?.resume[m]);
+    const reads = await Promise.all(saved.map(readLight));
+    stale = reads.every((m) => !("failure" in m) && m.state !== "off"); // unplugged is not "still off"
+  }
+  const transition = light.transition ? fadeS : undefined;
   const result = await writeLight(entityId, on, {
-    transition: light.transition ? fadeS : undefined,
-    brightness_pct: on && light.dimmable ? (tapLevel ?? resume) : undefined,
+    transition,
+    brightness_pct: on && light.dimmable ? (tapLevel ?? resume ?? (want === true ? live?.pct : undefined)) : undefined,
   });
   if (result.ok) {
     await afterKioskWrite(key, on, read.members);
-    // Off by tap from a lit light: an older saved level is stale, unless this cut a fade short.
-    if (!on && !faded && !read.members.some((m) => doc?.resume[m])) await afterKioskWrite(key, true, read.members);
+    if (stale) await afterKioskWrite(key, true, read.members);
+    // Hold the level for a tap that lands mid-fade: the first one read, never a mid-fade reading. The rise is a fade too.
+    // shortcut: single lights only, one level would flatten a group's unequal members; hold one per member if that shows up.
+    const off = want === false && read.state === "on" && !faded && !read.members.length ? light.brightnessPct : undefined;
+    const pct = want === undefined ? undefined : (live?.pct ?? off);
+    if (transition && pct) st().held.set(key, { pct, until: Date.now() + transition * 1000 + 2000 });
   }
   return result;
 }

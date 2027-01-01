@@ -250,3 +250,47 @@ describe("the kiosk route forwards a valid set_light", () => {
     assert.deepEqual(calls, []);
   });
 });
+
+describe("the kiosk's toggle naming the wanted state", () => {
+  const realWs = globalThis.WebSocket;
+  beforeEach(() => { globalThis.WebSocket = RegistryWs as unknown as typeof WebSocket; });
+  afterEach(() => { globalThis.WebSocket = realWs; });
+  const post = (entityId: string, fields: Record<string, unknown>) => {
+    const body = JSON.stringify({ action: "toggle", entityId, ...fields });
+    return kiosk.POST(new NextRequest("http://localhost/kiosk/api/ha/action", {
+      method: "POST", body, headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) },
+    }));
+  };
+  it("refuses a non-boolean on, or on for a switch, before it talks to Home Assistant", async () => {
+    for (const [id, on] of [["light.full", 1], ["light.full", "true"], ["light.full", null], ["switch.plug", true]] as const) {
+      assert.equal((await post(id, { on })).status, 400, `${id} ${String(on)}`);
+    }
+    assert.deepEqual(calls, []);
+  });
+  it("passes the wanted state through", async () => {
+    assert.equal((await post("light.full", { on: true })).status, 200);
+    assert.deepEqual(writes().map((w) => w.path), ["/api/services/light/turn_on"]);
+  });
+});
+
+// What the lamp key sends for a group: one write to the group itself, and Home Assistant forwards it to
+// every member, so a member that was off lights too and unequal members end up level.
+describe("the lamp key's set_light on a group", () => {
+  const realWs = globalThis.WebSocket;
+  beforeEach(() => { globalThis.WebSocket = RegistryWs as unknown as typeof WebSocket; });
+  afterEach(() => { globalThis.WebSocket = realWs; });
+  for (const [name, a, b] of [["one member off", 204, null], ["members at 80 and 20 percent", 204, 51]] as const) {
+    it(name, async () => {
+      const member = (level: number | null) => ({ state: level === null ? "off" : "on", attributes: { ...full, brightness: level } });
+      entities["light.a"] = member(a);
+      entities["light.b"] = member(b);
+      entities["light.group"] = { state: "on", attributes: { ...full, entity_id: ["light.a", "light.b"] } };
+      const body = JSON.stringify({ action: "set_light", entityId: "light.group", on: true, brightnessPct: 62 });
+      const res = await kiosk.POST(new NextRequest("http://localhost/kiosk/api/ha/action", {
+        method: "POST", body, headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) },
+      }));
+      assert.equal(res.status, 200);
+      assert.deepEqual(writes(), [{ method: "POST", path: "/api/services/light/turn_on", body: { entity_id: "light.group", brightness_pct: 62 } }]);
+    });
+  }
+});

@@ -225,3 +225,215 @@
     transform: none;
   }
 }
+
+/* ---------- Lamp keys (kiosk-light-tile.tsx): one key that is its own dimmer, its colour on the tray ---------- */
+[data-kiosk-theme="sunroom"] [data-sr-cell="tray"]:has(.sr-lamp) {
+  isolation: isolate; /* the glow layers sit under the heading and the keys, over the tray */
+}
+[data-kiosk-theme="sunroom"] :is(.sr-lamp, .sr-lamp-glow) {
+  --lamp: color-mix(in srgb, var(--lamp-night) var(--sr-lamp-night), var(--lamp-day));
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--sr-radius-tray); /* its DOM parent is the bare group, so inherit is 0 */
+  pointer-events: none;
+  background: radial-gradient(25% 88% at var(--x) 62%, var(--lamp), color-mix(in srgb, var(--lamp) 55%, transparent) 48%, transparent);
+  transition: opacity 240ms var(--sr-m-ease-out) var(--delay);
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-glow[data-on="true"] {
+  transition: opacity 420ms var(--sr-m-ease-out) 60ms;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-glow[data-held] {
+  transition: none;
+}
+/* One column: the fill already shows what is lit. */
+@media (max-width: 640px) {
+  [data-kiosk-theme="sunroom"] .sr-lamp-glow {
+    display: none;
+  }
+}
+[data-kiosk-theme="sunroom"] .sr-lamp {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--sr-radius-key);
+  background: var(--sr-key);
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform var(--sr-m-press-out) var(--sr-m-ease-out);
+}
+[data-kiosk-theme="sunroom"] .sr-lamp:has(> button:active:not(:disabled)) {
+  transform: translate(var(--sr-press-x), max(2px, var(--sr-press-y)));
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-contact);
+}
+[data-kiosk-theme="sunroom"] .sr-lamp:has(> :focus-visible) {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 3px;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-drag] {
+  z-index: 6; /* its value card covers the neighbours */
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-unavailable] {
+  background: var(--sr-tray); /* flat but opaque: a neighbour's light must not run under the words */
+  box-shadow: inset 0 0 0 1px var(--sr-line-bright);
+}
+[data-kiosk-theme="sunroom"] .sr-lamp > button {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  outline: none;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp > button:disabled {
+  cursor: default;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--lamp);
+  transform: scaleX(calc(var(--p) / 100));
+  transform-origin: 0 50%;
+  transition: transform 240ms var(--sr-m-ease-out);
+}
+/* A key-wide carrier, so the grip rides the fill edge on a transform; never closer than 14 px to the left. */
+[data-kiosk-theme="sunroom"] .sr-lamp-gripline {
+  position: absolute;
+  inset: 0;
+  transform: translateX(calc(max(var(--p) * 1%, 14px) - 100%));
+  transition: transform 240ms var(--sr-m-ease-out);
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-grip {
+  position: absolute;
+  right: 6px;
+  bottom: 10px;
+  width: 4px;
+  height: 24px;
+  border-radius: 2px;
+  background: var(--sr-ink);
+  opacity: 0.7;
+  transition: transform 240ms var(--sr-m-ease-out), opacity 240ms;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-tick {
+  position: absolute;
+  bottom: 10px;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  background: var(--sr-ink-dim);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-drag] :is(.sr-lamp-fill, .sr-lamp-gripline) {
+  transition: none;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-grip {
+  transform: scaleX(1.5);
+  opacity: 1;
+  transition: transform 90ms var(--sr-m-ease-out), opacity 90ms;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-tick {
+  opacity: 0.5;
+}
+/* The grip rides 8 px behind the fill edge, so a resting tick reads as a second grip. */
+[data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-tick[data-hit] {
+  opacity: 0;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  padding: 8px 16px 0;
+  pointer-events: none;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-small] .sr-lamp-text {
+  padding-top: 5px;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-small] .sr-lamp-grip {
+  bottom: 4px;
+  height: 12px; /* under the digits, never across them */
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-level {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 24px;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-card {
+  position: absolute;
+  top: -60px;
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 52px;
+  border-radius: var(--sr-radius-key);
+  background: var(--sr-key);
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
+  font-size: 28px;
+  font-weight: 700;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--sr-m-ease-out);
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-card[data-show] {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+/* On the heading row, right of "Lights" (ends about 72 px in): an overlay, so nothing moves. */
+[data-kiosk-theme="sunroom"] .sr-lamp-error {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  max-width: calc(100% - 96px);
+  overflow: hidden;
+  background: var(--sr-tray); /* a lamp's light may run under it: keep the words on the checked ground */
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-kiosk-theme="sunroom"] .sr-lamp,
+  [data-kiosk-theme="sunroom"] .sr-lamp-fill,
+  [data-kiosk-theme="sunroom"] .sr-lamp-gripline,
+  [data-kiosk-theme="sunroom"] .sr-lamp-grip,
+  [data-kiosk-theme="sunroom"] .sr-lamp-tick,
+  [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-grip,
+  [data-kiosk-theme="sunroom"] .sr-lamp-card,
+  [data-kiosk-theme="sunroom"] .sr-lamp-card[data-show] {
+    transition: none;
+  }
+  [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-grip {
+    transform: none;
+  }
+  /* One short fade, every lamp together. */
+  [data-kiosk-theme="sunroom"] .sr-lamp-glow,
+  [data-kiosk-theme="sunroom"] .sr-lamp-glow[data-on="true"] {
+    transition: opacity 120ms linear;
+  }
+  [data-kiosk-theme="sunroom"] .sr-lamp-glow[data-held] {
+    transition: none;
+  }
+}

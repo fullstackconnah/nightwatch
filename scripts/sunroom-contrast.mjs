@@ -85,7 +85,7 @@ try {
   process.exit(1);
 }
 
-const { SUNROOM_STOPS, sunroomStateAt, sunroomT, sunroomShadows, sunroomCssVars } = ramp.mod;
+const { SUNROOM_STOPS, sunroomStateAt, sunroomT, sunroomShadows, sunroomCssVars, lampLight } = ramp.mod;
 
 const failures = [];
 
@@ -629,6 +629,11 @@ console.log(JSON.stringify(out));`], { cwd: process.cwd(), maxBuffer: 32 * 1024 
     for (const [g, bg] of Object.entries(grounds)) for (const fg of ["ink", "inkDim", "inkFaint", "accent", "ok", "warn", "bad"]) pairs.push([`${fg} on ${g}`, p[fg], bg, AA]);
     const lit = over(p.sunlit, grounds.key, Number(p.onRest));
     pairs.push(["ink on lit key", p.ink, lit, AA], ["dot on lit key", p.ink, lit, 3], ["bad on lit key", p.bad, lit, AA]);
+    // Lamp keys: name and level sit on the fill (any hue, or sunlit when unknown); the grip is ink at 0.7 over it.
+    // Their unfilled face, the value card (ink on key) and the flat unavailable key (tray) are the pairs above.
+    const fills = [["sunlit", p.sunlit]];
+    for (let h = 0; h < 360; h += 5) for (const s of [0, 50, 100]) fills.push(["any hue", lampLight(h, s, state.isDark)]);
+    for (const [kind, fill] of fills) pairs.push([`ink on lamp fill, ${kind}`, p.ink, fill, AA], [`grip on lamp fill, ${kind}`, over(p.ink, fill, 0.7), fill, 3]);
     for (const [name, fg, bg, need] of pairs) {
       const ratio = contrast(fg, bg);
       if (!worst[name] || ratio < worst[name].ratio) worst[name] = { ratio, need, label };

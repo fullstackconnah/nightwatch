@@ -61,3 +61,30 @@ describe("kiosk assistant: no outside fallback", () => {
     assert.deepEqual(fetched, []);
   });
 });
+
+// Voice names no wanted state: it still toggles the live one.
+describe("kiosk assistant: a light command", () => {
+  const realWs = globalThis.WebSocket;
+  afterEach(() => { globalThis.WebSocket = realWs; });
+  it("calls Home Assistant's toggle", async () => {
+    fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ homeassistant: { url: "http://ha.invalid:8123", token: "test-token" } }));
+    globalThis.WebSocket = class {
+      onmessage?: (ev: { data: string }) => void;
+      constructor() { this.say({ type: "auth_required" }); }
+      say(msg: unknown) { queueMicrotask(() => this.onmessage?.({ data: JSON.stringify(msg) })); }
+      send(raw: string) {
+        this.say((JSON.parse(raw) as { type: string }).type === "auth" ? { type: "auth_ok" } : { type: "result", id: 1, success: true, result: [] });
+      }
+      close() {}
+    } as unknown as typeof WebSocket;
+    const desk = { entity_id: "light.desk", state: "on", attributes: { friendly_name: "Desk lamp", supported_color_modes: ["onoff"] } };
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const p = new URL(String(url)).pathname;
+      fetched.push(p);
+      return Response.json(p === "/api/states" ? [desk] : p.startsWith("/api/states/") ? desk : []);
+    }) as typeof fetch;
+    const res = await ask("turn off the desk lamp");
+    assert.equal(((await res.json()) as { ok: boolean }).ok, true);
+    assert.deepEqual(fetched.filter((p) => p.startsWith("/api/services/")), ["/api/services/light/toggle"]);
+  });
+});
