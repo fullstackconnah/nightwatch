@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHIME_GAP_MS, chimeDue, playChime, releaseVelocity, rubberband, sheetDragY, sheetExitFrame, shouldDismiss, unlockAudio } from "./sunroom-overlays.ts";
+import { CHIME_GAP_MS, chimeDue, collapseStart, flickEasing, sheetDragRaw, playChime, releaseVelocity, rubberband, sheetDragY, sheetExitFrame, shouldDismiss, unlockAudio } from "./sunroom-overlays.ts";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 const noComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -133,12 +133,12 @@ describe("sheet slide-out (fix round 1, item 1)", () => {
   it("a dismissing release keeps the dragged offset and every Sunroom close slides before onClose", () => {
     const grab = noComments(read("src/components/kiosk/kiosk-sheet-grabber.tsx"));
     const end = grab.slice(grab.indexOf("const end ="), grab.indexOf("return (", grab.indexOf("const end =")));
-    assert.ok(end.indexOf("shouldDismiss") < end.indexOf('panel.style.transform = ""'), "the offset is cleared only on the non-dismiss path");
+    assert.ok(end.indexOf("shouldDismiss") < end.indexOf("settle(r.panel)"), "the offset is cleared only on the non-dismiss path");
     assert.match(end, /else/);
     for (const f of ["kiosk-timers", "kiosk-climate-auto-off"]) {
       const src = noComments(read(`src/components/kiosk/${f}.tsx`));
       const rc = src.slice(src.indexOf("function requestClose"));
-      assert.match(rc, /slideSheetOut\(node, onClose\)/);
+      assert.match(rc, /slideSheetOut\(node, onClose, v\)/);
       assert.ok(rc.indexOf("slideSheetOut") < rc.indexOf("containerCollapse"), "slide replaces the collapse under Sunroom");
     }
   });
@@ -170,5 +170,60 @@ describe("fix round 2: sheet height, DS type scale, climate echo, downloads corn
   it("F4: nothing is fixed over the header any more, so no downloads reserve narrows the rail", () => {
     assert.doesNotMatch(read("src/app/globals.css"), /data-kiosk-downloads/);
     assert.doesNotMatch(read("src/components/kiosk/kiosk-downloads.tsx"), /data-kiosk-downloads/);
+  });
+});
+
+describe("sheets that follow the hand (P3)", () => {
+  const src = (f: string) => readFileSync(join(process.cwd(), f), "utf8");
+
+  it("C9: a flick close starts at the finger's speed, within 10%", () => {
+    for (const [v, distance] of [[0.5, 400], [1.2, 420], [2, 600]]) {
+      const y1 = Number(/^cubic-bezier\(0\.3, ([\d.]+), 0\.5, 1\)$/.exec(flickEasing(v, 260, distance)!)![1]);
+      const startPxPerMs = (y1 / 0.3) * (distance / 260); // a bezier's initial slope is y1/x1
+      assert.ok(Math.abs(startPxPerMs - v) <= v * 0.1, `${v} vs ${startPxPerMs}`);
+    }
+  });
+  it("y1 is clamped at both ends", () => {
+    assert.equal(flickEasing(50, 260, 100), "cubic-bezier(0.3, 1, 0.5, 1)");
+    assert.equal(flickEasing(-2, 260, 400), "cubic-bezier(0.3, 0, 0.5, 1)");
+    assert.equal(flickEasing(0, 260, 400), "cubic-bezier(0.3, 0, 0.5, 1)");
+  });
+  it("no distance left, or no finger (a button close), keeps the house easing", () => {
+    assert.equal(flickEasing(1, 260, 0), null);
+    assert.equal(flickEasing(1, 260, -3), null);
+    assert.equal(flickEasing(undefined, 260, 400), null);
+  });
+  it("a re-grab carries on from the live offset, above or below rest", () => {
+    for (const y of [-40, -3, 0, 12, 300]) {
+      assert.ok(Math.abs(sheetDragY(sheetDragRaw(y, 600), 600) - y) < 0.001, String(y));
+    }
+    assert.equal(sheetDragRaw(0, 0), 0);
+  });
+  it("a collapse starts from the live rect and opacity; other themes start full size as today", () => {
+    const rest = { left: 100, top: 50, width: 400, height: 200 };
+    assert.deepEqual(collapseStart(rest, null), { transform: "none", opacity: 1 });
+    assert.deepEqual(collapseStart(rest, { left: 150, top: 70, width: 200, height: 100, opacity: 0.4 }), {
+      transform: "translate(50px, 20px) scale(0.5, 0.5)",
+      opacity: 0.4,
+    });
+    assert.deepEqual(collapseStart({ left: 0, top: 0, width: 0, height: 0 }, { left: 0, top: 0, width: 0, height: 0, opacity: 1 }), {
+      transform: "translate(0px, 0px) scale(1, 1)",
+      opacity: 1,
+    });
+  });
+  it("only Sunroom sheets skip the grow-from-button entrance, and only Sunroom collapses from the live rect", () => {
+    const motion = src("src/lib/kiosk-motion.ts");
+    assert.match(motion, /closest\('\[data-kiosk-theme="sunroom"\] \[data-sr-overlay="sheet"\]'\)\) return null/);
+    assert.match(motion, /closest\('\[data-kiosk-theme="sunroom"\]'\)/);
+  });
+  it("the grabber passes the finger speed on, never dismisses on a system cancel and cannot catch a closing sheet", () => {
+    const grab = src("src/components/kiosk/kiosk-sheet-grabber.tsx");
+    assert.match(grab, /onDismiss\(v\)/);
+    assert.match(grab, /onPointerCancel=\{cancel\}/);
+    assert.doesNotMatch(/const cancel = [\s\S]*?\n  \};/.exec(grab)![0], /onDismiss/);
+    assert.match(grab, /closing\.has\(panel\)/);
+    for (const f of ["kiosk-climate-auto-off", "kiosk-timers", "kiosk-list"]) {
+      assert.match(src(`src/components/kiosk/${f}.tsx`), /slideSheetOut\(node, onClose, v\)/, f);
+    }
   });
 });

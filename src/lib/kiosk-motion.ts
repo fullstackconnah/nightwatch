@@ -11,6 +11,7 @@
    library, per PRODUCT.md's no-new-deps rule. */
 
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { collapseStart } from "./sunroom-overlays.ts";
 
 /* These five are MIRRORED as custom properties by the KIOSK MOTION VOCABULARY
    block at the end of src/app/globals.css (--kiosk-move-ms, --kiosk-fade-ms,
@@ -285,6 +286,8 @@ export function flipOutTo(source: HTMLElement, targetRect: DOMRect, durationMs =
  */
 export function containerExpand(panel: HTMLElement, fromRect: DOMRect): Animation | null {
   if (prefersReducedMotion()) return null;
+  // A Sunroom sheet enters and leaves by the bottom edge (its CSS rise), never out of the button that opened it.
+  if (panel.closest('[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"]')) return null;
 
   const panelRect = panel.getBoundingClientRect();
   const dx = fromRect.left - panelRect.left;
@@ -330,6 +333,10 @@ export function containerExpand(panel: HTMLElement, fromRect: DOMRect): Animatio
 export function containerCollapse(panel: HTMLElement, toRect: DOMRect): Animation | null {
   if (prefersReducedMotion()) return null;
 
+  // Sunroom: closed while still opening, it leaves from where it is, not from full size. Read before the cancel below.
+  const live = panel.closest('[data-kiosk-theme="sunroom"]')
+    ? { ...panel.getBoundingClientRect().toJSON(), opacity: Number(getComputedStyle(panel).opacity) }
+    : null;
   panel.getAnimations().forEach((a) => a.cancel());
   const panelRect = panel.getBoundingClientRect();
   const dx = toRect.left - panelRect.left;
@@ -337,10 +344,11 @@ export function containerCollapse(panel: HTMLElement, toRect: DOMRect): Animatio
   const sx = panelRect.width > 0 ? toRect.width / panelRect.width : 1;
   const sy = panelRect.height > 0 ? toRect.height / panelRect.height : 1;
 
+  const from = collapseStart(panelRect, live);
   return panel.animate(
     [
-      { transform: "none", opacity: 1, transformOrigin: "top left" },
-      { opacity: 1, offset: 0.55, transformOrigin: "top left" },
+      { ...from, transformOrigin: "top left" },
+      { opacity: from.opacity, offset: 0.55, transformOrigin: "top left" },
       { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0, transformOrigin: "top left" },
     ],
     { duration: KIOSK_POP_MS, easing: KIOSK_EASE_OUT, fill: "forwards" },

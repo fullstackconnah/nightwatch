@@ -451,19 +451,20 @@ const unitOf = (l: Pick<SunroomLight, "lightX" | "lightY">) => {
 };
 
 /** The six shadow levels (bevel, well, control, contact, pane, float). Pane is the kiosk twin: a 1 px crease at
- *  0.3 x the shadow alpha, the dark cast along the light vector and the light cast on its exact negation. */
+ *  0.3 x the shadow alpha, the dark cast along the light vector and the light cast on its exact negation. Float has no light cast. */
 export function sunroomShadows(l: SunroomLight) {
   const u = unitOf(l);
   const b = { x: Math.round(u.x) || 0, y: Math.round(u.y) || 0 };
   const sh = (a: number) => rgbaOf(l.shadowRgb, a);
   const hi = (a: number) => rgbaOf(l.highlightRgb, a);
-  const twin = (s: number) =>
-    `0px 0px 0px 1px ${sh(l.shadowA * 0.3)}, ${r1(l.lightX * s)}px ${r1(l.lightY * s)}px ${r1(l.blur * s)}px ${sh(l.shadowA)}, ${r1(-l.lightX * s)}px ${r1(-l.lightY * s)}px ${r1(l.blur * s)}px ${hi(l.highlightA)}`;
+  const cast = (s: number) =>
+    `0px 0px 0px 1px ${sh(l.shadowA * 0.3)}, ${r1(l.lightX * s)}px ${r1(l.lightY * s)}px ${r1(l.blur * s)}px ${sh(l.shadowA)}`;
+  const twin = (s: number) => `${cast(s)}, ${r1(-l.lightX * s)}px ${r1(-l.lightY * s)}px ${r1(l.blur * s)}px ${hi(l.highlightA)}`;
   return {
     control: `${r1(l.lightX * 0.5)}px ${r1(l.lightY * 0.5)}px ${r1(l.blur * 0.7)}px ${sh(l.shadowA * 0.6)}, ${r1(u.x)}px ${r1(u.y)}px 2px ${sh(l.shadowA * 0.5)}`,
     contact: `${r1(u.x)}px ${r1(u.y)}px 2px ${sh(l.shadowA * 0.45)}`,
     pane: twin(1),
-    float: twin(1.5), // floats carry the pane's twin at 1.5x the length
+    float: cast(1.5), // the pane's dark cast at 1.5x; no light half, it glowed white round pop-ups (owner)
     bevel: `inset ${b.x}px ${b.y}px 0 0 ${hi(l.highlightA * 0.9)}, inset ${-b.x || 0}px ${-b.y || 0}px 0 0 ${sh(l.shadowA * 0.3)}`,
     well: `inset ${r1(u.x * 2)}px ${r1(u.y * 2)}px ${r1(l.blur * 0.35)}px ${sh(l.shadowA * 0.55)}, inset ${-b.x || 0}px ${-b.y || 0}px 0 0 ${hi(l.highlightA * 0.6)}`,
   };

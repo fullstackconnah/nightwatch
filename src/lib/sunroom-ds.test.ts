@@ -60,6 +60,15 @@ describe("pure functions", () => {
     assert.match(s.float, /10\.5px 10\.5px 21px/);
     assert.match(s.contact, /^0\.7px 0\.7px 2px rgba\(163,177,198,0\.25\)$/);
   });
+  it("float shadow has no light half at any stop: the crease and the dark cast only (no white glow round pop-ups)", () => {
+    for (const t of tokens.color.themes as { id: string }[]) {
+      const { light } = atStop(t.id);
+      const sh = sunroomShadows(light);
+      assert.equal(sh.float.split("px rgba").length - 1, 2, t.id);
+      assert.equal(sh.float.includes(`rgba(${light.highlightRgb.replaceAll(" ", "")},`), false, `${t.id} highlight`);
+      assert.equal(sh.pane.split("px rgba").length - 1, 3, `${t.id} pane keeps its light half`);
+    }
+  });
   it("sunroomPress: 2px along the unit light vector, no NaN at zero", () => {
     assert.deepEqual(sunroomPress({ ...SUNROOM_STOPS[3].light }), { x: 0, y: 2 });
     assert.deepEqual(sunroomPress({ ...SUNROOM_STOPS[3].light, lightX: 0, lightY: 0 }), { x: 0, y: 0 });

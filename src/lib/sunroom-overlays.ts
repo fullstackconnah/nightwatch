@@ -11,6 +11,29 @@ export function sheetDragY(raw: number, h: number): number {
   return raw < 0 ? rubberband(raw, h) : raw;
 }
 
+/** The finger travel that puts the sheet at offset `y`: sheetDragY backwards, so a caught sheet does not jump. */
+export function sheetDragRaw(y: number, h: number): number {
+  return y < 0 ? (y * h) / (0.55 * (h + y)) : y;
+}
+
+export const SHEET_SETTLE_MS = 320;
+
+/** A flick close starts at the finger's speed (`v` px/ms over `distance` px left). Null keeps the house ease-out: a button close, or nowhere to go. */
+export function flickEasing(v: number | undefined, ms: number, distance: number): string | null {
+  if (typeof v !== "number" || !(distance > 0)) return null;
+  return `cubic-bezier(0.3, ${Math.min(1, Math.max(0, (0.3 * v * ms) / distance))}, 0.5, 1)`;
+}
+
+type Box = { left: number; top: number; width: number; height: number };
+
+/** First collapse frame, relative to the panel at rest (transform-origin top left). `live` is where it is mid-entrance; null = full size. */
+export function collapseStart(rest: Box, live: (Box & { opacity: number }) | null): { transform: string; opacity: number } {
+  if (!live) return { transform: "none", opacity: 1 };
+  const sx = rest.width > 0 ? live.width / rest.width : 1;
+  const sy = rest.height > 0 ? live.height / rest.height : 1;
+  return { transform: `translate(${live.left - rest.left}px, ${live.top - rest.top}px) scale(${sx}, ${sy})`, opacity: live.opacity };
+}
+
 /** Dismiss past 40% of the height or on a quick downward flick; never on an upward pull (bundle.js:289). */
 export function shouldDismiss(dy: number, h: number, v: number): boolean {
   return dy > 0 && (dy > 0.4 * h || v > 0.11);
