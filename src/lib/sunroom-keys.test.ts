@@ -40,8 +40,27 @@ describe("H: a dot only when on", () => {
   });
 });
 
+describe("H: a busy scene key stays a key", () => {
+  it("keeps its spinner when disabled", () => {
+    assert.match(board, /button\.sr-chip:disabled:not\(\[aria-busy="true"\]\) \.sr-pip/);
+  });
+  it("keeps its key face and shadow when disabled", () => {
+    assert.match(board, /button\.sr-chip\[aria-busy="true"\]:disabled[^{]*\{\s*background: var\(--sr-key\);\s*box-shadow: var\(--sr-shadow-bevel\)/);
+    assert.match(board, /button\.sr-chip\[aria-busy="true"\]:disabled[^{]*::before\s*\{\s*opacity: 1/);
+  });
+});
+
+describe("S: a pressed sheet button is still under reduced motion", () => {
+  it("the reduced-motion selector is as specific as the press rule", () => {
+    const reduced = board.slice(board.indexOf("prefers-reduced-motion"));
+    assert.match(reduced, /\[data-sr-overlay="sheet"\] button\.kiosk-press:not\(\.sr-switch\):active:not\(:disabled\) \{\s*transform: none/);
+  });
+});
+
 describe("J: when Today is one line", () => {
-  const quiet = { nothingOn: true, playing: false, stale: false };
+  const quiet = { nothingOn: true, playing: false, stale: false, loading: false };
+  it("an agenda still loading", () => assert.equal(C.todayOneLine({ ...quiet, loading: true }), false));
+  it("the display passes the agenda loading state through", () => assert.match(read("src/components/kiosk/kiosk-display.tsx"), /todayOneLine\(\{[^}]*loading: agenda\.loading/));
   it("nothing on, nothing playing, agenda fresh", () => assert.equal(C.todayOneLine(quiet), true));
   it("something on", () => assert.equal(C.todayOneLine({ ...quiet, nothingOn: false }), false));
   it("something playing", () => assert.equal(C.todayOneLine({ ...quiet, playing: true }), false));

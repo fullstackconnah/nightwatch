@@ -379,16 +379,19 @@ function ServerLine({ mode, registerRef, hideRunning }: { mode: KioskViewMode; r
   // updating is a lie told slowly — it visually claims liveness the data no
   // longer has.
   const breathing = health.status === "ready";
+  const count = (
+    <>
+      <span className="dot dot-running" aria-hidden />
+      <span data-sr-live>{health.data.running}</span>
+      <span className={cn("microlabel", breathing && "kiosk-breathe")} data-sr-tone={breathing ? "ok" : undefined}>
+        running
+      </span>
+    </>
+  );
   return full ? (
     <div ref={registerRef} className="flex items-center gap-1.5 font-mono text-xs text-ink-dim">
       {/* Hidden, not removed: the node keeps its size for the view change. */}
-      <span className={hideRunning ? (health.status === "ready-stale" ? "hidden" : "invisible flex items-center gap-1.5") : "contents"}>
-          <span className="dot dot-running" aria-hidden />
-          <span data-sr-live>{health.data.running}</span>
-          <span className={cn("microlabel", breathing && "kiosk-breathe")} data-sr-tone={breathing ? "ok" : undefined}>
-            running
-          </span>
-      </span>
+      {hideRunning ? <span className={health.status === "ready-stale" ? "hidden" : "invisible flex items-center gap-1.5"}>{count}</span> : count}
       {health.status === "ready-stale" && <StaleTag />}
     </div>
   ) : (

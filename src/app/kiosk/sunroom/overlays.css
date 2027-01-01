@@ -132,9 +132,12 @@
 [data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] [data-sr-face]::after {
   content: "";
   position: absolute;
-  inset: 100% 0 auto;
+  /* -1 px: out over the face's border, and 1 px up to hide the bevel line at the join. */
+  inset: calc(100% - 1px) -1px auto;
   height: 100vh;
   background: inherit;
+  border-left: inherit;
+  border-right: inherit;
 }
 @keyframes sr-sheet-in {
   from { transform: translateY(100%); }

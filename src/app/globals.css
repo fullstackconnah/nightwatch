@@ -1013,7 +1013,8 @@ body {
       rgba(22, 26, 34, 0) 68%
     );
 }
-[data-kiosk-theme="sunroom"] button {
+/* Not the board's chip keys: board.css gives them --sr-radius-key. */
+[data-kiosk-theme="sunroom"] button:not(.grid-cols-12 :is(.sr-chip, .sr-btn):not([role="dialog"] *)) {
   border-radius: 0.875rem !important;
 }
 

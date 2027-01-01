@@ -500,6 +500,7 @@ function BriefingCard({ briefing }: { briefing: ReturnType<typeof useKioskBriefi
 
 /** The agenda's one home on Standard: at most 3 rows and one "and N more" row. 0 px (no node) when there is nothing to say. */
 function CalendarSection({ agenda: { view, failed } }: { agenda: KioskAgenda }) {
+  const sr = useKioskTheme() === "sunroom";
   if (!view && !failed) return null;
   return (
     <section data-calendar-section="">
@@ -508,13 +509,13 @@ function CalendarSection({ agenda: { view, failed } }: { agenda: KioskAgenda }) 
         <ul className="space-y-1 text-sm">
           {view.rows.map((r) => (
             <li key={r.id} data-agenda-row="" className="flex items-baseline gap-2">
-              <span className="w-16 shrink-0 text-xs text-ink-faint">{r.day}</span>
+              <span className={`${sr ? "w-22" : "w-16"} shrink-0 text-xs text-ink-faint`}>{r.day}</span>
               <span className={`w-20 shrink-0 font-mono ${r.now ? "text-ink" : "text-ink-dim"}`}>{r.time}</span>
               <span className={`min-w-0 truncate ${r.dim ? "text-ink-dim" : "text-ink"}`}>{r.title}</span>
               {r.till && <span className="shrink-0 text-xs text-ink-faint">{r.till}</span>}
             </li>
           ))}
-          {view.more && <li data-agenda-more="" className="pl-[4.5rem] text-ink-dim">{view.more}</li>}
+          {view.more && <li data-agenda-more="" className={`${sr ? "pl-24" : "pl-[4.5rem]"} text-ink-dim`}>{view.more}</li>}
         </ul>
       )}
     </section>
@@ -539,7 +540,7 @@ export function KioskDisplay({ period }: { period: KioskPeriod }) {
   // S4: a quiet Sunroom day is one line. The pill reports itself, so there is no second poll.
   const sr = useKioskTheme() === "sunroom";
   const [playing, setPlaying] = useState(false);
-  const oneLine = sr && todayOneLine({ nothingOn, playing, stale: !!agenda.stale });
+  const oneLine = sr && todayOneLine({ nothingOn, playing, stale: !!agenda.stale, loading: agenda.loading });
 
   return (
     <>

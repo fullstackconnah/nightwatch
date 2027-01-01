@@ -26,7 +26,7 @@ export const sideMaterial = (scenes: number): "tray" | "slab" => (scenes > 0 ? "
 /** The count is not drawn in Sunroom (it moves to the group label); the stale note is. */
 export const headNote = (sr: boolean, stale: boolean, note: string): string | undefined => (sr && !stale ? undefined : note);
 export const groupLabel = (label: string, count: string): string => `${label}, ${count}`;
-export const todayOneLine = (s: { nothingOn: boolean; playing: boolean; stale: boolean }): boolean => s.nothingOn && !s.playing && !s.stale;
+export const todayOneLine = (s: { nothingOn: boolean; playing: boolean; stale: boolean; loading: boolean }): boolean => s.nothingOn && !s.playing && !s.stale && !s.loading;
 export const runningHidden = (sr: boolean, mode: "full" | "glance", hideRunning: boolean): boolean => hideRunning || (sr && mode === "full");
 export const autoOffDrawn = (sr: boolean, enabled: boolean, view: { text: string; tone: string }): string =>
   sr && enabled && view.tone === "accent" ? `Off at ${view.text}` : view.text;
