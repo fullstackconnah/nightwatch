@@ -6,66 +6,105 @@
 
 import { useRef, type PointerEvent, type RefObject } from "react";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
-import { releaseVelocity, sheetDragY, sheetExitFrame, shouldDismiss } from "@/lib/sunroom-overlays";
+import { SHEET_SETTLE_MS, flickEasing, releaseVelocity, sheetDragRaw, sheetDragY, sheetExitFrame, shouldDismiss } from "@/lib/sunroom-overlays";
 
-/** Sunroom only: slide the sheet down over --sr-m-slide (a 180 ms fade under reduced motion), then call `done` once. From the
- *  inline offset a drag left, so a dismissing release carries on from where the finger let go. False elsewhere: the caller closes as before. */
-export function slideSheetOut(panel: HTMLElement, done: () => void): boolean {
+const closing = new WeakSet<HTMLElement>(); // a closing sheet finishes: it cannot be caught
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const easeOut = (el: HTMLElement) => getComputedStyle(el).getPropertyValue("--sr-m-ease-out").trim() || "ease-out";
+
+/** Where the sheet is on screen right now, mid-rise or mid-settle included. */
+function liveY(panel: HTMLElement): number {
+  const t = getComputedStyle(panel).transform;
+  return t && t !== "none" ? new DOMMatrixReadOnly(t).m42 : 0;
+}
+
+/** Sunroom only: slide the sheet down over --sr-m-slide (a 180 ms fade under reduced motion), then call `done` once. From its
+ *  live offset; `v` (px/ms) is a flick's speed, absent for a button close. False elsewhere: the caller closes as before. */
+export function slideSheetOut(panel: HTMLElement, done: () => void, v?: number): boolean {
   if (!panel.closest('[data-kiosk-theme="sunroom"]')) return false;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = reducedMotion();
   const cs = getComputedStyle(panel);
   const ms = reduced ? 180 : parseFloat(cs.getPropertyValue("--sr-m-slide")) || 260;
-  const easing = cs.getPropertyValue("--sr-m-ease-out").trim() || "ease-out";
   let fired = false;
   const fire = () => {
     if (fired) return;
     fired = true;
     done();
   };
+  closing.add(panel);
+  const y = liveY(panel);
+  const exit = sheetExitFrame(reduced);
+  const easing = reduced ? "ease" : (flickEasing(v, ms, panel.offsetHeight - y) ?? easeOut(panel));
   panel.style.transition = "none";
-  panel.animate(sheetExitFrame(reduced), { duration: ms, easing: reduced ? "ease" : easing, fill: "forwards" }).finished.catch(() => {}).finally(fire);
+  panel.animate(reduced ? exit : [{ transform: `translateY(${y}px)` }, exit as Keyframe], { duration: ms, easing, fill: "forwards" }).finished.catch(() => {}).finally(fire);
   window.setTimeout(fire, ms + 80); // an unmount race can leave `finished` unresolved; the sheet must still close
   return true;
 }
 
-export function SunSheetGrabber({ panelRef, onDismiss }: { panelRef: RefObject<HTMLElement | null>; onDismiss: () => void }) {
+/** Let go without closing: back to rest from where the finger left it, no bounce (at once under reduced motion). */
+function settle(panel: HTMLElement) {
+  const from = panel.style.transform;
+  panel.style.transform = "";
+  if (!from || reducedMotion()) {
+    panel.style.transition = "";
+    return;
+  }
+  panel
+    .animate([{ transform: from }, { transform: "none" }], { duration: SHEET_SETTLE_MS, easing: easeOut(panel) })
+    .finished.then(() => (panel.style.transition = ""))
+    .catch(() => {}); // caught again mid-settle
+}
+
+export function SunSheetGrabber({ panelRef, onDismiss }: { panelRef: RefObject<HTMLElement | null>; onDismiss: (v?: number) => void }) {
   const sunroom = useKioskTheme() === "sunroom";
   const drag = useRef<{ id: number; y0: number; h: number; dy: number; pts: [number, number][] } | null>(null);
   if (!sunroom) return null;
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     const panel = panelRef.current;
-    if (drag.current || !panel) return;
-    drag.current = { id: e.pointerId, y0: e.clientY, h: panel.offsetHeight, dy: 0, pts: [[e.timeStamp, 0]] };
+    if (drag.current || !panel || closing.has(panel)) return;
+    const h = panel.offsetHeight;
+    const y = liveY(panel);
+    const raw = sheetDragRaw(y, h);
+    drag.current = { id: e.pointerId, y0: e.clientY - raw, h, dy: y, pts: [[e.timeStamp, raw]] };
     e.currentTarget.setPointerCapture(e.pointerId);
     panel.style.transition = "none";
+    panel.style.transform = y ? `translateY(${y}px)` : "";
+    // Hold it where it was caught. Reduced motion has only the opacity fade, which the drag does not fight.
+    if (!reducedMotion()) panel.getAnimations().forEach((a) => a.cancel());
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     const panel = panelRef.current;
-    if (!d || !panel || e.pointerId !== d.id) return;
+    if (!d || !panel || e.pointerId !== d.id || closing.has(panel)) return;
     const raw = e.clientY - d.y0;
     d.dy = sheetDragY(raw, d.h);
     d.pts.push([e.timeStamp, raw]);
     if (d.pts.length > 5) d.pts.shift();
     panel.style.transform = `translateY(${d.dy}px)`;
   };
-  const end = (e: PointerEvent<HTMLDivElement>) => {
+  /** The drag this pointer owns, ended; null for another finger, or when the sheet started closing under it. */
+  const release = (id: number) => {
     const d = drag.current;
-    const panel = panelRef.current;
-    if (!d || e.pointerId !== d.id) return;
+    if (!d || id !== d.id) return null;
     drag.current = null;
-    if (!panel) return;
-    const v = releaseVelocity(d.pts, e.timeStamp);
-    if (shouldDismiss(d.dy, d.h, v)) onDismiss(); // keeps the dragged offset: the close slides on from here
-    else {
-      panel.style.transition = "";
-      panel.style.transform = "";
-    }
+    const panel = panelRef.current;
+    return panel && !closing.has(panel) ? { d, panel } : null;
+  };
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    const r = release(e.pointerId);
+    if (!r) return;
+    const v = releaseVelocity(r.d.pts, e.timeStamp);
+    if (shouldDismiss(r.d.dy, r.d.h, v)) onDismiss(v); // keeps the offset: the close slides on from here
+    else settle(r.panel);
+  };
+  const cancel = (e: PointerEvent<HTMLDivElement>) => {
+    const r = release(e.pointerId);
+    if (r) settle(r.panel); // the system took the touch: never a dismissal
   };
 
   return (
-    <div className="sr-sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} aria-hidden>
+    <div className="sr-sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={cancel} aria-hidden>
       <span className="sr-grabber" />
     </div>
   );

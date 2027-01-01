@@ -359,12 +359,12 @@ function KioskTimersOverlay({
   // place so each gets the same collapse-then-unmount behaviour. With no
   // originRect this is exactly today's `onClose()` — byte-identical, since
   // this overlay has no animation to skip in that case.
-  function requestClose() {
+  function requestClose(v?: number) {
     if (closingRef.current) return;
     closingRef.current = true;
 
     const node = dialogRef.current;
-    if (node && slideSheetOut(node, onClose)) return; // Sunroom: slide down, then close (after any guard above)
+    if (node && slideSheetOut(node, onClose, v)) return; // Sunroom: slide down, then close (after any guard above)
     if (originRect && node) {
       const fireClose = () => {
         if (closeFiredRef.current) return;
@@ -431,7 +431,7 @@ function KioskTimersOverlay({
     <div
       data-sr-overlay="sheet"
       className="fixed inset-0 z-50 flex items-center justify-center bg-bg/90 px-4 py-6 backdrop-blur-sm"
-      onClick={requestClose}
+      onClick={() => requestClose()}
       // Same gap as kiosk-pin-pad.tsx's backdrop, plus one: this backdrop
       // DOES close on click (unchanged — see onClick above), but a
       // mousedown/touchdown that doesn't resolve into a click on this same
@@ -467,7 +467,7 @@ function KioskTimersOverlay({
           </div>
           <button
             type="button"
-            onClick={requestClose}
+            onClick={() => requestClose()}
             aria-label="Close"
             className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-md text-ink-dim outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-accent"
           >

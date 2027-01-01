@@ -287,11 +287,11 @@ export function KioskListSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function requestClose() {
+  function requestClose(v?: number) {
     if (closingRef.current) return;
     closingRef.current = true;
     const node = dialogRef.current;
-    if (node && slideSheetOut(node, onClose)) return;
+    if (node && slideSheetOut(node, onClose, v)) return;
     if (originRect && node) {
       const fire = () => {
         if (closeFiredRef.current) return;
@@ -461,7 +461,7 @@ export function KioskListSheet({
       <div
         data-sr-overlay="sheet"
         className="fixed inset-0 z-50 flex items-center justify-center bg-bg/90 px-4 py-6 backdrop-blur-sm"
-        onClick={requestClose}
+        onClick={() => requestClose()}
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) e.preventDefault(); // same guard as the timers scrim
         }}
@@ -488,7 +488,7 @@ export function KioskListSheet({
             <button
               ref={closeRef}
               type="button"
-              onClick={requestClose}
+              onClick={() => requestClose()}
               aria-label="Close"
               className={cn("-mr-2.5 flex h-11 w-11 items-center justify-center rounded-md text-ink-dim outline-none hover:text-ink", keyed && "focus-visible:ring-1 focus-visible:ring-accent")}
             >
