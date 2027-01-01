@@ -221,3 +221,40 @@ describe("N9 odometer", () => {
     }
   });
 });
+
+describe("number face (Nunito)", () => {
+  const css = (f: string) => read(f).replace(/\r\n/g, "\n");
+  it("reading 800, figure 800, meta 700, clock stays 500", () => {
+    const got = Object.fromEntries([...css("tokens.css").matchAll(/--sr-type-(clock|reading|figure|meta): (\d+) /g)].map((m) => [m[1], m[2]]));
+    assert.deepEqual(got, { clock: "500", reading: "800", figure: "800", meta: "700" });
+  });
+  it("the board clock keeps weight 500 although it wears the reading style", () => {
+    assert.match(css("surface.css"), /\[data-hero="time"\] \{[^}]*font: var\(--sr-type-reading\);[^}]*font-weight: 500;/);
+  });
+  it("a face with no bold (Fragment Mono) is never faked bold: every number style site opts out of synthesis", () => {
+    for (const f of ["surface.css", "overlays.css"]) {
+      const sites = [...css(f).matchAll(/\{[^{}]*font: var\(--sr-type-(?:reading|figure|meta)\);[^{}]*\}/g)];
+      assert.ok(sites.length, f);
+      for (const [block] of sites) assert.match(block, /font-synthesis-weight: none;/, `${f}: ${block}`);
+    }
+  });
+  it("the digit is centred in its reel cell", () => {
+    assert.match(css("board.css"), /\.kiosk-reel-window \{[^}]*text-align: center;/);
+  });
+});
+
+describe("climate numbers are bold under Sunroom only", () => {
+  const src = (f: string) => readFileSync(join(process.cwd(), "src/components/kiosk", f), "utf8");
+  it("one Sunroom rule gives the tile's and the modal's readings 800 without faking bold", () => {
+    const board = read("board.css").replace(/\r\n/g, "\n");
+    const scope = '[data-kiosk-theme="sunroom"] ';
+    const selectors = [".sr-climate-now", ".sr-climate-target", ".sr-climate-readout > .font-mono"].map((s) => scope + s).join(",\n");
+    assert.ok(board.includes(`${selectors} {\n  font-weight: 800;\n  font-synthesis-weight: none;\n}`));
+  });
+  it("the markup carries those hooks", () => {
+    const tile = src("kiosk-climate.tsx"), modal = src("kiosk-climate-modal.tsx");
+    assert.match(tile, /"sr-climate-now font-mono/);
+    assert.match(tile, /"sr-climate-target mt-0\.5 truncate font-mono/);
+    assert.match(modal, /"sr-climate-readout kiosk-defocus grid/);
+  });
+});

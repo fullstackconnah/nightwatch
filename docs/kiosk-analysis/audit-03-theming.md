@@ -21,7 +21,7 @@ Font tokens are a different story — `--font-sans` is **not** overridden by 5 o
 | lounge | ❌ (Inter) | ✅ `font-t-lounge` (Fraunces) | same pattern as journal |
 | folio | ✅ `font-t-folio-sans` | ✅ `font-t-folio-mono` | full |
 | slate | ✅ `font-t-slate-serif` | ✅ `font-t-slate-mono` | full |
-| sunroom | ✅ `font-t-sunroom-sans` | ✅ `font-t-sunroom-mono` | full |
+| sunroom | ✅ `font-t-sunroom-sans` | ✅ `font-t-nunito` | full |
 | aerogel | ✅ `font-t-aerogel-sans` | ✅ `font-t-aerogel-mono` | full |
 | bulletin | ✅ `font-t-bulletin-sans` | ✅ `font-t-bulletin-serif` | full |
 | understory | ✅ `font-t-understory-sans` | ✅ `font-t-understory-serif` | full |

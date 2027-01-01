@@ -2,7 +2,7 @@
    imports) so a node test can pin the order. Text: a sans row, then a serif
    row; Numerals: one mono row. In each row the theme's default leads, the rest
    run A to Z. A theme default of another kind (five themes put a serif face in
-   Numerals) joins the Numerals row, so it stays visible and resettable. */
+   Numerals, Sunroom a rounded sans) joins the Numerals row, so it stays visible and resettable. */
 type Kind = "sans" | "serif" | "mono";
 interface Face {
   id: string;

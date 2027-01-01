@@ -141,6 +141,15 @@
   display: inline-grid;
   overflow: clip;
   vertical-align: baseline;
+  text-align: center;
+}
+
+/* The climate readings are utility-class text, so the type tokens never reach them: weight only. */
+[data-kiosk-theme="sunroom"] .sr-climate-now,
+[data-kiosk-theme="sunroom"] .sr-climate-target,
+[data-kiosk-theme="sunroom"] .sr-climate-readout > .font-mono {
+  font-weight: 800;
+  font-synthesis-weight: none;
 }
 
 /* ---------- Keys outside the board: radar, dock, downloads and alerts ---------- */

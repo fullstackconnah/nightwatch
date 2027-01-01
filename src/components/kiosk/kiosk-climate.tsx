@@ -398,7 +398,7 @@ export function KioskClimateTile({
           )}
           <div
             className={cn(
-              "mt-0.5 truncate font-mono text-accent",
+              "sr-climate-target mt-0.5 truncate font-mono text-accent",
               // The range is ~11 glyphs against a single value's ~6, in a tile
               // whose width is already spoken for by two 56px nudge buttons —
               // one step down keeps it on its own line instead of truncating.

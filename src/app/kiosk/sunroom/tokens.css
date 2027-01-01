@@ -2,14 +2,14 @@
 [data-kiosk-theme="sunroom"] {
   /* type */
   --sr-font-sans: var(--font-sans), 'Quicksand', ui-rounded, system-ui, sans-serif;
-  --sr-font-mono: var(--font-mono), 'Red Hat Mono', ui-monospace, monospace;
+  --sr-font-mono: var(--font-mono), 'Nunito', ui-rounded, sans-serif;
   --sr-type-clock: 500 120px/1 var(--sr-font-mono);
   --sr-track-clock: -0.03em;
-  --sr-type-reading: 500 56px/1 var(--sr-font-mono);
+  --sr-type-reading: 800 56px/1 var(--sr-font-mono);
   --sr-track-reading: -0.02em;
-  --sr-type-figure: 600 40px/1 var(--sr-font-mono);
+  --sr-type-figure: 800 40px/1 var(--sr-font-mono);
   --sr-track-figure: -0.01em;
-  --sr-type-meta: 500 16px/20px var(--sr-font-mono);
+  --sr-type-meta: 700 16px/20px var(--sr-font-mono);
   --sr-track-meta: 0;
   --sr-type-title: 700 28px/34px var(--sr-font-sans);
   --sr-track-title: -0.01em;

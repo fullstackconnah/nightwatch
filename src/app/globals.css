@@ -984,7 +984,7 @@ body {
   --color-warn: var(--sr-warn);
   --color-bad: var(--sr-bad);
   --font-sans: var(--font-t-sunroom-sans), "Segoe UI", sans-serif;
-  --font-mono: var(--font-t-sunroom-mono), ui-monospace, monospace;
+  --font-mono: var(--font-t-nunito), "Segoe UI", sans-serif;
 
   /* THE GROUND WASH — the second material the same light falls on.
      The glance layout renders zero .panel elements by design (open ground,
