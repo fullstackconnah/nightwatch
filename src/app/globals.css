@@ -1112,6 +1112,10 @@ body {
     transform: translate3d(150%, 0, 0);
   }
 }
+/* The night clock replaces the whole surface: hold the clouds still behind it. */
+body:not(:has([data-mode])) .kiosk-sr-cloud {
+  animation-play-state: paused;
+}
 .kiosk-sr-cloud {
   position: absolute;
   border-radius: 9999px;

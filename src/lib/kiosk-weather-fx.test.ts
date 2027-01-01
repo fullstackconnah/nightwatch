@@ -5,6 +5,15 @@ import {
   isNightGlyph,
   FLASH_PEAK_ALPHA,
   PUDDLE,
+  RAIN_ZONE_SLOT,
+  cloudTexel,
+  easeFade,
+  easeWet,
+  fillStep,
+  nearZone,
+  pickBirth,
+  rainDrained,
+  splashEdges,
   WX_PRESETS,
   applyWxPreview,
   effectiveMmHr,
@@ -213,6 +222,17 @@ describe("photosensitivity and contrast", () => {
       assert.ok(d <= 0.05, `${g.name}: dL ${d.toFixed(4)}`);
     }
   });
+  it("night faint ink keeps 4.5:1 on the even floor, sheen plus streak, outside the flash", () => {
+    for (const g of SUNROOM_STOPS.filter((s) => s.dark).map((s) => s.palette)) {
+      if (contrast(rgb(g.inkFaint), rgb(g.bg)) < 4.5) continue;
+      for (const band of BANDS) {
+        const pp = puddleParams(band, false, true, 1280, 800);
+        const px = over(over(rgb(g.bg), GLOW, pp.sheenAlpha * pp.sheenFloor), STREAK.dark, rainParams(band, 0, 1280, 800).alphaNear.dark * pp.streakFloor);
+        const c = contrast(rgb(g.inkFaint), px);
+        assert.ok(c >= 4.5, `night inkFaint ${band}: ${c.toFixed(2)}`);
+      }
+    }
+  });
   it("ink and inkDim keep 4.5:1 under the stacked worst case, every band including storm", () => {
     let checked = 0;
     let worst = Infinity;
@@ -225,11 +245,17 @@ describe("photosensitivity and contrast", () => {
           const wet: WetBand = storm ? "heavy" : band;
           const pp = puddleParams(wet, storm, g.dark, 1280, 800);
           // Darkening marks go in at their maximum. The white day rings, sheen and flash only lighten, and
-          // these flat grounds have no y, so leaving them out is the strict reading. The dark sheen is 0 in the zones.
-          let px = rgb(g.bg);
-          if (storm && g.dark) px = over(px, GLOW, FLASH_PEAK_ALPHA.dark);
-          px = over(px, STREAK[mode], rainParams(wet, 0, 1280, 800).alphaNear[mode] * pp.streakFloor);
-          const c = contrast(rgb(g[inkName]), px);
+          // these flat grounds have no y, so leaving them out is the strict reading. The night floor is even (W7), so floorCells adds its sheen.
+          const streak = rainParams(wet, 0, 1280, 800).alphaNear[mode] * pp.streakFloor;
+          const at = (flash: number, sheen: number) => {
+            let px = rgb(g.bg);
+            if (flash) px = over(px, GLOW, flash);
+            if (sheen) px = over(px, GLOW, sheen);
+            return contrast(rgb(g[inkName]), over(px, STREAK[mode], streak));
+          };
+          const cells = [at(storm && g.dark ? FLASH_PEAK_ALPHA.dark : 0, 0)];
+          if (g.dark) cells.push(...floorCells(at, storm, pp.sheenAlpha * pp.sheenFloor));
+          const c = Math.min(...cells);
           // Only layers we add may fail; a ground that is already under AA is not ours.
           if (base >= 4.5) {
             assert.ok(c >= 4.5, `${g.name} ${inkName} ${band}: ${c.toFixed(2)} (base ${base.toFixed(2)})`);
@@ -244,6 +270,21 @@ describe("photosensitivity and contrast", () => {
     if (process.env.WX_REPORT) console.log(`contrast: ${checked} cells, worst ${worst.toFixed(2)}`);
   });
 });
+
+/** The night floor band (y/H 0.7 to 1) with and without a strike. The sheen ramps 0 to full down the
+ *  band; the lowest strike is centred at 0.4 H and its texture (0.8, 0.25, 0) is spent at 1.0 H. */
+function floorCells(at: (flash: number, sheen: number) => number, storm: boolean, sheenMax: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i <= 30; i++) {
+    const y = 0.7 + i / 100;
+    const sheen = (sheenMax * i) / 30;
+    const d = Math.min(1, (y - 0.4) / 0.6);
+    const tex = d < 0.5 ? 0.8 - 1.1 * d : 0.5 - 0.5 * d;
+    out.push(at(0, sheen));
+    if (storm) out.push(at(FLASH_PEAK_ALPHA.dark * tex, sheen));
+  }
+  return out;
+}
 
 /** The lab's glance rects at 1280 x 800: clock, sentence, light tiles, Admin. */
 const LAB_ZONES = new Float32Array([380, 96, 900, 286, 352, 492, 928, 596, 20, 724, 430, 788, 1150, 724, 1262, 788]);
@@ -262,7 +303,7 @@ describe("puddle line", () => {
     assert.equal(get("heavy", true, false).streakFloor, 0.3);
     assert.equal(get("heavy", false, true).streakFloor, 0.5);
     assert.deepEqual([get("light", false, false).sheenAlpha, get("light", false, false).sheenFloor], [0.1, 1]);
-    assert.deepEqual([get("light", false, true).sheenAlpha, get("light", false, true).sheenFloor], [0.06, 0]);
+    assert.deepEqual([get("light", false, true).sheenAlpha, get("light", false, true).sheenFloor], [0.06, 1]);
     assert.equal(get("heavy", true, true).ringKind, 2.2);
     assert.equal(get("heavy", false, false).ringKind, 2.2);
   });
@@ -279,7 +320,7 @@ describe("puddle line", () => {
     const day = puddleParams("light", false, false, 1280, 800);
     const night = puddleParams("light", false, true, 1280, 800);
     assert.deepEqual([day.stillSheenAlpha, day.stillSheenFloor], [0.12, 1]);
-    assert.deepEqual([night.stillSheenAlpha, night.stillSheenFloor], [0.06, 0]);
+    assert.deepEqual([night.stillSheenAlpha, night.stillSheenFloor], [0.06, 1]);
   });
   it("storm rings alive fit the pool", () => {
     const p = puddleParams("heavy", true, true, 1280, 800);
@@ -449,5 +490,104 @@ describe("conditionWord", () => {
     assert.equal(conditionWord(WX_PRESETS["clear-night"].label), "clear");
     assert.equal(conditionWord(WX_PRESETS.off.label), "clear");
     assert.equal(conditionWord("Partly cloudy"), "partly cloudy");
+  });
+});
+
+describe("rain arriving and leaving", () => {
+  it("a page opened in rain starts full; rain that arrives fills from the top over 3 s", () => {
+    assert.deepEqual(fillStep(0, 140, 0, 1 / 30, false), { spawn: 140, scatter: true, acc: 0 });
+    let live = 0;
+    let acc = 0;
+    for (let i = 1; i <= 90; i++) {
+      const f = fillStep(live, 140, acc, 1 / 30, true);
+      assert.equal(f.scatter, false);
+      live += f.spawn;
+      acc = f.acc;
+      if (i === 45) assert.ok(live >= 68 && live <= 70, `half way: ${live}`);
+    }
+    assert.ok(live >= 139 && live <= 140, `after 3 s: ${live}`);
+  });
+  it("leaving spawns nothing, and a refill tops up from what is still falling", () => {
+    assert.deepEqual(fillStep(60, 0, 2.5, 1 / 30, true), { spawn: 0, scatter: false, acc: 0 });
+    assert.deepEqual(fillStep(0, 0, 0, 1 / 30, false), { spawn: 0, scatter: false, acc: 0 });
+    const f = fillStep(60, 140, 0, 0.1, true);
+    assert.deepEqual([f.spawn, f.scatter], [4, false]);
+  });
+  it("wetness eases in over 3 s and out over 1.5 s, reaching its ends exactly", () => {
+    assert.equal(easeWet(0, true, 1.5), 0.5);
+    assert.equal(easeWet(0.9, true, 1), 1);
+    assert.equal(easeWet(1, false, 0.75), 0.5);
+    assert.equal(easeWet(0.1, false, 1), 0);
+  });
+  it("drops left falling fade out and are gone within 3 s; rain again eases them back", () => {
+    assert.equal(easeFade(1, 1, 1 / 30), 1);
+    assert.equal(easeFade(1, 2.5, 1 / 30).toFixed(2), "0.50");
+    assert.equal(easeFade(0.5, 2.8, 1 / 30), 0);
+    const back = easeFade(0.5, 0, 0.15);
+    assert.equal(back.toFixed(2), "0.75");
+  });
+  it("drained only when streaks, rings, crowns and the sheen are all gone", () => {
+    assert.equal(rainDrained(0, 0, 0, 0), true);
+    const leftovers: [number, number, number, number][] = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0.1]];
+    for (const left of leftovers) {
+      assert.equal(rainDrained(...left), false, left.join());
+    }
+  });
+});
+
+describe("splash surfaces", () => {
+  const S = (x0: number, y0: number, x1: number, y1: number, r = 999) => ({ x0, y0, x1, y1, r });
+  const pill = S(390, 730, 790, 786);
+  const buttons = [S(20, 740, 150, 796), S(162, 740, 300, 796), S(312, 740, 368, 796)];
+  const panels = [S(20, 20, 580, 300, 12), S(592, 20, 1160, 300, 12), S(20, 900, 580, 1000, 12)];
+  const forecast = S(700, 40, 1150, 220, 20);
+  const none = { pill: [], buttons: [], panels: [], forecast: null };
+
+  it("pill and buttons take the splashes, full strength, each skipping only its own zone", () => {
+    const e = splashEdges({ ...none, pill: [pill], buttons, forecast }, true, 820);
+    assert.equal(e.length, 4);
+    assert.ok(e.every((x) => x.floor === 1));
+    assert.deepEqual(e.map((x) => x.zone), [RAIN_ZONE_SLOT.playing, RAIN_ZONE_SLOT.tiles, RAIN_ZONE_SLOT.tiles, RAIN_ZONE_SLOT.tiles]);
+    assert.ok(!e.some((x) => x.y === forecast.y0), "forecast crowns move to the real edges");
+    // A round end is not a top edge: the span stays on the flat part.
+    assert.deepEqual([e[0].x0, e[0].x1, e[0].y], [418, 762, 730]);
+    // The round "+n" chip keeps a few px at its crest.
+    assert.deepEqual([e[3].x0, e[3].x1], [336, 344]);
+  });
+  it("the board's drawn cards take them, off-screen ones do not", () => {
+    const e = splashEdges({ ...none, panels }, false, 820);
+    assert.deepEqual(e.map((x) => [x.x0, x.x1, x.y, x.zone]), [[32, 568, 20, -1], [604, 1148, 20, -1]]);
+  });
+  it("the forecast keeps them only with no pill and no buttons, on Glance, at the dim floor", () => {
+    const e = splashEdges({ ...none, forecast }, true, 820);
+    assert.deepEqual(e, [{ x0: 720, x1: 1130, y: 40, zone: -1, floor: PUDDLE.crownFloor }]);
+    assert.deepEqual(splashEdges({ ...none, forecast }, false, 820), []);
+  });
+  it("a splash is never born in the gap between buttons", () => {
+    const e = splashEdges({ ...none, buttons }, true, 820);
+    const seen = new Set<number>();
+    for (let i = 0; i < 1000; i++) {
+      const b = pickBirth(e, i / 1000)!;
+      seen.add(b.edge);
+      assert.ok(buttons.some((s) => b.x >= s.x0 && b.x <= s.x1), `born at ${b.x}`);
+    }
+    assert.equal(seen.size, 3);
+    assert.equal(pickBirth([], 0.5), null);
+  });
+  it("nearZone skips only the zone the splash was born on", () => {
+    const z = new Float32Array([0, 0, 100, 100, 104, 0, 200, 100]);
+    assert.equal(nearZone(50, -1, z, 2, 8, -1), true);
+    assert.equal(nearZone(50, -1, z, 2, 8, 0), false);
+    assert.equal(nearZone(99, -1, z, 2, 8, 0), true);
+  });
+});
+
+describe("cloud texture", () => {
+  it("peaks in the middle, is clear from 72 % out, and the noise breaks up the steps", () => {
+    assert.ok(cloudTexel(0, 0.5) === 255);
+    assert.equal(cloudTexel(0.36, 0.5), 128);
+    for (const d of [0.72, 0.9, 1.4]) assert.equal(cloudTexel(d, 0.99), 0);
+    assert.ok(cloudTexel(0.36, 0.99) - cloudTexel(0.36, 0) >= 16);
+    assert.ok(cloudTexel(0.715, 0.99) <= 3, "the edge stays clean");
   });
 });
