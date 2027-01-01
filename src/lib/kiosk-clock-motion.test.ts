@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { flipTranslate, liveAnchor, type Point } from "./flip-scale.ts";
-import { faceChange, faceCopyStyle, faceLayout, type FaceForm } from "./kiosk-clock-face.ts";
+import { changedGlyphs, digitTravel, faceChange, faceCopyStyle, faceLayout, type FaceForm } from "./kiosk-clock-face.ts";
 
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -76,16 +76,48 @@ describe("wiring of the travel", () => {
 const DRAWN = ["lean", "almanac", "sunbeam", "arc", "stairs"] as const;
 const at = (form: FaceForm, time: string) => ({ form, time });
 
-describe("what a redraw does (D, G)", () => {
+describe("what a redraw does (D, G, H, J)", () => {
   it("only Almanac, Sunbeam and Arc cross-fade between forms", () => {
     for (const face of DRAWN) {
-      const got = faceChange(face, at("glance", "10:08"), at("board", "10:08"));
+      const got = faceChange(face, at("glance", "10:08"), at("board", "10:08"), false);
       if (face === "lean" || face === "stairs") assert.equal(got, null, face);
       else assert.deepEqual(got, { kind: "forms", old: at("glance", "10:08") }, face);
     }
   });
   it("the same drawing again copies nothing: the 1 s tick, and the first draw", () => {
-    assert.equal(faceChange("arc", at("glance", "10:08"), at("glance", "10:08")), null);
+    assert.equal(faceChange("arc", at("glance", "10:08"), at("glance", "10:08"), false), null);
+  });
+  it("a minute moves digits on the resting view only, and never during a cross-fade or a travel", () => {
+    const prev = at("glance", "10:08");
+    assert.deepEqual(faceChange("lean", prev, at("glance", "10:09"), false), { kind: "digits", old: prev });
+    assert.equal(faceChange("lean", prev, at("glance", "10:09"), true), null);
+    for (const form of ["board", "night"] as const) assert.equal(faceChange("arc", at(form, "10:08"), at(form, "10:09"), false), null, form);
+  });
+  it("a new digit count cross-fades the whole face", () => {
+    for (const [a, b] of [["9:59", "10:00"], ["12:59", "1:00"]]) {
+      assert.deepEqual(faceChange("stairs", at("glance", a), at("glance", b), false), { kind: "count", old: at("glance", a) });
+    }
+  });
+  it("only the changed digits move, with or without a colon glyph", () => {
+    for (const face of DRAWN) {
+      assert.equal(changedGlyphs(face, "10:08", "10:09").length, 1, face);
+      assert.equal(changedGlyphs(face, "10:59", "11:00").length, 3, face);
+    }
+    assert.deepEqual(changedGlyphs("almanac", "10:08", "10:09"), [3]); // h h m m
+    assert.deepEqual(changedGlyphs("arc", "10:08", "10:09"), [4]); // h h : m m
+  });
+});
+
+describe("how the digits move (H, L)", () => {
+  it("24 units: Lean up, Stairs down, Arc along its tangent; Almanac and Sunbeam fade", () => {
+    assert.deepEqual(digitTravel("lean", false), { enter: "translate(0px, 24px)", exit: "translate(0px, -24px)" });
+    assert.deepEqual(digitTravel("stairs", false), { enter: "translate(0px, -24px)", exit: "translate(0px, 24px)" });
+    assert.deepEqual(digitTravel("arc", false), { enter: "translate(-24px, 0px)", exit: "translate(24px, 0px)" });
+    assert.equal(digitTravel("almanac", false), null);
+    assert.equal(digitTravel("sunbeam", false), null);
+  });
+  it("reduced motion never moves a digit", () => {
+    for (const face of DRAWN) assert.equal(digitTravel(face, true), null, face);
   });
 });
 
@@ -93,12 +125,20 @@ describe("where the old drawing sits (E, J)", () => {
   const em = (v: unknown) => parseFloat(String(v)) * 212;
   it("between forms: the new drawing's left and baseline, the old drawing's size", () => {
     for (const face of ["almanac", "sunbeam", "arc"] as const) {
-      const toBoard = faceCopyStyle(face, at("glance", "10:08"), at("board", "10:08"));
+      const toBoard = faceCopyStyle(face, "forms", at("glance", "10:08"), at("board", "10:08"));
       near({ x: em(toBoard.left), y: em(toBoard.bottom) }, { x: -faceLayout(face, "board", "10:08").w, y: -10 });
       assert.ok(Math.abs(em(toBoard.width) - faceLayout(face, "glance", "10:08").w) < 1e-9);
-      const toGlance = faceCopyStyle(face, at("board", "10:08"), at("glance", "10:08"));
+      const toGlance = faceCopyStyle(face, "forms", at("board", "10:08"), at("glance", "10:08"));
       assert.ok(Math.abs(em(toGlance.left) + faceLayout(face, "glance", "10:08").pmX) < 1e-9, face);
       assert.equal(toGlance.position, "absolute");
+    }
+  });
+  it("a new digit count: centred on the new drawing", () => {
+    for (const face of DRAWN) {
+      const now = faceLayout(face, "glance", "10:00");
+      const was = faceLayout(face, "glance", "9:59");
+      const s = faceCopyStyle(face, "count", at("glance", "9:59"), at("glance", "10:00"));
+      assert.ok(Math.abs(em(s.left) + em(s.width) / 2 - (now.w / 2 - now.pmX)) < 1e-9, face);
     }
   });
 });
@@ -106,13 +146,16 @@ describe("where the old drawing sits (E, J)", () => {
 describe("wiring of the drawing", () => {
   const draw = src("../components/kiosk/kiosk-clock-face.tsx");
   it("the copy comes after the real svg, says nothing, and carries no hook", () => {
-    const copy = draw.slice(draw.indexOf("{ghost && ("), draw.indexOf("export function KioskClockFaceTail"));
+    const copy = draw.slice(draw.indexOf("{ghost && ghost.kind !== \"digits\""), draw.indexOf("export function KioskClockFaceTail"));
     assert.match(copy, /aria-hidden/);
     assert.doesNotMatch(copy, /data-clock-face|data-flip|sr-only/);
   });
-  it("180 ms fades, 120 ms reduced; a new face is a new mount", () => {
+  it("digits move in a wrapping g, 180 ms fades, 320 ms moves, 120 ms reduced; a new face is a new mount", () => {
+    assert.match(draw, /data-digit=/);
+    assert.match(draw, /KIOSK_REEL_MS/);
     assert.match(draw, /reduced \? KIOSK_REDUCED_MS : KIOSK_FADE_MS/);
     assert.match(src("../components/kiosk/kiosk-clock.tsx"), /<KioskClockFace key=\{face\}/);
+    assert.match(src("./kiosk-motion.ts"), /KIOSK_REEL_MS = 320/);
     assert.match(draw, /position: "relative"/);
   });
 });

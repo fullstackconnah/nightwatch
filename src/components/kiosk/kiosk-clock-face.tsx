@@ -1,9 +1,11 @@
 "use client";
 
 import localFont from "next/font/local";
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { KIOSK_FADE_MS, KIOSK_REDUCED_MS, prefersReducedMotion } from "@/lib/kiosk-motion";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { KIOSK_EASE_OUT, KIOSK_FADE_MS, KIOSK_REDUCED_MS, KIOSK_REEL_MS, prefersReducedMotion } from "@/lib/kiosk-motion";
 import {
+  changedGlyphs,
+  digitTravel,
   drawnFace,
   faceChange,
   faceCopyStyle,
@@ -17,6 +19,7 @@ import {
   type FaceChange,
   type FaceDraw,
   type FaceForm,
+  type FaceGlyph,
   type FaceLayout,
 } from "@/lib/kiosk-clock-face";
 
@@ -66,13 +69,29 @@ export function useDrawnClockFace(sunroom: boolean): DrawnClockFaceId | null {
   return drawnFace(sunroom, stored, ready);
 }
 
-/** The digits. */
-function drawing(layout: FaceLayout, maskId: string) {
-  const digits = layout.glyphs.map((g, i) => (
-    <text key={i} x={g.x} y={g.y} fontSize={g.fs} transform={g.transform}>
+/** The digits. `old` and `moved` add the outgoing digits of a minute change. Each glyph moves by a wrapping g: a CSS
+ *  transform on the text would replace Arc's own turn. */
+function drawing(layout: FaceLayout, maskId: string, old?: FaceGlyph[], moved: number[] = []) {
+  const text = (g: FaceGlyph) => (
+    <text x={g.x} y={g.y} fontSize={g.fs}>
       {g.ch}
     </text>
-  ));
+  );
+  const digits = layout.glyphs.map((g, i) => {
+    const was = moved.includes(i) ? old?.[i] : undefined;
+    return (
+      <Fragment key={i}>
+        <g transform={g.transform}>
+          <g data-digit={was ? "in" : undefined}>{text(g)}</g>
+        </g>
+        {was && (
+          <g transform={was.transform}>
+            <g data-digit="out">{text(was)}</g>
+          </g>
+        )}
+      </Fragment>
+    );
+  });
 
   return layout.cut ? (
     // A mask, so the real sky shows through the cut.
@@ -111,7 +130,9 @@ export function KioskClockFace({ face, form, time }: { face: DrawnClockFaceId; f
     const svg = svgRef.current;
     if (!svg || (prev.form === form && prev.time === time)) return;
     last.current = { form, time };
-    const next = faceChange(face, prev, { form, time });
+    // The clock's root carries the travel.
+    const travelling = !!svg.parentElement?.parentElement?.getAnimations().length;
+    const next = faceChange(face, prev, { form, time }, travelling || ghost?.kind === "forms");
     // Reversed mid-fade: each drawing goes on from the opacity on screen, read before anything cancels it.
     const copy = copyRef.current;
     const opacity = (el: Element) => Number(getComputedStyle(el).opacity);
@@ -127,7 +148,16 @@ export function KioskClockFace({ face, form, time }: { face: DrawnClockFaceId; f
     const fade = (el: Element, from: number, to: number) =>
       anims.push(el.animate([{ opacity: from }, { opacity: to }], { duration: reduced ? KIOSK_REDUCED_MS : KIOSK_FADE_MS, easing: "linear", fill: "forwards" }));
 
-    if (copyRef.current) {
+    if (ghost.kind === "digits") {
+      const travel = digitTravel(face, reduced);
+      svg.querySelectorAll("[data-digit]").forEach((el) => {
+        const entering = el.getAttribute("data-digit") === "in";
+        fade(el, entering ? 0 : 1, entering ? 1 : 0);
+        if (!travel) return;
+        const keys = entering ? [{ transform: travel.enter }, { transform: "none" }] : [{ transform: "none" }, { transform: travel.exit }];
+        anims.push(el.animate(keys, { duration: KIOSK_REEL_MS, easing: KIOSK_EASE_OUT, fill: "forwards" }));
+      });
+    } else if (copyRef.current) {
       fade(svg, ghost.live?.real ?? 0, 1);
       fade(copyRef.current, ghost.live?.copy ?? 1, 0);
     }
@@ -137,6 +167,8 @@ export function KioskClockFace({ face, form, time }: { face: DrawnClockFaceId; f
     if (end) end.onfinish = () => setGhost(null);
     return () => anims.forEach((a) => a.cancel());
   }, [face, ghost]);
+
+  const old = ghost?.kind === "digits" ? ghost.old : null;
 
   return (
     <>
@@ -149,16 +181,16 @@ export function KioskClockFace({ face, form, time }: { face: DrawnClockFaceId; f
         {...SVG_PAINT}
         style={{ ...faceSvgStyle(face, form, time), ...fontStyle }}
       >
-        {drawing(layout, maskId)}
+        {drawing(layout, maskId, old ? faceLayout(face, old.form, old.time).glyphs : undefined, old ? changedGlyphs(face, old.time, time) : [])}
       </svg>
-      {ghost && (
+      {ghost && ghost.kind !== "digits" && (
         <span aria-hidden style={{ display: "inline-block", position: "relative" }}>
           <svg
             ref={copyRef}
             aria-hidden
             viewBox={`0 -200 ${faceLayout(face, ghost.old.form, ghost.old.time).w} 210`}
             {...SVG_PAINT}
-            style={{ ...faceCopyStyle(face, ghost.old, { form, time }), ...fontStyle }}
+            style={{ ...faceCopyStyle(face, ghost.kind, ghost.old, { form, time }), ...fontStyle }}
           >
             {drawing(faceLayout(face, ghost.old.form, ghost.old.time), `${maskId}-old`)}
           </svg>

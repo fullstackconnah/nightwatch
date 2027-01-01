@@ -191,23 +191,45 @@ export function faceTailStyle(face: DrawnClockFaceId, form: FaceForm, time: stri
 /* What a redraw does (CF2). */
 
 export type FaceDraw = { form: FaceForm; time: string };
-export type FaceChange = { kind: "forms"; old: FaceDraw } | null;
+export type FaceChange = { kind: "forms" | "count" | "digits"; old: FaceDraw } | null;
 
-/** Between the resting view and the board, Almanac, Sunbeam and Arc cross-fade two forms. */
-export function faceChange(face: DrawnClockFaceId, prev: FaceDraw, next: FaceDraw): FaceChange {
-  return prev.form === next.form || smallOnBoard(face) ? null : { kind: "forms", old: prev };
+/** Between the resting view and the board, Almanac, Sunbeam and Arc cross-fade two forms. A new minute on the resting
+ *  view moves its changed digits, or cross-fades the whole face when the digit count changes; `busy` (a cross-fade or a
+ *  travel is running) and everywhere else is a plain swap. */
+export function faceChange(face: DrawnClockFaceId, prev: FaceDraw, next: FaceDraw, busy: boolean): FaceChange {
+  if (prev.form !== next.form) return smallOnBoard(face) ? null : { kind: "forms", old: prev };
+  if (prev.time === next.time || next.form !== "glance" || busy) return null;
+  return { kind: prev.time.length === next.time.length ? "digits" : "count", old: prev };
 }
 
-/** The old drawing, hung from a zero-size point on the baseline just after the new svg: on the new svg's left and baseline. */
-export function faceCopyStyle(face: DrawnClockFaceId, old: FaceDraw, next: FaceDraw): Style {
+/** Which glyphs of the resting drawing differ. By glyph, not by character: Almanac and Stairs draw no colon. */
+export function changedGlyphs(face: DrawnClockFaceId, from: string, to: string): number[] {
+  const was = faceLayout(face, "glance", from).glyphs;
+  return faceLayout(face, "glance", to).glyphs.flatMap((g, i) => (was[i]?.ch === g.ch ? [] : [i]));
+}
+
+/** Where a new digit comes from, in viewBox units; the old one leaves the other way. Almanac and Sunbeam only fade. */
+const DIGIT_FROM: Partial<Record<DrawnClockFaceId, [number, number]>> = { lean: [0, 24], stairs: [0, -24], arc: [-24, 0] };
+
+export function digitTravel(face: DrawnClockFaceId, reduced: boolean): { enter: string; exit: string } | null {
+  const from = !reduced && DIGIT_FROM[face];
+  if (!from) return null;
+  const [x, y] = from;
+  return { enter: `translate(${x}px, ${y}px)`, exit: `translate(${-x}px, ${-y}px)` };
+}
+
+/** The old drawing, hung from a zero-size point on the baseline just after the new svg: between forms on the new svg's left
+ *  and baseline, for a new digit count centred on it. */
+export function faceCopyStyle(face: DrawnClockFaceId, kind: "forms" | "count", old: FaceDraw, next: FaceDraw): Style {
   const was = faceLayout(face, old.form, old.time);
   const now = faceLayout(face, next.form, next.time);
   const board = next.form === "board";
   const advance = board ? now.w : now.pmX;
+  const shift = kind === "count" ? (now.w - was.w) / 2 : 0;
   return {
     position: "absolute",
     overflow: "visible",
-    left: em(-advance),
+    left: em(shift - advance),
     bottom: em(-10 - (board ? 0 : now.lift)),
     width: em(was.w),
     height: em(210),
