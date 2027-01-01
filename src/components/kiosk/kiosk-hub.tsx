@@ -56,6 +56,7 @@ import { CHIP_COLS, LG_COL_SPAN, SCENE_COLS, TILE_COLS, onNote, rowOneSpans, row
 import { shortenSharedPrefix } from "@/lib/kiosk-chip-names";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { aimCatch, SunCatch, SunChipMarks } from "@/components/kiosk/kiosk-sun-catch";
+import { KioskLampGrid, useLampHolds } from "@/components/kiosk/kiosk-light-tile";
 
 const HA_STATES_KEY = "/kiosk/api/ha/states";
 // Idle/night backoff (2026-08 perf pass): a light/switch/scene flip is the
@@ -506,10 +507,23 @@ const LightsSection = memo(function LightsSection({
   stale: boolean;
 }) {
   const sr = useKioskTheme() === "sunroom";
+  // Sunroom's keys show what was asked until the feed agrees; with nothing asked, `shown` is the feed.
+  const lamps = useLampHolds(ha, lights);
+  if (sr) {
+    const note = onNote(lamps.shown);
+    return (
+      <Cell material="tray" className={className} riseIndex={3}>
+        <SectionHeader icon={Lightbulb} label="Lights" note={headNote(sr, stale, stale ? STALE_NOTE : note)} stale={stale} />
+        <div role="group" aria-label={groupLabel("Lights", note)}>
+          <KioskLampGrid lamps={lamps} columns={columns} errors={ha.actionErrors} />
+        </div>
+      </Cell>
+    );
+  }
   return (
     <Cell material="tray" className={className} riseIndex={3}>
       <SectionHeader icon={Lightbulb} label="Lights" note={headNote(sr, stale, stale ? STALE_NOTE : onNote(lights))} stale={stale} />
-      <div className={cn("grid gap-2", columns)} role={sr ? "group" : undefined} aria-label={sr ? groupLabel("Lights", onNote(lights)) : undefined}>
+      <div className={cn("grid gap-2", columns)}>
         {lights.map((light) => (
           <LightTile
             key={light.entityId}
@@ -523,7 +537,8 @@ const LightsSection = memo(function LightsSection({
                   l.entityId === light.entityId ? { ...l, on: !l.on, brightnessPct: l.on ? null : l.brightnessPct } : l,
                 ),
               };
-              void ha.runAction({ entityId: light.entityId, action: "toggle" }, next);
+              // Naming the wanted state: a second tap during a fade-out must not read the still-"on" lamp.
+              void ha.runAction({ entityId: light.entityId, action: "toggle", on: !light.on }, next);
             }}
           />
         ))}

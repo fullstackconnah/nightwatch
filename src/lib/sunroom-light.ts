@@ -484,6 +484,32 @@ const hexChannels = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 
 const mixHex = (base: string, rgb: number[], a: number) =>
   `#${hexChannels(base).map((c, i) => Math.round(c + (rgb[i] - c) * a).toString(16).padStart(2, "0")).join("")}`;
 
+/** A lamp's own hue with its luminance pinned (day 0.52, night 0.062), so any colour keeps the ink on it readable.
+ *  Mixes toward white or black, whichever reaches the pin. */
+export function lampLight(h: number, s: number, dark: boolean): string {
+  const a = (s / 100) * 0.4; // HSL at 60% lightness
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return 255 * (0.6 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  };
+  const base = [channel(0), channel(8), channel(4)];
+  const lum = (c: number[]) => {
+    const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const pin = dark ? 0.062 : 0.52;
+  const end = lum(base) > pin ? 0 : 255;
+  const mix = (t: number) => base.map((v) => Math.round(v + (end - v) * t));
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) / 2;
+    if (lum(mix(mid)) > pin === (end === 0)) lo = mid;
+    else hi = mid;
+  }
+  return `#${mix(hi).map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 export function sunroomCssVars(state: SunroomState, light: SunroomLight): Record<string, string> {
   const px = (n: number) => `${Math.round(n * 10) / 10}px`;
   const num = (n: number) => `${Math.round(n * 1000) / 1000}`;
@@ -505,6 +531,9 @@ export function sunroomCssVars(state: SunroomState, light: SunroomLight): Record
   // S4: the tray (a well for touch) and the key standing in it. Computed here, not color-mix, so the contrast gate sees them.
   const p = state.palette;
   vars["--sr-tray"] = p.panel2; // the 10% shade the board sketch had put bad and accent text under 4.5
+  // The lamp keys and their tray light: which of the two pinned colours shows, and how strong the light is.
+  vars["--sr-lamp-night"] = state.isDark ? "100%" : "0%";
+  vars["--sr-lamp-cap"] = state.isDark ? "0.9" : "0.8";
   vars["--sr-key"] = state.isDark ? mixHex(p.panel, hexChannels(p.lineBright), 0.28) : mixHex(p.panel, [255, 255, 255], 0.55);
   for (const [k, v] of Object.entries(sunroomShadows(light))) vars[`--sr-shadow-${k}`] = v;
   return vars;

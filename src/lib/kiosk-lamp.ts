@@ -1,0 +1,164 @@
+/* The Sunroom lamp key: what a finger on it means, what the key shows while it waits for Home Assistant,
+   when the tray light goes dark, and which colour a lamp is. No DOM and no clock: events and times come in. */
+
+import type { HaLight } from "@/lib/types/ha";
+
+/* ── the gesture ────────────────────────────────────────────────────────── */
+
+const START_PX = 8;
+const RESTS = [25, 50, 75];
+const REST_WITHIN = 2;
+
+export type GestureEvent =
+  | { type: "down"; id: number; x: number; y: number; width: number; level: number; dimmable: boolean }
+  | { type: "move"; id: number; x: number; y: number }
+  | { type: "up"; id: number }
+  /** pointercancel, or (no id) the key unmounting. */
+  | { type: "cancel"; id?: number }
+  | { type: "click"; keyboard: boolean }
+  /** An arrow key on the slider. */
+  | { type: "key"; pct: number }
+  /** 280 ms after the last movement. */
+  | { type: "rest" };
+
+export type GestureEffect =
+  | { type: "ask" | "write"; pct: number }
+  | { type: "arm" | "disarm" | "toggle" | "revert" };
+
+export interface Gesture {
+  phase: "idle" | "down" | "dim" | "dead";
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  /** The level the key had when touched, 0 for off. */
+  from: number;
+  dimmable: boolean;
+  /** Which way the slide started. */
+  sign: number;
+  /** The level asked for by this gesture, and the one still to be sent. */
+  level: number | null;
+  pending: number | null;
+  /** The next pointer click is the tail of a slide or a cancel. */
+  swallow: boolean;
+  rest: number | null;
+}
+
+const IDLE: Gesture = { phase: "idle", id: 0, x: 0, y: 0, width: 1, from: 0, dimmable: false, sign: 1, level: null, pending: null, swallow: false, rest: null };
+
+export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, GestureEffect[]] {
+  const ignore: [Gesture, GestureEffect[]] = [g, []];
+  switch (e.type) {
+    case "down":
+      // A second finger. The write still waiting from the last touch stays waiting.
+      if (g.phase !== "idle") return ignore;
+      return [{ ...IDLE, phase: "down", id: e.id, x: e.x, y: e.y, width: e.width, from: e.level, dimmable: e.dimmable, pending: g.pending }, []];
+    case "move": {
+      if (e.id !== g.id || (g.phase !== "down" && g.phase !== "dim")) return ignore;
+      const dx = e.x - g.x;
+      let next = g;
+      if (g.phase === "down") {
+        const dy = Math.abs(e.y - g.y);
+        if (dy >= START_PX && dy >= Math.abs(dx)) return [{ ...g, phase: "dead", swallow: true }, []];
+        if (!g.dimmable || Math.abs(dx) < START_PX) return ignore;
+        next = { ...g, phase: "dim", sign: Math.sign(dx), swallow: true };
+      }
+      const raw = next.from + ((dx - next.sign * START_PX) * 100) / next.width;
+      // An off light that has not been slid rightwards yet: nothing to ask.
+      if (next.from === 0 && next.level === null && raw <= 0) return [next, []];
+      const rest = RESTS.find((r) => Math.abs(raw - r) <= REST_WITHIN) ?? null;
+      const level = rest ?? Math.max(1, Math.min(100, Math.round(raw)));
+      const changed = level !== next.level;
+      const pending = changed ? level : next.pending;
+      const effects: GestureEffect[] = changed ? [{ type: "ask", pct: level }] : [];
+      if (pending !== null) effects.push({ type: "arm" });
+      return [{ ...next, level, pending, rest }, effects];
+    }
+    case "up":
+      return e.id === g.id && g.phase !== "idle" ? [{ ...g, phase: "idle", rest: null }, []] : ignore;
+    case "cancel":
+      if (e.id !== undefined && (e.id !== g.id || g.phase === "idle")) return ignore;
+      // A touch that never became a slide leaves an earlier slide's waiting write alone.
+      if (e.id !== undefined && g.phase !== "dim") return [{ ...g, phase: "idle", swallow: true }, []];
+      return [{ ...g, phase: "idle", level: null, pending: null, swallow: true, rest: null }, [{ type: "disarm" }, { type: "revert" }]];
+    case "click":
+      if (g.swallow && !e.keyboard) return [{ ...g, swallow: false }, []];
+      // The last touch wins: a level still waiting is not sent after a tap.
+      return [{ ...g, pending: null }, [{ type: "disarm" }, { type: "toggle" }]];
+    case "key":
+      return [{ ...g, level: e.pct, pending: e.pct }, [{ type: "ask", pct: e.pct }, { type: "arm" }]];
+    case "rest":
+      return g.pending === null ? ignore : [{ ...g, pending: null }, [{ type: "write", pct: g.pending }]];
+  }
+}
+
+/* ── showing what was asked ─────────────────────────────────────────────── */
+
+/** The longest saved fade (5 s) plus 4 s. */
+export const HOLD_MS = 9000;
+
+export interface Hold {
+  seq: number;
+  on: boolean;
+  /** Set by a slide; a tap only asks for on or off. */
+  pct?: number;
+  at: number;
+}
+export type Holds = Record<string, Hold>;
+
+const agrees = (h: Hold, l: HaLight) => l.on === h.on && (h.pct === undefined || (l.brightnessPct !== null && Math.abs(l.brightnessPct - h.pct) <= 1));
+
+/** The holds still standing: not yet agreed by the feed, not yet 9 s old, or under a finger. Same object when all stand. */
+export function liveHolds(holds: Holds, lights: readonly HaLight[], held: ReadonlySet<string>, now: number): Holds {
+  const live = Object.entries(holds).filter(([id, h]) => {
+    const light = lights.find((l) => l.entityId === id);
+    return !!light && (held.has(id) || (now - h.at < HOLD_MS && !agrees(h, light)));
+  });
+  return live.length === Object.keys(holds).length ? holds : Object.fromEntries(live);
+}
+
+/** A failed write gives up its own hold only, never a newer one. */
+export function dropHold(holds: Holds, id: string, seq: number): Holds {
+  if (holds[id]?.seq !== seq) return holds;
+  const { [id]: _gone, ...rest } = holds;
+  return rest;
+}
+
+export const shownLight = (light: HaLight, h: Hold | undefined): HaLight =>
+  h ? { ...light, on: h.on, brightnessPct: h.on ? (h.pct ?? light.brightnessPct) : null } : light;
+
+/* ── M4: lights go dark in turn ─────────────────────────────────────────── */
+
+/** Transition delays (ms) for lamps that went on to off in one update, left to right. One lamp alone has none. */
+export function lampDelays(wasOn: ReadonlySet<string>, lamps: readonly { id: string; on: boolean; x: number }[]): Record<string, number> {
+  const went = lamps.filter((l) => !l.on && wasOn.has(l.id)).sort((a, b) => a.x - b.x);
+  if (went.length < 2) return {};
+  const gap = Math.min(90, 270 / (went.length - 1));
+  return Object.fromEntries(went.map((l, i) => [l.id, i * gap]));
+}
+
+/* ── which colour a lamp is ─────────────────────────────────────────────── */
+
+const byte = (v: number) => Math.max(0, Math.min(255, v));
+
+/** A white temperature as [hue, strength], by Home Assistant's own approximation (Tanner Helland). */
+export function kelvinHs(kelvin: number): [number, number] {
+  const t = kelvin / 100;
+  const r = t <= 66 ? 255 : byte(329.698727446 * (t - 60) ** -0.1332047592);
+  const g = byte(t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * (t - 60) ** -0.0755148492);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : byte(138.5177312231 * Math.log(t - 10) - 305.0447927307);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return [0, 0];
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, (d / max) * 100];
+}
+
+/** [hue, strength] of the light's own colour, or null when it says nothing (a dim-only or on/off lamp, or one that is off). */
+export function lampColour(light: HaLight): [number, number] | null {
+  const source = light.members?.find((m) => m.available) ?? light;
+  const { colour, colourMode, kelvin } = source;
+  if (colourMode === "color_temp" && kelvin?.now) return kelvinHs(kelvin.now);
+  if (colour && colour.h !== null && colour.s !== null) return [colour.h, colour.s];
+  return kelvin?.now ? kelvinHs(kelvin.now) : null;
+}
