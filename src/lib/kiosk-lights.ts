@@ -53,6 +53,8 @@ export interface Ramp {
   source: "schedule" | "timer"; from: number; to: number; startAt: number; endAt: number; thenOff: boolean;
   /** Its members and the groups holding it: a kiosk write to any of them drops this. */
   related: string[];
+  /** Members a newer schedule or timer took out of this group's fade to off. */
+  skip?: string[];
   kelvin?: number;
   schedule?: { id: string; date: string };
 }

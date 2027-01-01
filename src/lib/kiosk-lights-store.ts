@@ -289,7 +289,7 @@ export async function kioskToggle(entityId: string): Promise<HaActionResult> {
   if (result.ok) {
     await afterKioskWrite(key, on, read.members);
     // Off by tap from a lit light: an older saved level is stale, unless this cut a fade short.
-    if (!on && !faded) await afterKioskWrite(key, true, read.members);
+    if (!on && !faded && !read.members.some((m) => doc?.resume[m])) await afterKioskWrite(key, true, read.members);
   }
   return result;
 }

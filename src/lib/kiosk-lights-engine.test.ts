@@ -35,6 +35,7 @@ let ha: Record<string, Fake> = {};
 let writes: [string, Record<string, unknown>][] = [];
 let calls = 0;
 let failWrites = false;
+let failFor = new Set<string>();
 let away = false;
 let onRead: ((id: string) => Promise<void> | void) | null = null;
 const hidden = new Set(["light.hidden"]);
@@ -60,7 +61,7 @@ beforeEach(() => {
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ homeassistant: { url: "http://ha.invalid:8123", token: "test-token" }, display: { timezone: "Australia/Sydney" } }));
   store.resetKioskLightsState();
   engine.resetLightsEngine();
-  writes = []; calls = 0; failWrites = false; away = false; onRead = null;
+  writes = []; calls = 0; failFor = new Set(); failWrites = false; away = false; onRead = null;
   ha = {
     "light.a": { state: "off", attributes: { ...dimmable } },
     "light.plain": { state: "off", attributes: { supported_color_modes: ["onoff"] } },
@@ -78,7 +79,7 @@ beforeEach(() => {
     }
     const { entity_id, ...data } = JSON.parse(String(init?.body));
     const service = p.split("/").pop()!;
-    if (failWrites) return new Response("no", { status: 500 });
+    if (failWrites || failFor.has(entity_id)) return new Response("no", { status: 500 });
     writes.push([`${service} ${entity_id}`, data]);
     // A group forwards to its members, as Home Assistant's light group does.
     const on = read(entity_id).state === "on";
@@ -370,9 +371,101 @@ describe("group fades and members", () => {
       await timer(15, T, first);
       await timer(15, T + 2 * MIN, second);
       await run(10, 12);
-      assert.deepEqual([Object.keys(stored().ramps), Object.keys(stored().timers)], [[second], [second]]);
+      // A member's fade only takes that member out of its group's; a group's ends its members'.
+      const kept = first === "light.pair" ? [first, second] : [second];
+      assert.deepEqual([Object.keys(stored().ramps), Object.keys(stored().timers)], [kept, kept]);
+      if (first === "light.pair") assert.deepEqual(stored().ramps[first].skip, [second]);
     });
   }
+
+  const level = (k: string) => (ha[k].state === "on" ? Math.round((Number(ha[k].attributes.brightness) * 100) / 255) : 0);
+  /** Ticks every 30 s from minute 10 to 15, checking that no globe is ever raised. */
+  const dimOut = async (from = 10, each?: (m: number) => void) => {
+    for (let m = from; m <= 15; m += 0.5) {
+      each?.(m);
+      const before = [level("light.a"), level("light.b")];
+      await tick(T + m * MIN);
+      assert.ok(level("light.a") <= before[0] && level("light.b") <= before[1], `raised at minute ${m}`);
+    }
+  };
+  const bothOff = () => assert.deepEqual([ha["light.a"].state, ha["light.b"].state, stored().ramps, stored().timers], ["off", "off", {}, {}]);
+  const uneven = async () => { pair(80, 20); await timer(15, T, "light.pair"); };
+
+  it("never raises a dimmer member on a fade to off", async () => {
+    await uneven();
+    await dimOut();
+    bothOff();
+  });
+  it("carries on when the brighter member is switched off", async () => {
+    await uneven();
+    await run(10, 11);
+    put("light.a", null);
+    const from = writes.length;
+    await dimOut(11.5);
+    assert.ok(!names(from).includes("turn_on light.a"));
+    bothOff();
+  });
+  for (const off of [false, true]) {
+    it(`stays a fade across a restart${off ? " after the brighter member was switched off" : ""}`, async () => {
+      await uneven();
+      await run(10, 12);
+      if (off) put("light.a", null);
+      engine.resetLightsEngine();
+      await dimOut(12.5);
+      bothOff();
+    });
+  }
+  it("does not read one member's failed write as a person", async () => {
+    await uneven();
+    await run(10);
+    await dimOut(10.5, (m) => { failFor = new Set(m === 11 ? ["light.b"] : []); });
+    bothOff();
+  });
+  it("does not read a member away for 30 s as a person", async () => {
+    await uneven();
+    await run(10);
+    let old = 0;
+    for (let m = 10.5; m <= 15; m += 0.5) {
+      if (m === 11) { old = level("light.a"); ha["light.a"].state = "unavailable"; }
+      if (m === 11.5) put("light.a", old);
+      await tick(T + m * MIN);
+    }
+    bothOff();
+  });
+  it("ends the fade when a person brightens one member", async () => {
+    await uneven();
+    await run(10, 11);
+    put("light.b", level("light.b") + 30);
+    await run(11.5, 12, 15);
+    assert.deepEqual([stored().ramps, stored().timers, ha["light.a"].state, ha["light.b"].state], [{}, {}, "on", "on"]);
+  });
+  it("allows for members with a brightness floor that read apart", async () => {
+    await uneven();
+    for (let m = 10; m < 15; m += 0.25) {
+      await tick(T + m * MIN);
+      for (const k of ["light.a", "light.b"]) if (level(k) < 10) put(k, 10);
+    }
+    await run(15);
+    bothOff();
+  });
+  it("takes only the member out when its schedule starts beside the group's", async () => {
+    pair(80, 80);
+    await schedule({ entityId: "light.pair", do: { turn: "off" }, fadeMin: 30 });
+    await schedule({ id: id(2), do: { turn: "on", pct: 20 }, fadeMin: 5 });
+    await run(0, 1, 5);
+    engine.resetLightsEngine();
+    await run(10, 20, 30);
+    assert.deepEqual([ha["light.b"].state, ha["light.a"].state, level("light.a"), stored().ramps], ["off", "on", 20, {}]);
+    assert.equal(stored().resume["light.b"], 80);
+  });
+  it("brings both back at a saved level after one tap, then the group off and on", async () => {
+    await uneven();
+    await dimOut();
+    await store.kioskToggle("light.a");
+    await store.kioskToggle("light.pair");
+    await store.kioskToggle("light.pair");
+    assert.deepEqual([level("light.a"), level("light.b")], [50, 50]);
+  });
 });
 
 describe("a fade Home Assistant cuts short", () => {
