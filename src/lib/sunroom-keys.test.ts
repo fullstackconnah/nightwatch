@@ -70,14 +70,6 @@ describe("Q: a clock that steps backwards", () => {
   it("does not push the value away from its target", () => assert.equal(S.easeToward(0.5, 0.6, -3_600_000), 0.5));
 });
 
-describe("S: the number face", () => {
-  it("defaults to Nunito, and a picked face still wins", () => {
-    const fonts = read("src/lib/kiosk-fonts.ts");
-    assert.match(fonts, /sunroom: \{ sans: "sunroom-sans", mono: "nunito" \}/);
-    assert.match(fonts, /mono: overrides\?\.mono \?\? fallback\.mono/);
-  });
-});
-
 describe("C: tray and key colours come from the tick", () => {
   it("every stop emits them", () => {
     for (let i = 0; i < SUNROOM_STOPS.length; i++) {

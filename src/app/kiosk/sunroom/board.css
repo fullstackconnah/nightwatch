@@ -138,7 +138,8 @@
     bottom: calc(12px + env(safe-area-inset-bottom));
     left: calc(16px + env(safe-area-inset-left));
   }
-  [data-kiosk-theme="sunroom"] [data-rain-zone="corner"]:not([data-lifted]) {
+  /* Full view only (it has the dock): Glance keeps its own insets. */
+  [data-kiosk-theme="sunroom"] :has([data-rain-zone="dock"]) > [data-rain-zone="corner"]:not([data-lifted]) {
     bottom: calc(12px + env(safe-area-inset-bottom));
     right: calc(16px + env(safe-area-inset-right));
   }
