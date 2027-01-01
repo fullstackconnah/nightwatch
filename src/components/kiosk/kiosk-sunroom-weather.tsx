@@ -58,8 +58,8 @@ import { useKioskWeather, useWxParams } from "@/lib/kiosk-client";
 import { fetcher } from "@/lib/client";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { sunroomIsDark } from "@/lib/sunroom-light";
-import { extrapolatedHourAngle } from "@/lib/kiosk/sunroom-sun";
-import { useSunAnchorMinutes } from "@/lib/kiosk/use-sunroom-sun";
+import { sunAt } from "@/lib/kiosk/sunroom-sun";
+import { useSunroomClock } from "@/lib/kiosk/use-sunroom-sun";
 import { usePrefersReducedMotion } from "@/lib/kiosk-motion";
 import { WX_PRESETS, clamp01, cloudTexel, effectiveMmHr, rainBand, wxSunPinned } from "@/lib/kiosk-weather-fx";
 
@@ -152,11 +152,12 @@ export function KioskSunroomWeather() {
 
   const ok = data && data.status === "ok" ? data : null;
   const sun = ok?.sun;
-  // The same extrapolation as the light component, so a stalled feed still goes dark with the ground.
-  const minutes = useSunAnchorMinutes(sun, theme === "sunroom" && !wxSunPinned(wx, wxsun));
+  // The same clock and sun as the light component, so stars and ground turn on the same tick.
+  const { minutes, cloud01 } = useSunroomClock(ok, { extrapolate: theme === "sunroom" && !wxSunPinned(wx, wxsun), ease: theme === "sunroom" && !wx });
   if (theme !== "sunroom" || !ok || !sun) return null;
 
-  const isDark = sunroomIsDark({ elevationDeg: sun.elevationDeg, hourAngleDeg: extrapolatedHourAngle(sun, minutes) });
+  const at = sunAt(sun, minutes);
+  const isDark = sunroomIsDark(at);
 
   const mmHr = effectiveMmHr(ok);
   const band = rainBand(mmHr, ok.current?.code);
@@ -166,13 +167,12 @@ export function KioskSunroomWeather() {
   if (wetHeld && reduced) setWetHeld(false);
   // Only the star fade still reads a 0..1 rain level.
   const rain01 = band === "none" ? 0 : clamp01(mmHr / RAIN_FULL_MM_HR);
-  const cloud01 = clamp01((ok.current?.cloudCoverPct ?? 0) / 100);
   const windKmh = Math.max(0, ok.current?.windKmh ?? 0);
   const fog = ok.current?.code === "fog";
 
   // Civil-twilight band: peaks at -2° elevation (sun just under the horizon,
   // the classic "mist deepens at dusk" light) and fades to 0 by +6°/-10°.
-  const dusk01 = clamp01(1 - Math.abs(sun.elevationDeg + 2) / 8);
+  const dusk01 = clamp01(1 - Math.abs(at.elevationDeg + 2) / 8);
 
   // Rain already shows wind via the streak lean — a gust sweep on top of that
   // would be two signals for one fact, so gusts are rain-exclusive.

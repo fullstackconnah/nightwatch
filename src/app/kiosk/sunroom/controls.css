@@ -196,6 +196,10 @@
 [data-kiosk-theme="sunroom"] :is([data-lit="true"], [aria-pressed="true"], [aria-checked="true"]) > .sr-chip-sub:not([data-sr-tone]) {
   color: var(--sr-ink);
 }
+/* The auto-off pill's time is accent on other themes; on the sun it takes ink too. A warn tone stays. */
+[data-kiosk-theme="sunroom"] button.sr-autooff[data-lit="true"] > .text-accent {
+  color: var(--sr-ink);
+}
 
 /* ---------- Chip ---------- */
 [data-kiosk-theme="sunroom"] button.sr-chip {

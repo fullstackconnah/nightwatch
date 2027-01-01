@@ -1754,7 +1754,7 @@ await guarded("crossing", async () => {
   results.crossing.cloneSeen = await seen(page, ".sr-stopfade", 6000);
   results.crossing.ariaHidden = await page.evaluate(() => document.querySelector(".sr-stopfade")?.getAttribute("aria-hidden") === "true");
   results.crossing.inert = await page.evaluate(() => !!document.querySelector(".sr-stopfade")?.inert);
-  await page.waitForTimeout(4500); // fade is 3 s, removal timeout 3.4 s
+  await page.waitForTimeout(5000); // fade is 4 s, removal timeout 4.4 s
   results.crossing.strayClones = await page.locator(".sr-stopfade").count();
   results.crossing.scopeIntact = await page.evaluate(() => document.querySelector('[data-kiosk-theme="sunroom"]') !== null);
   await context.close();

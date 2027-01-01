@@ -71,15 +71,14 @@ const GLOW = "#ecf2fc";
 const STREAK = { dark: "#ecf2fc", light: "#283448" };
 
 /** Every ground the sunroom can show: the six stops, then a sweep of the
- *  weathered ramp at full cloud and full rain. Mid-crossing states are skipped
- *  because no ink clears AA there at all (sunroomStateAt documents the band). */
+ *  weathered ramp at full cloud and full rain. */
 function grounds() {
   const out: Array<{ name: string; bg: string; ink: string; inkDim: string; dark: boolean }> = [];
   SUNROOM_STOPS.forEach((s, i) => {
     out.push({ name: s.name, bg: s.palette.bg, ink: s.palette.ink, inkDim: s.palette.inkDim, dark: !!s.dark });
     for (const k of [0, 0.5]) {
       const st = sunroomStateAt(i + k, { cloud01: 1, rain01: 1 });
-      if (!st.crossing) out.push({ name: `${s.name}+${k}/wet`, bg: st.palette.bg, ink: st.palette.ink, inkDim: st.palette.inkDim, dark: st.isDark });
+      out.push({ name: `${s.name}+${k}/wet`, bg: st.palette.bg, ink: st.palette.ink, inkDim: st.palette.inkDim, dark: st.isDark });
     }
   });
   return out;

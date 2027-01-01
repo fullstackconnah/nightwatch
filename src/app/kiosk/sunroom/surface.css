@@ -83,10 +83,21 @@
   overflow: hidden;
   pointer-events: none;
   opacity: 1;
-  transition: opacity var(--sr-m-stop) var(--sr-m-ease-day);
+  transition: opacity var(--sr-m-stop) var(--sr-m-ease-cross);
 }
 [data-kiosk-theme="sunroom"] .sr-stopfade[data-out] {
   opacity: 0;
+}
+/* The copy is one still layer: nothing in it animates. Clouds and stars keep their animation, paused by
+   kiosk-sunroom.tsx on the live frame, so they do not jump when the copy appears. */
+[data-kiosk-theme="sunroom"] .sr-stopfade,
+[data-kiosk-theme="sunroom"] .sr-stopfade * {
+  will-change: auto !important;
+}
+[data-kiosk-theme="sunroom"] .sr-stopfade *:not(.kiosk-sr-cloud):not(.kiosk-sr-star),
+[data-kiosk-theme="sunroom"] .sr-stopfade *::before,
+[data-kiosk-theme="sunroom"] .sr-stopfade *::after {
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -95,6 +106,12 @@
   }
   [data-kiosk-theme="sunroom"] .sr-stopfade {
     transition: none;
+  }
+  /* No copy is ever made under reduced motion; the copy's rules still state their answer. */
+  [data-kiosk-theme="sunroom"] .sr-stopfade *:not(.kiosk-sr-cloud):not(.kiosk-sr-star),
+  [data-kiosk-theme="sunroom"] .sr-stopfade *::before,
+  [data-kiosk-theme="sunroom"] .sr-stopfade *::after {
+    animation: none !important;
   }
 }
 

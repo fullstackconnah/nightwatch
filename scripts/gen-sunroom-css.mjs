@@ -21,8 +21,9 @@ const MOTION = {
   "ease-spring": "cubic-bezier(0.34, 1.56, 0.64, 1)",
   "ease-shake": "cubic-bezier(0.36, 0.07, 0.19, 0.97)",
   "ease-day": "cubic-bezier(0.37, 0, 0.63, 1)",
+  "ease-cross": "cubic-bezier(0.8, 0, 0.2, 1)",
   "press-in": "90ms", "press-out": "240ms", fade: "180ms", pop: "260ms", slide: "260ms", thumb: "220ms",
-  step: "240ms", reel: "320ms", catch: "420ms", "catch-out": "240ms", wash: "420ms", stop: "3s",
+  step: "240ms", reel: "320ms", catch: "420ms", "catch-out": "240ms", wash: "420ms", stop: "4s",
 };
 
 const { mod, cleanup } = await loadRamp();
