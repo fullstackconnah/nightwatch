@@ -179,9 +179,78 @@ describe("saving against Home Assistant", () => {
   });
   it("GET returns the document and an over-cap body is refused", async () => {
     await saved("order", { order: ["light.plain"] });
-    assert.deepEqual(await (await lightsRoute.GET()).json(), { v: 1, lights: {}, order: ["light.plain"], moods: [] });
+    assert.deepEqual(await (await lightsRoute.GET()).json(), { v: 1, lights: {}, order: ["light.plain"], moods: [], schedules: [], timers: {}, engine: false });
     const res = await save("light", { entityId: "light.full", name: "x".repeat(2100) });
     assert.deepEqual([res.status, await res.json()], [400, { error: "too_large" }]);
+  });
+});
+
+describe("kiosk writes win", () => {
+  const seed = () => {
+    const ramp = { source: "schedule", from: 1, to: 80, startAt: 0, endAt: 9e12, thenOff: false, related: [] };
+    fs.writeFileSync(path.join(dir, "kiosk-lights.json"), JSON.stringify({ v: 1, ramps: { "light.full": ramp }, timers: { "light.full": { offAt: 9e12 } }, resume: { "light.full": 40 } }));
+    resetKioskLightsState();
+  };
+  const stored = () => JSON.parse(fs.readFileSync(path.join(dir, "kiosk-lights.json"), "utf8"));
+  const press = (body: object) => action.POST(new NextRequest("http://x/kiosk/api/ha/action", { method: "POST", body: JSON.stringify(body), headers: { "content-length": String(JSON.stringify(body).length) } }));
+
+  it("set_light off drops the fade and the timer, keeping the level to come back to", async () => {
+    seed();
+    assert.equal((await press({ entityId: "light.full", action: "set_light", on: false })).status, 200);
+    assert.deepEqual([stored().ramps, stored().timers, stored().resume], [{}, {}, { "light.full": 40 }]);
+  });
+  it("set_light on drops the fade and the saved level", async () => {
+    seed();
+    assert.equal((await press({ entityId: "light.full", action: "set_light", on: true, brightnessPct: 5 })).status, 200);
+    assert.deepEqual([stored().ramps, stored().resume], [{}, {}]);
+  });
+  it("applying a mood drops the fade and the saved level", async () => {
+    seed();
+    const doc = { ...stored(), moods: [{ id: "00000000-0000-4000-8000-000000000001", name: "Calm", set: { "light.full": { pct: 10 } } }] };
+    fs.writeFileSync(path.join(dir, "kiosk-lights.json"), JSON.stringify(doc));
+    resetKioskLightsState();
+    assert.equal((await save("mood-apply", { id: doc.moods[0].id })).status, 200);
+    assert.deepEqual([stored().ramps, stored().resume], [{}, {}]);
+  });
+  const saveLevel = (extra: object = {}) => {
+    fs.writeFileSync(path.join(dir, "kiosk-lights.json"), JSON.stringify({ v: 1, resume: { "light.full": 80 }, ...extra }));
+    resetKioskLightsState();
+  };
+  const on = (more: object = {}) => press({ entityId: "light.full", action: "set_light", on: true, ...more });
+
+  it("set_light on with no level comes back at the saved level", async () => {
+    for (const more of [{}, { kelvin: 3000 }]) {
+      saveLevel();
+      writes = [];
+      assert.equal((await on(more)).status, 200);
+      assert.equal(writes[0][1].brightness_pct, 80);
+    }
+  });
+  it("set_light sends no saved level over an explicit one, or to a light already on", async () => {
+    saveLevel();
+    await on({ brightnessPct: 5 });
+    entities["light.full"].state = "on";
+    saveLevel();
+    await on();
+    assert.deepEqual(writes.map(([, d]) => d.brightness_pct), [5, undefined]);
+  });
+  it("a mood entry with no level comes back at the saved level", async () => {
+    saveLevel({ moods: [{ id, name: "Calm", set: { "light.full": {} } }] });
+    assert.equal((await save("mood-apply", { id })).status, 200);
+    assert.deepEqual(writes, [["light/turn_on light.full", { brightness_pct: 80 }]]);
+  });
+  it("a refused set_light leaves a dimming timer alone", async () => {
+    seed();
+    const timers = { "light.full": { offAt: Date.now() + 60_000 } };
+    fs.writeFileSync(path.join(dir, "kiosk-lights.json"), JSON.stringify({ ...stored(), timers }));
+    resetKioskLightsState();
+    assert.equal((await on({ kelvin: 9000 })).status, 400);
+    assert.deepEqual([stored().timers, Object.keys(stored().ramps)], [timers, ["light.full"]]);
+  });
+  it("a tap drops the fade", async () => {
+    seed();
+    assert.equal((await press({ entityId: "light.full", action: "toggle" })).status, 200);
+    assert.deepEqual(stored().ramps, {});
   });
 });
 

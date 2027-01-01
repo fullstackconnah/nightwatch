@@ -575,11 +575,11 @@ async function setLight({ entityId, on, brightnessPct, kelvin, hs }: HaActionReq
 }
 
 /** One light's live state and capabilities. */
-export async function readLight(entityId: string): Promise<{ light: HaLight; state: string } | { failure: HaActionResult }> {
-  const probe = await ha.getJson<HaRawEntity | null>(`/api/states/${encodeURIComponent(entityId)}`);
+export async function readLight(entityId: string): Promise<{ light: HaLight; state: string; lastChanged?: string; members: string[] } | { failure: HaActionResult }> {
+  const probe = await ha.getJson<(HaRawEntity & { last_changed?: string }) | null>(`/api/states/${encodeURIComponent(entityId)}`);
   if (probe.status !== "ok") return { failure: toActionFailure(probe, entityId) };
   const state = typeof probe.data?.state === "string" ? probe.data.state : "unavailable";
-  return { light: mapLight({ entity_id: entityId, state, attributes: probe.data?.attributes ?? {} }), state };
+  return { light: mapLight({ entity_id: entityId, state, attributes: probe.data?.attributes ?? {} }), state, lastChanged: probe.data?.last_changed, members: stringArrayAttr(probe.data?.attributes ?? {}, "entity_id") };
 }
 
 /** Why this light can't take these values now, or null when it can. */

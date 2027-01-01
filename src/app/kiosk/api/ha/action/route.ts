@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { contentLengthError } from "@/lib/upload-limit";
-import { getHiddenSettingsIds, performHaAction } from "@/lib/ha";
+import { getHiddenSettingsIds, performHaAction, lightRefusal, readLight } from "@/lib/ha";
 import { kioskActionRefusal } from "@/lib/ha-settings-entities";
-import { kioskToggle } from "@/lib/kiosk-lights-store";
+import { afterKioskWrite, beforeKioskWrite, kioskToggle, readKioskLights, restoreLevel } from "@/lib/kiosk-lights-store";
 import type { HaActionRequest, HaActionResult } from "@/lib/types/ha";
 
 export const dynamic = "force-dynamic";
@@ -242,7 +242,26 @@ export async function POST(req: NextRequest) {
   if (refusal === "unknown") return NextResponse.json({ error: "Home Assistant action failed" }, { status: 503 });
 
   // A tap on a light follows its saved turn-on level and fade.
+  // Kiosk writes win over a running fade.
+  const setLight = parsed.action === "set_light";
+  const key = parsed.entityId.toLowerCase();
+  let members: string[] = [];
+  if (setLight) {
+    // Checked before the fade is dropped, so a refused request changes nothing.
+    const read = await readLight(parsed.entityId);
+    if (!("failure" in read)) {
+      const detail = lightRefusal(read.light, parsed);
+      if (detail) {
+        console.error("kiosk ha action refused:", detail);
+        return NextResponse.json({ error: "Home Assistant action failed" }, { status: 400 });
+      }
+      members = read.members;
+      if (parsed.on && parsed.brightnessPct === undefined) actionReq.brightnessPct = restoreLevel((await readKioskLights())?.resume[key], read.light);
+    }
+    await beforeKioskWrite([key], Date.now());
+  }
   const result = parsed.action === "toggle" ? await kioskToggle(parsed.entityId) : await performHaAction(actionReq);
+  if (setLight && result.ok) await afterKioskWrite(key, parsed.on === true, members);
   if (result.ok) return NextResponse.json({ ok: true });
 
   // HA's own error text stays in the server log; the anonymous caller gets the generic line.
