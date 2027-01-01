@@ -9,6 +9,7 @@ import { getWeather } from "./weather.ts";
 import { AUTO_OFF_MIN, DIM_MS, tapSettings, type LightsDoc, type Ramp, type Schedule, type SunDay } from "./kiosk-lights.ts";
 import { engineOn, GRACE_MS, localTime, mergeSun, rampStep, scheduleDue, type Due } from "./kiosk-lights-plan.ts";
 import { mutateLights, readKioskLights } from "./kiosk-lights-store.ts";
+import type { HaLight } from "./types/ha.ts";
 
 const TICK_MS = 15_000;
 const RAMP_TICK_MS = 5_000;
@@ -34,11 +35,13 @@ interface State {
   slowAt: number;
   /** The level last sent on each running ramp; null until the first send works. */
   written: Map<string, { startAt: number; pct: number | null }>;
+  /** On a running group fade: the members seen on, and those no longer taking part. */
+  crews: Map<string, { startAt: number; seen: Set<string>; out: Set<string> }>;
   /** Schedule occurrences that Home Assistant kept from running. */
   failed: Set<string>;
 }
 const g = globalThis as unknown as { __kioskLightsEngine?: State };
-const st = (): State => (g.__kioskLightsEngine ??= { started: false, slowAt: 0, written: new Map(), failed: new Set() });
+const st = (): State => (g.__kioskLightsEngine ??= { started: false, slowAt: 0, written: new Map(), crews: new Map(), failed: new Set() });
 
 /** Test hook: forget what this process has sent, as a restart would. */
 export function resetLightsEngine(): void { g.__kioskLightsEngine = undefined; }
@@ -46,15 +49,45 @@ export function resetLightsEngine(): void { g.__kioskLightsEngine = undefined; }
 const attempt = async (what: string, fn: () => Promise<void>) => {
   try { await fn(); } catch (err) { console.error(`[lights] ${what} failed`, err); }
 };
-const omit = <T,>(map: Record<string, T>, key: string): Record<string, T> => {
+const omit = <T,>(map: Record<string, T>, ...keys: string[]): Record<string, T> => {
   const next = { ...map };
-  delete next[key];
+  for (const key of keys) delete next[key];
   return next;
 };
 const occurrence = (s: Schedule, date: string) => `${s.id}|${date}`;
 
-/** The level to come back to: a fade taking over another keeps the one from before the first. */
-const resumeFrom = (d: LightsDoc, id: string, level: number) => ({ ...d.resume, [id]: (d.ramps[id]?.thenOff && d.resume[id]) || level });
+/** The levels to come back to, the light's and its lit members': a fade taking over another keeps the ones from before the first. */
+const resumeFrom = (d: LightsDoc, id: string, level: number, members: HaLight[], related: string[]) => {
+  const covered = [id, ...related].some((k) => d.ramps[k]?.thenOff);
+  const lit = members.flatMap((m) => (m.on && m.dimmable && m.brightnessPct ? [[m.entityId, m.brightnessPct] as const] : []));
+  const resume = { ...d.resume };
+  for (const [k, now] of [[id, level] as const, ...lit]) {
+    const saved = d.resume[k];
+    if (saved && (covered || d.ramps[k]?.thenOff)) continue;
+    // An extended timer's light is still at its dimmed level.
+    resume[k] = saved && d.timers[id]?.dimmed ? Math.max(saved, now) : now;
+  }
+  return resume;
+};
+
+/** The lights a group is made of, through groups inside it; empty for a single light. */
+const leavesOf = (lights: HaLight[], id: string, seen = new Set([id])): HaLight[] =>
+  (lights.find((l) => l.entityId === id)?.members ?? []).flatMap(({ entityId }) => {
+    if (seen.has(entityId)) return [];
+    seen.add(entityId);
+    const inner = leavesOf(lights, entityId, seen);
+    return inner.length ? inner : lights.filter((l) => l.entityId === entityId);
+  });
+
+/** Newest wins: a new fade ends those on its members and groups, and their timers already dimming. */
+const claim = (d: LightsDoc, id: string, ramp: Ramp, now: number) => {
+  // A single write still to be sent is not a fade: dropping it would lose its schedule with no record.
+  const lost = ramp.related.filter((k) => d.ramps[k] && d.ramps[k].endAt > d.ramps[k].startAt);
+  return {
+    ramps: { ...omit(d.ramps, ...lost), [id]: ramp },
+    timers: omit(d.timers, ...lost.filter((k) => d.timers[k] && d.timers[k].offAt - now <= DIM_MS)),
+  };
+};
 
 /** One pass. Returns the wait before the next. */
 export async function tick(now: number, deps: EngineDeps = live): Promise<number> {
@@ -74,13 +107,17 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
     return "failure" in r || !r.light.available ? null : r;
   };
   let all: ReturnType<typeof getHaStates> | undefined;
+  /** Every light, read at most once a pass. */
+  const lightsNow = async () => (await (all ??= getHaStates())).entities?.lights;
   /** The light's members and the groups holding it; null when Home Assistant can't say. */
   const relatedTo = async (id: string): Promise<string[] | null> => {
-    const lights = (await (all ??= getHaStates())).entities?.lights;
+    const lights = await lightsNow();
     if (!lights) return null;
     const own = lights.find((l) => l.entityId === id)?.members?.map((m) => m.entityId) ?? [];
     return [...own, ...lights.filter((l) => l.members?.some((m) => m.entityId === id)).map((l) => l.entityId)];
   };
+
+  const expiredTimer = (id: string) => console.warn(`[lights] sleep timer for ${id} expired before it could turn the light off`);
 
   /** A sleep timer: dim over its last minutes, then off; gone once the light is. */
   for (const [id, { offAt }] of Object.entries(doc.timers)) {
@@ -90,8 +127,12 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
       const same = (d: LightsDoc) => d.timers[id]?.offAt === offAt;
       const end = (d: LightsDoc) => ({ ...d, timers: omit(d.timers, id), ramps: d.ramps[id]?.source === "timer" ? omit(d.ramps, id) : d.ramps });
       const r = await read(id);
+      const expire = async () => {
+        doc = await mutateLights((d) => (same(d) ? end(d) : null));
+        expiredTimer(id);
+      };
       if (!r) {
-        if (now > offAt + GRACE_MS) doc = await mutateLights((d) => (same(d) ? end(d) : null));
+        if (now > offAt + GRACE_MS) await expire();
         return;
       }
       if (!r.light.on) {
@@ -102,13 +143,14 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
       if (!near || (ramp?.source === "timer" && ramp.endAt >= offAt)) return;
       const { dimmable } = r.light;
       if (!dimmable && now < offAt) return;
-      if (now > offAt + GRACE_MS) { doc = await mutateLights((d) => (same(d) ? end(d) : null)); return; }
+      if (now > offAt + GRACE_MS) { await expire(); return; }
       const related = await relatedTo(id);
       if (!related) return;
+      const members = leavesOf((await lightsNow()) ?? [], id);
       const from = (dimmable && r.light.brightnessPct) || 1;
       const next: Ramp = { source: "timer", from, to: 1, startAt: now, endAt: Math.max(now, offAt), thenOff: true, related };
       doc = await mutateLights((d) => (same(d)
-        ? { ...d, ramps: { ...d.ramps, [id]: next }, ...(dimmable && { resume: resumeFrom(d, id, from) }) }
+        ? { ...d, ...claim(d, id, next, now), ...(dimmable && { resume: resumeFrom(d, id, from, members, related) }) }
         : null));
       if (doc.ramps[id] === next) s.written.set(id, { startAt: now, pct: null });
     });
@@ -134,6 +176,7 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
     const related = r && (await relatedTo(id));
     if (!r || !related) { s.failed.add(key); return; }
     const { light } = r;
+    const members = leavesOf((await lightsNow()) ?? [], id);
     const dimmable = !!light.dimmable;
     const level = (light.on && light.brightnessPct) || 1;
     const fadeMs = sched.fadeMin * 60_000;
@@ -147,22 +190,23 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
       if (fresh.do.turn === "off") {
         if (light.on) {
           next = { ...base, from: dimmable && fadeMs ? level : 1, to: 1, endAt: now + fadeMs, thenOff: true };
-          if (dimmable && fadeMs) resume = resumeFrom(d, id, level);
+          if (dimmable && fadeMs) resume = resumeFrom(d, id, level, members, related);
         }
       } else {
         const to = dimmable ? (fresh.do.pct ?? tapSettings(d.lights[id]).tapLevel ?? d.resume[id] ?? 0) : 0;
         const fades = !!(to && fadeMs);
         next = { ...base, from: fades ? level : to, to, endAt: fades ? now + fadeMs : now, thenOff: false, kelvin: fresh.do.kelvin };
-        resume = omit(resume, id);
+        resume = omit(resume, id, ...members.map((m) => m.entityId));
       }
       claimed = true;
       // A schedule that takes over a light while its sleep timer is dimming ends that timer.
+      const claimedDoc = next ? claim(d, id, next, now) : { ramps: omit(d.ramps, id), timers: d.timers };
       const timer = d.timers[id];
       return {
         ...d,
         schedules: d.schedules.map((x) => (x === fresh ? { ...x, lastDate: date, missed: undefined } : x)),
-        ramps: next ? { ...d.ramps, [id]: next } : omit(d.ramps, id),
-        timers: next && timer && timer.offAt - now <= DIM_MS ? omit(d.timers, id) : d.timers,
+        ramps: claimedDoc.ramps,
+        timers: next && timer && timer.offAt - now <= DIM_MS ? omit(claimedDoc.timers, id) : claimedDoc.timers,
         resume,
       };
     });
@@ -189,22 +233,49 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
       doc = await mutateLights((d) => {
         if (!same(d)) return null;
         const next = { ...d, ramps: omit(d.ramps, id), timers: ramp.source === "timer" ? omit(d.timers, id) : d.timers };
-        const sched = written === null ? d.schedules.find((x) => x.id === ramp.schedule?.id) : undefined;
+        // A fade to off that ran out may have left the light on, however far it got.
+        const sched = ramp.thenOff || written === null ? d.schedules.find((x) => x.id === ramp.schedule?.id) : undefined;
         return sched ? (missed(next, sched, ramp.schedule!.date, "home_assistant", true) ?? next) : next;
       });
       s.written.delete(id);
+      if (ramp.source === "timer") expiredTimer(id);
       return;
     }
     const r = await read(id);
     if (!r) return;
     const { light } = r;
     const dimmable = !!light.dimmable;
-    const next = rampStep(ramp, { on: light.on, pct: light.brightnessPct, dimmable }, written, now);
+    // A write to a group's id lights every member, so only a fade up's first one goes there.
+    const toGroup = !ramp.thenOff && (written === null || ramp.endAt <= ramp.startAt);
+    let left: HaLight[] | null = null;
+    let memberIds: string[] = [];
+    if (!toGroup && ramp.related.length) {
+      const lights = await lightsNow();
+      if (!lights) return;
+      const members = leavesOf(lights, id);
+      if (members.length) {
+        memberIds = members.map((m) => m.entityId);
+        let crew = s.crews.get(id);
+        if (crew?.startAt !== ramp.startAt) {
+          // A fade to off, or one from before a restart, takes only those on now.
+          const out = ramp.thenOff || written === undefined ? members.filter((m) => !m.on).map((m) => m.entityId) : [];
+          s.crews.set(id, (crew = { startAt: ramp.startAt, seen: new Set(), out: new Set(out) }));
+        }
+        for (const m of members) {
+          if (m.on) crew.seen.add(m.entityId);
+          else if (m.available && crew.seen.has(m.entityId)) crew.out.add(m.entityId);
+        }
+        left = members.filter((m) => !crew.out.has(m.entityId));
+      }
+    }
+    let next = rampStep(ramp, { on: light.on, pct: light.brightnessPct, dimmable }, written, now);
+    // Every member switched off is the light switched off by a person.
+    if (left && !left.length) next = { kind: "drop", dimmed: false };
     if (next.kind === "wait") return;
     if (next.kind === "drop") {
       // Turned off by hand keeps the saved level; a changed level replaces it.
       doc = await mutateLights((d) => (same(d)
-        ? { ...d, ramps: omit(d.ramps, id), timers: ramp.source === "timer" ? omit(d.timers, id) : d.timers, resume: next.dimmed ? omit(d.resume, id) : d.resume }
+        ? { ...d, ramps: omit(d.ramps, id), timers: ramp.source === "timer" ? omit(d.timers, id) : d.timers, resume: next.dimmed ? omit(d.resume, id, ...memberIds) : d.resume }
         : null));
       s.written.delete(id);
       return;
@@ -214,15 +285,20 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
     if (!current || !same(current)) return;
     const transition = light.transition ? TRANSITION_S : undefined;
     const kelvin = written === null && ramp.kelvin && light.kelvin ? Math.min(light.kelvin.max, Math.max(light.kelvin.min, ramp.kelvin)) : undefined;
+    /** Turns on the light, or the members still taking part; the answers, one per call. */
+    const turnOn = (pct: number | undefined, targets: HaLight[] | null) => Promise.all(targets
+      ? targets.filter((m) => m.available).map((m) => writeLight(m.entityId, true, { brightness_pct: m.dimmable ? pct : undefined, transition: m.transition ? TRANSITION_S : undefined }))
+      : [writeLight(id, true, { brightness_pct: pct, color_temp_kelvin: kelvin, transition })]);
     if (next.kind === "write") {
-      const result = await writeLight(id, true, { brightness_pct: next.level, color_temp_kelvin: kelvin, transition });
-      if (result.ok) s.written.set(id, { startAt: ramp.startAt, pct: next.level });
+      const results = await turnOn(next.level, left && left.filter((m) => m.dimmable));
+      // One that worked is enough: an unrecorded write would read as a person next pass.
+      if (results.some((x) => x.ok)) s.written.set(id, { startAt: ramp.startAt, pct: next.level });
       return;
     }
-    const result = ramp.thenOff
-      ? await writeLight(id, false, { transition })
-      : await writeLight(id, true, { brightness_pct: dimmable && ramp.to ? ramp.to : undefined, color_temp_kelvin: kelvin, transition });
-    if (!result.ok) return;
+    const results = ramp.thenOff
+      ? [await writeLight(id, false, { transition })]
+      : await turnOn(dimmable && ramp.to ? ramp.to : undefined, left);
+    if (!results.every((x) => x.ok)) return;
     doc = await mutateLights((d) => (same(d)
       ? { ...d, ramps: omit(d.ramps, id), timers: ramp.source === "timer" ? omit(d.timers, id) : d.timers }
       : null));

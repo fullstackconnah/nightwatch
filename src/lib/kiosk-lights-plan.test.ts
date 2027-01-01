@@ -81,3 +81,12 @@ describe("ramp steps", () => {
     assert.deepEqual(rampStep(ramp, light(null, false), null, 0), { kind: "write", level: 1 });
   });
 });
+
+describe("a bulb with a brightness floor", () => {
+  const down: Ramp = { source: "timer", from: 60, to: 1, startAt: 0, endAt: 60_000, thenOff: true, related: [] };
+  const reads = (pct: number) => ({ on: true, pct, dimmable: true });
+  it("is not a person at 10 or lower on a fade to off", () => {
+    assert.equal(rampStep(down, reads(5), 1, 60_000).kind, "finish");
+    assert.equal(rampStep(down, reads(40), 30, 59_000).kind, "drop");
+  });
+});

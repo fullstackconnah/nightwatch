@@ -212,6 +212,41 @@ describe("kiosk writes win", () => {
     assert.equal((await save("mood-apply", { id: doc.moods[0].id })).status, 200);
     assert.deepEqual([stored().ramps, stored().resume], [{}, {}]);
   });
+  const saveLevel = (extra: object = {}) => {
+    fs.writeFileSync(path.join(dir, "kiosk-lights.json"), JSON.stringify({ v: 1, resume: { "light.full": 80 }, ...extra }));
+    resetKioskLightsState();
+  };
+  const on = (more: object = {}) => press({ entityId: "light.full", action: "set_light", on: true, ...more });
+
+  it("set_light on with no level comes back at the saved level", async () => {
+    for (const more of [{}, { kelvin: 3000 }]) {
+      saveLevel();
+      writes = [];
+      assert.equal((await on(more)).status, 200);
+      assert.equal(writes[0][1].brightness_pct, 80);
+    }
+  });
+  it("set_light sends no saved level over an explicit one, or to a light already on", async () => {
+    saveLevel();
+    await on({ brightnessPct: 5 });
+    entities["light.full"].state = "on";
+    saveLevel();
+    await on();
+    assert.deepEqual(writes.map(([, d]) => d.brightness_pct), [5, undefined]);
+  });
+  it("a mood entry with no level comes back at the saved level", async () => {
+    saveLevel({ moods: [{ id, name: "Calm", set: { "light.full": {} } }] });
+    assert.equal((await save("mood-apply", { id })).status, 200);
+    assert.deepEqual(writes, [["light/turn_on light.full", { brightness_pct: 80 }]]);
+  });
+  it("a refused set_light leaves a dimming timer alone", async () => {
+    seed();
+    const timers = { "light.full": { offAt: Date.now() + 60_000 } };
+    fs.writeFileSync(path.join(dir, "kiosk-lights.json"), JSON.stringify({ ...stored(), timers }));
+    resetKioskLightsState();
+    assert.equal((await on({ kelvin: 9000 })).status, 400);
+    assert.deepEqual([stored().timers, Object.keys(stored().ramps)], [timers, ["light.full"]]);
+  });
   it("a tap drops the fade", async () => {
     seed();
     assert.equal((await press({ entityId: "light.full", action: "toggle" })).status, 200);

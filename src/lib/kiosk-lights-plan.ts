@@ -82,7 +82,9 @@ export function rampStep(r: Ramp, light: { on: boolean; pct: number | null; dimm
   // People win. A fade towards off means nothing on a light that is off, written or not.
   if (!light.on && !instant && (r.thenOff || written !== null)) return drop;
   if (typeof written === "number") {
-    if (pct !== null && Math.abs(pct - written) > 2) return drop;
+    // A bulb with a brightness floor reads higher than the last low level of a fade to off.
+    const floor = r.thenOff && written <= 10 && pct !== null && pct <= 10;
+    if (pct !== null && !floor && Math.abs(pct - written) > 2) return drop;
   } else if (written === undefined && !instant && pct !== null && (pct < Math.min(r.from, level) - 2 || pct > Math.max(r.from, level) + 2)) {
     return drop;
   }

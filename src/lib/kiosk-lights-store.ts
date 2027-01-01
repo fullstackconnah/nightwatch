@@ -35,7 +35,7 @@ const lightsPath = (): string => path.join(dataDir(), "kiosk-lights.json");
 const fail = (status: number, error: string): ListReply => ({ status, json: { error } });
 /** Only what this build knows; keys a later build stored stay in the file. */
 const view = ({ v, lights, order, moods, schedules, timers }: LightsDoc) =>
-  ({ v, lights, order, moods, schedules, timers, engine: engineOn(), ...(st().recovered && { recovered: true }) });
+  ({ v, lights, order, moods, schedules, timers: Object.fromEntries(Object.entries(timers).map(([id, { offAt }]) => [id, { offAt }])), engine: engineOn(), ...(st().recovered && { recovered: true }) });
 
 /** Call inside the lock. Throws when the file can't be read or a corrupt one can't be kept. */
 async function load(): Promise<LightsDoc> {
@@ -102,14 +102,18 @@ export async function beforeKioskWrite(ids: string[], now: number): Promise<bool
   return dropped;
 }
 
-/** After a kiosk write that worked: off ends the sleep timer; a chosen level replaces the one saved for coming back on. */
-export async function afterKioskWrite(entityId: string, on: boolean): Promise<void> {
+/** After a kiosk write that worked: off ends the sleep timer; a chosen level replaces the ones saved for coming back on (a group's members' too). */
+export async function afterKioskWrite(entityId: string, on: boolean, members: string[] = []): Promise<void> {
   await tidy((doc) => {
     const map: Record<string, unknown> = on ? doc.resume : doc.timers;
-    if (!(entityId in map)) return null;
-    return on ? { ...doc, resume: without(doc.resume, [entityId]) } : { ...doc, timers: without(doc.timers, [entityId]) };
+    const ids = on ? [entityId, ...members] : [entityId];
+    if (!ids.some((id) => id in map)) return null;
+    return on ? { ...doc, resume: without(doc.resume, ids) } : { ...doc, timers: without(doc.timers, ids) };
   });
 }
+
+/** The level to send with a turn-on that names none: a light a fade took off would otherwise return at the fade's last step. */
+export const restoreLevel = (saved: number | undefined, light: HaLight) => (!light.on && light.dimmable ? saved : undefined);
 
 export async function handleLightsGet(): Promise<ListReply> {
   const doc = await readKioskLights();
@@ -198,11 +202,12 @@ async function applyEntry(entityId: string, entry: MoodEntry, lights: Map<string
   await beforeKioskWrite([entityId, ...Object.keys(entry.members ?? {})], Date.now());
   const write = async (on: boolean, data?: Record<string, unknown>) => {
     const r = await writeLight(entityId, on, data);
-    if (r.ok) await afterKioskWrite(entityId, on);
+    if (r.ok) await afterKioskWrite(entityId, on, light.members?.map((m) => m.entityId));
     return r;
   };
   if (entry.on === false) return done(await write(false));
-  const first = await write(true, { brightness_pct: entry.pct, color_temp_kelvin: entry.kelvin, hs_color: entry.hs });
+  const pct = entry.pct ?? restoreLevel((await readKioskLights())?.resume[entityId], light);
+  const first = await write(true, { brightness_pct: pct, color_temp_kelvin: entry.kelvin, hs_color: entry.hs });
   if (!first.ok || !entry.members) return done(first);
   const members = await Promise.all(Object.entries(entry.members).map(async ([id, colour]) => {
     const member = lights.get(id);
@@ -282,9 +287,9 @@ export async function kioskToggle(entityId: string): Promise<HaActionResult> {
     brightness_pct: on && light.dimmable ? (tapLevel ?? resume) : undefined,
   });
   if (result.ok) {
-    await afterKioskWrite(key, on);
+    await afterKioskWrite(key, on, read.members);
     // Off by tap from a lit light: an older saved level is stale, unless this cut a fade short.
-    if (!on && !faded) await afterKioskWrite(key, true);
+    if (!on && !faded) await afterKioskWrite(key, true, read.members);
   }
   return result;
 }

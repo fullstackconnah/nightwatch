@@ -45,6 +45,15 @@ const put = (entityId: string, level: number | null) => {
   if (level !== null) ha[entityId].attributes.brightness = pct(level);
 };
 
+/** A group reads on when any member is, at the mean of the lit ones. */
+const read = (key: string): Fake => {
+  const members = ha[key].attributes.entity_id as string[] | undefined;
+  if (!members) return ha[key];
+  const lit = members.map((m) => ha[m]).filter((m) => m.state === "on");
+  const brightness = lit.reduce((sum, m) => sum + (m.attributes.brightness as number), 0) / (lit.length || 1);
+  return { state: lit.length ? "on" : "off", attributes: { ...ha[key].attributes, ...(lit.length && { brightness: Math.round(brightness) }) } };
+};
+
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "kiosk-engine-"));
   process.env.DATA_DIR = dir;
@@ -61,19 +70,23 @@ beforeEach(() => {
     calls++;
     if (away) throw new Error("down");
     const p = new URL(String(url)).pathname;
-    if (p === "/api/states") return Response.json(Object.entries(ha).map(([entity_id, e]) => ({ entity_id, ...e })));
+    if (p === "/api/states") return Response.json(Object.keys(ha).map((entity_id) => ({ entity_id, ...read(entity_id) })));
     if (p.startsWith("/api/states/")) {
       const key = p.slice("/api/states/".length);
       await onRead?.(key);
-      return key in ha ? Response.json(ha[key]) : new Response("no", { status: 404 });
+      return key in ha ? Response.json(read(key)) : new Response("no", { status: 404 });
     }
     const { entity_id, ...data } = JSON.parse(String(init?.body));
     const service = p.split("/").pop()!;
     if (failWrites) return new Response("no", { status: 500 });
     writes.push([`${service} ${entity_id}`, data]);
-    if (service === "turn_off") put(entity_id, null);
-    else if (service === "toggle") put(entity_id, ha[entity_id].state === "on" ? null : 100);
-    else put(entity_id, data.brightness_pct ?? 100);
+    // A group forwards to its members, as Home Assistant's light group does.
+    const on = read(entity_id).state === "on";
+    for (const t of (ha[entity_id].attributes.entity_id as string[] | undefined) ?? [entity_id]) {
+      if (service === "turn_off") put(t, null);
+      else if (service === "toggle") put(t, on ? null : 100);
+      else put(t, data.brightness_pct ?? 100);
+    }
     return Response.json([]);
   }) as typeof fetch;
 });
@@ -287,6 +300,94 @@ describe("groups", () => {
   });
 });
 
+describe("group fades and members", () => {
+  const T = SIX30;
+  const pair = (a: number | null, b: number | null) => {
+    ha["light.pair"] = { state: "off", attributes: { ...dimmable, entity_id: ["light.a", "light.b"] } };
+    ha["light.b"] = { state: "off", attributes: { ...dimmable } };
+    put("light.a", a); put("light.b", b);
+  };
+  const run = async (...mins: number[]) => { for (const m of mins) await tick(T + m * MIN); };
+  const names = (from = 0) => writes.slice(from).map(([w]) => w);
+
+  it("never lights a member that is off", async () => {
+    pair(80, null);
+    await timer(15, T, "light.pair");
+    await run(10, 12, 15);
+    assert.deepEqual(names().filter((w) => w === "turn_on light.pair" || w.endsWith("light.b")), []);
+    assert.equal(names().at(-1), "turn_off light.pair");
+    assert.equal(ha["light.b"].state, "off");
+  });
+  it("leaves a member switched off during a fade to off", async () => {
+    pair(80, 80);
+    await timer(15, T, "light.pair");
+    await run(10, 11);
+    put("light.b", null);
+    const from = writes.length;
+    await run(12, 13);
+    assert.deepEqual([...new Set(names(from))], ["turn_on light.a"]);
+  });
+  it("leaves a member switched off during a fade up", async () => {
+    pair(null, null);
+    await schedule({ entityId: "light.pair", fadeMin: 5 });
+    await run(0);
+    assert.deepEqual(names(), ["turn_on light.pair"]);
+    await run(1);
+    put("light.b", null);
+    const from = writes.length;
+    await run(2, 3, 5);
+    assert.deepEqual([...new Set(names(from))], ["turn_on light.a"]);
+    assert.deepEqual(stored().ramps, {});
+  });
+  it("saves each lit member's level, and a group tap clears them", async () => {
+    pair(80, 40);
+    await timer(15, T, "light.pair");
+    await run(10, 15);
+    assert.deepEqual([stored().resume["light.a"], stored().resume["light.b"]], [80, 40]);
+    await store.kioskToggle("light.pair");
+    assert.deepEqual(stored().resume, {});
+  });
+  it("runs both of two single writes due together on a group and its member", async () => {
+    pair(80, 80);
+    await schedule({ entityId: "light.pair", do: { turn: "off" } });
+    await schedule({ id: id(2), do: { turn: "on", pct: 30 } });
+    await run(0);
+    assert.deepEqual(names(), ["turn_off light.pair", "turn_on light.a"]);
+  });
+  it("after a restart, fades only the members on then", async () => {
+    pair(80, 80);
+    await timer(15, T, "light.pair");
+    await run(10);
+    put("light.b", null);
+    engine.resetLightsEngine();
+    const from = writes.length;
+    await run(11, 12);
+    assert.deepEqual([...new Set(names(from))], ["turn_on light.a"]);
+  });
+  for (const [first, second] of [["light.pair", "light.a"], ["light.a", "light.pair"]]) {
+    it(`the newer fade wins: ${first} then ${second}`, async () => {
+      pair(80, 80);
+      await timer(15, T, first);
+      await timer(15, T + 2 * MIN, second);
+      await run(10, 12);
+      assert.deepEqual([Object.keys(stored().ramps), Object.keys(stored().timers)], [[second], [second]]);
+    });
+  }
+});
+
+describe("a fade Home Assistant cuts short", () => {
+  it("is recorded when a fade to off was already under way", async () => {
+    put("light.a", 80);
+    await schedule({ do: { turn: "off" }, fadeMin: 30 });
+    await tick(SIX30);
+    await tick(SIX30 + 5 * MIN);
+    assert.ok(writes.length);
+    away = true;
+    await tick(SIX30 + 45 * MIN);
+    assert.equal(stored().schedules[0].missed?.reason, "home_assistant");
+  });
+});
+
 describe("sleep timer", () => {
   const T = SIX30;
   it("dims over the last 5 minutes, turns off, and the next toggle returns to the level", async () => {
@@ -366,6 +467,18 @@ describe("sleep timer", () => {
     await timer(null, T + 11 * MIN);
     await tick(T + 15 * MIN);
     assert.equal(writes.length, 1);
+  });
+  it("keeps the real level when extended while it dims", async () => {
+    put("light.a", 80);
+    await timer(15, T);
+    await tick(T + 10 * MIN);
+    await tick(T + 12.5 * MIN);
+    await timer(15, T + 12.5 * MIN);
+    assert.deepEqual(Object.keys((await store.handleLightsGet() as { json: { timers: Record<string, object> } }).json.timers["light.a"]), ["offAt"]);
+    await tick(T + 22.5 * MIN);
+    await tick(T + 27.5 * MIN);
+    await store.kioskToggle("light.a");
+    assert.equal(writes.at(-1)?.[1].brightness_pct, 80);
   });
   it("is refused on a light that is off", async () => {
     const r = await store.handleLightsAction("timer", { body: JSON.stringify({ entityId: "light.a", minutes: 15 }), contentLength: 0, hidden: async () => hidden, now: T });

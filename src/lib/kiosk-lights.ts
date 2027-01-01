@@ -25,7 +25,9 @@ export interface Mood { id: string; name: string; set: Record<string, MoodEntry>
 /** The stored file may also hold keys a later build added; they are carried along untouched. */
 export interface LightsDoc {
   v: 1; lights: Record<string, LightSettings>; order: string[]; moods: Mood[];
-  schedules: Schedule[]; timers: Record<string, { offAt: number }>;
+  schedules: Schedule[];
+  /** dimmed: extended while dimming, so `resume` still holds the level from before. */
+  timers: Record<string, { offAt: number; dimmed?: boolean }>;
   /** Internal, as are sun and resume: never sent to a client. */
   ramps: Record<string, Ramp>; sun: SunDay[];
   /** The level a light had before a fade took it off. */
@@ -307,10 +309,11 @@ export function editDoc(doc: LightsDoc, cmd: Exclude<LightsCommand, { action: "m
     case "timer": {
       const timers = { ...doc.timers };
       const ramps = { ...doc.ramps };
+      const dimmed = ramps[cmd.entityId]?.source === "timer" || timers[cmd.entityId]?.dimmed;
       // A new or cleared timer ends its own dimming, never a schedule's fade.
       if (ramps[cmd.entityId]?.source === "timer") delete ramps[cmd.entityId];
       if (cmd.minutes === null) delete timers[cmd.entityId];
-      else timers[cmd.entityId] = { offAt: now + cmd.minutes * 60_000 };
+      else timers[cmd.entityId] = { offAt: now + cmd.minutes * 60_000, ...(dimmed && { dimmed }) };
       return { doc: { ...doc, timers, ramps } };
     }
   }
