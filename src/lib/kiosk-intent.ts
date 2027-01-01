@@ -54,13 +54,15 @@ function norm(s: string): string {
  *  filler words that appear in nearly every HA name ("the", "front", …only as
  *  a whole-name fallback) so "office" still matches "Office AC" without
  *  "front" matching every entity in the house. */
-function nameTokens(name: string): string[] {
+function nameTokens(name: string, isScene: boolean): string[] {
   return norm(name)
     .split(" ")
-    .filter((t) => t.length > 2 && !STOP_TOKENS.has(t));
+    .filter((t) => t.length > 2 && (!STOP_TOKENS.has(t) || (isScene && COMMAND_TOKENS.has(t))));
 }
 
-const STOP_TOKENS = new Set(["the", "and", "ac", "unit", "room", "light", "lights", "switch", "turn", "off"]);
+/** Command words: filler in a light's name, but part of a scene's ("TV off"). */
+const COMMAND_TOKENS = new Set(["turn", "off"]);
+const STOP_TOKENS = new Set(["the", "and", "ac", "unit", "room", "light", "lights", "switch", ...COMMAND_TOKENS]);
 
 /* Words a person uses for the outdoor floodlight that appear nowhere in its
    HA friendly name ("Front door Floodlight"). Without these, "turn on the
@@ -91,7 +93,8 @@ function bestMatch<T extends { name: string; haName?: string; entityId: string }
   const words = new Set(text.split(" "));
   for (const item of items) {
     // whole words: "garden" must not match a light named Den (tokens hold no spaces)
-    const score = Math.max(...namesOf(item).map((n) => nameTokens(n).filter((t) => words.has(t) || words.has(t + "s")).length));
+    const isScene = item.entityId.startsWith("scene.");
+    const score = Math.max(...namesOf(item).map((n) => nameTokens(n, isScene).filter((t) => words.has(t) || words.has(t + "s")).length));
     if (score > 0) scored.push({ item, score });
   }
   if (scored.length === 0) return { match: null, ambiguous: false };

@@ -72,6 +72,16 @@ describe("matchIntent", () => {
       });
     });
 
+    it("a scene keeps 'off' as part of its name", () => {
+      const scene = (id: string, name: string) => ({ entityId: `scene.${id}`, name, available: true });
+      const activate = (text: string, ...scenes: ReturnType<typeof scene>[]) => {
+        const got = matchIntent(text, { ...house, entities: { ...house.entities!, scenes } });
+        return got.kind === "scene" ? got.entityId : got.say;
+      };
+      assert.equal(activate("activate TV off", scene("tv_off", "TV off"), scene("bedtime", "Bedtime")), "scene.tv_off");
+      assert.equal(activate("activate movie off", scene("movie_on", "Movie on"), scene("movie_off", "Movie off")), "scene.movie_off");
+    });
+
     it("climate.power on resolves the named climate entity", () => {
       assert.deepEqual(matchIntent("Turn on the office AC", house), {
         kind: "climate.power",
