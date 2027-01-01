@@ -29,12 +29,10 @@
  *    luminance (roughly 0.18 to 0.33) where NO ink colour reaches 4.5:1 —
  *    dark ink needs the ground above ~0.33, light ink needs it below ~0.18,
  *    and nothing lives in between. Blending the ink through that band would
- *    put mid-grey text on a mid-grey ground at dusk every single day. So the
- *    ink SNAPS at the halfway point, only the ground crosses continuously,
- *    and the crossing is made short enough (a few hundred ms, not the 90s
- *    used elsewhere) that the illegible band is never a state anyone reads
- *    in. scripts/sunroom-contrast.mjs gates both ends and prints how many
- *    samples it exempted, so the exemption can't quietly widen.
+ *    put mid-grey text on a mid-grey ground at dusk every single day. So ground
+ *    and ink flip TOGETHER at the halfway point and nothing is ever emitted in
+ *    between; the component covers the flip with a 4s cross-fade of the old look.
+ *    scripts/sunroom-contrast.mjs checks every sample, with no exemption.
  *
  *    Don't "improve" this by tweening the ink across dusk.
  *
@@ -144,10 +142,6 @@ export interface SunroomState {
    *  `color-scheme`, or form controls and scrollbars keep rendering for a
    *  light page on a near-black one. */
   isDark: boolean;
-  /** We are mid-way between a light stop and the dark one, in the band where
-   *  no ink colour clears AA against the ground. Consumers must make this
-   *  transition SHORT — see the comment in `sunroomStateAt`. */
-  crossing: boolean;
 }
 
 /* Held constant across all six stops — see rule 2 in the thesis. Every value
@@ -408,7 +402,7 @@ export const SUNROOM_STOPS: readonly {
     palette: {
       bg: "#ecd5cd",
       panel: "#f2dbd3",
-      panel2: "#e6cfc7",
+      panel2: "#e8d1c9",
       line: "#ddc4bb",
       lineBright: "#c8aca3",
       sunlit: "#e2a07e",
@@ -808,29 +802,15 @@ export function sunroomStateAt(
      in between. Interpolating the ink across that band would produce mid-grey
      text on a mid-grey ground — the worst possible reading — so instead the
      ink jumps at the halfway point and only the GROUND crosses continuously.
-     The crossing itself is made short by the caller (see `crossing` below);
-     `scripts/sunroom-contrast.mjs` gates both ends of it and deliberately
-     exempts the transit rather than pretending it passes. */
+     So the ground flips with the ink: see `kg` below. */
   const nearer = k < 0.5 ? a : b;
   const isDark = nearer.dark === true;
-  /* True while one side of this blend is the dark stop and the other isn't —
-     i.e. we are physically inside the illegible band. The component reads
-     this and drops the transition from 90s to a few hundred ms, so the band
-     is crossed faster than anyone can start reading a word in it. */
+  /* True while one side of this blend is the dark stop and the other isn't. */
   const crossing = a.dark !== b.dark;
 
-  /* The tween being fast is not enough, because the EMITTED STATE dawdles:
-     `sunroomT`'s dark vote smoothsteps across the sun's ±6° twilight band,
-     which the sun takes the better part of an hour to cross — so a k that
-     tracks it linearly parks the ground mid-grey, in exactly the luminance
-     band the comment above proves neither ink can read against, for
-     fifteen-plus real minutes every dusk and dawn (photographed on the
-     tablet, 2026-08-06, 16 min after sunset). The ink already snaps; the
-     ground must cross continuously — but on a sharpened k that compresses
-     the transit into ~12% of the segment (a few minutes of sun travel).
-     Both endpoints are byte-identical, so the contrast gate's two ends are
-     untouched and only the exempted transit gets shorter. */
-  const kg = crossing ? clamp01((k - 0.5) / 0.12 + 0.5) : k;
+  /* The ground is 0 or 1 across that segment, flipping where the ink does: any blend of a light and a dark
+     ground is a band no ink reads against. The switch point itself is unchanged (k = 0.5). */
+  const kg = crossing ? (k < 0.5 ? 0 : 1) : k;
 
   /* A chosen swatch swaps its half with the ink (same `nearer` vote), so the
      night crossing changes accent and ink together. Never written inline. */
@@ -912,7 +892,6 @@ export function sunroomStateAt(
          tablet it read as a fog sheet over night mode. Dip the alpha to zero
          at the seam instead: the white pool fades out, the dark vignette
          fades in, and the grey between them never gets shown. */
-      (crossing ? Math.abs(2 * kg - 1) : 1) *
       (nearer.dark ? 1 + cloud * 0.35 + rain * 0.45 : 1 - cloud * 0.55 - rain * 0.2),
   };
 
@@ -921,6 +900,5 @@ export function sunroomStateAt(
     light,
     t: pos,
     isDark,
-    crossing,
   };
 }

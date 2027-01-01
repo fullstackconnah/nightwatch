@@ -59,7 +59,7 @@
           "dawn": "#d6d3e2",
           "midday": "#e8f0fa",
           "golden": "#e7e4e1",
-          "dusk": "#e6cfc7",
+          "dusk": "#e8d1c9",
           "night": "#0a1020"
         },
         "usage": "Ground: recessed wells (tracks, digit boxes) and disabled faces. Pair with `shadow-well`."

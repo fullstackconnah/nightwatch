@@ -182,6 +182,8 @@ export interface KioskWeatherOk {
      *  sunroom shadow's DIRECTION to true sun geometry; when absent (stale
      *  cache), the stop ramp's own hand-tuned direction is left untouched. */
     azimuthDeg?: number;
+    /** The position 15 min ahead; absent on an older cached reply. */
+    next?: { elevationDeg: number; azimuthDeg: number };
   };
   /** UV and air, read by kiosk-sun-air.ts; absent on a payload cached before they existed. */
   uv?: SunAirUv | null;

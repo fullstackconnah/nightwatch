@@ -38,6 +38,7 @@
   --sr-m-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --sr-m-ease-shake: cubic-bezier(0.36, 0.07, 0.19, 0.97);
   --sr-m-ease-day: cubic-bezier(0.37, 0, 0.63, 1);
+  --sr-m-ease-cross: cubic-bezier(0.8, 0, 0.2, 1);
   --sr-m-press-in: 90ms;
   --sr-m-press-out: 240ms;
   --sr-m-fade: 180ms;
@@ -49,7 +50,7 @@
   --sr-m-catch: 420ms;
   --sr-m-catch-out: 240ms;
   --sr-m-wash: 420ms;
-  --sr-m-stop: 3s;
+  --sr-m-stop: 4s;
   /* the morning stop: colours, light model, shadows, press vector (the tick overrides these) */
   --sr-bg: #cfdee8;
   --sr-panel: #d6e4ed;

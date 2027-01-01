@@ -1,25 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import type { KioskWeatherOk } from "../kiosk-client.ts";
-import { TICK_MS } from "./sunroom-sun.ts";
+import { createSunroomClock } from "./sunroom-sun.ts";
 
-type Sun = NonNullable<KioskWeatherOk["sun"]>;
+const clock = createSunroomClock();
+const idle = () => () => {};
 
-/** Minutes since the current anchor landed, re-evaluated every TICK_MS; the timer runs only while `enabled`. */
-export function useSunAnchorMinutes(sun: Sun | null | undefined, enabled: boolean): number {
-  const [state, setState] = useState({ key: null as string | null, min: 0 });
-  const anchorAtRef = useRef<number | null>(null);
-  const anchorKey = sun ? `${sun.elevationDeg}:${sun.progress01}:${sun.hourAngleDeg ?? "na"}` : null;
-  const active = enabled && anchorKey !== null;
+/** Rain intensity, 0..1. 4 mm/hr is the top of the scale and clamps. */
+function rainIntensity01(mmPerHour: number | undefined): number | null {
+  if (typeof mmPerHour !== "number" || !Number.isFinite(mmPerHour)) return null;
+  return Math.min(1, Math.max(0, mmPerHour / 4));
+}
 
-  useEffect(() => {
-    if (!active) return;
-    // A fresh reading resets the anchor and the extrapolation, so drift never accumulates across fetches.
-    anchorAtRef.current = Date.now();
-    setState({ key: anchorKey, min: 0 });
-    const id = setInterval(() => setState({ key: anchorKey, min: Math.max(0, (Date.now() - (anchorAtRef.current ?? Date.now())) / 60_000) }), TICK_MS);
-    return () => clearInterval(id);
-  }, [active, anchorKey]);
+/** Sun minutes and eased cloud and rain from the one shared clock. The clock runs only while `extrapolate` or `ease`. */
+export function useSunroomClock(ok: KioskWeatherOk | null, { extrapolate, ease }: { extrapolate: boolean; ease: boolean }) {
+  const pct = ok?.current?.cloudCoverPct;
+  const cloudTarget = typeof pct === "number" ? pct / 100 : null;
+  // The nowcast's first bucket is what falls in the next quarter hour; the ground should darken while it rains.
+  const rainTarget = rainIntensity01(ok?.rain?.nowcast?.[0]?.precipMmHr ?? ok?.current?.precipMm);
 
-  // A tick from another anchor, or from before a re-enable, never reaches a render.
-  return active && state.key === anchorKey ? state.min : 0;
+  useSyncExternalStore(extrapolate || ease ? clock.subscribe : idle, clock.now, () => 0);
+  useLayoutEffect(() => {
+    if (ease) clock.setTargets(cloudTarget, rainTarget);
+  }, [ease, cloudTarget, rainTarget]);
+
+  // Stamped on every theme, so a reading's age counts from when it arrived.
+  const age = ok?.sun ? clock.minutes(ok.sun) : 0;
+
+  return {
+    minutes: extrapolate ? age : 0,
+    cloud01: (ease ? clock.cloud() : null) ?? cloudTarget ?? 0,
+    rain01: (ease ? clock.rain() : null) ?? rainTarget ?? 0,
+  };
 }

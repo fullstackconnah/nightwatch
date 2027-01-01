@@ -11,10 +11,10 @@
    theme is complete before hydration, when the weather feed is down, or when
    this component is absent; this component only ever improves on it.
 
-   THE 60-SECOND TICK: the weather feed refreshes every 15 minutes, but the
-   sun's hour angle advances an exact 0.25 deg per minute, so the fetched
-   reading becomes an ANCHOR and each tick extrapolates from it. Elevation is
-   not extrapolated (it needs latitude and declination this client lacks).
+   THE 60-SECOND TICK: the weather feed refreshes every 15 minutes, so the
+   fetched reading becomes an ANCHOR and each tick moves from it (sunAt): the
+   hour angle by an exact 0.25 deg per minute, elevation and azimuth toward
+   the feed's position 15 min ahead. Cloud and rain colour ease to new values.
 
    NOTHING TWEENS. Colours and shadows are never animated (Sunroom rule 8):
    each tick lands its values at once; a step is a few tenths of a pixel and
@@ -29,36 +29,38 @@
    values outrank the static tokens.css block at (0,1,0) whatever order the
    stylesheets end up in. */
 
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { Component, useMemo } from "react";
 import { useKioskWeather, useWxParams } from "@/lib/kiosk-client";
 import { wxSunPinned } from "@/lib/kiosk-weather-fx";
-import { extrapolatedHourAngle } from "@/lib/kiosk/sunroom-sun";
-import { useSunAnchorMinutes } from "@/lib/kiosk/use-sunroom-sun";
+import { sunAt } from "@/lib/kiosk/sunroom-sun";
+import { useSunroomClock } from "@/lib/kiosk/use-sunroom-sun";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { kioskAccentSwatch, useKioskAccent } from "@/lib/kiosk-accent";
 import { shouldStopFade, sunroomCssVars, sunroomLightVector, sunroomStateAt, sunroomT } from "@/lib/sunroom-light";
 
 const STYLE_SELECTOR = ":root [data-kiosk-theme=\"sunroom\"]";
 
-/** The cross-fade clone's class (surface.css owns its look) and the hard removal timeout (fade is 3s). */
+
+/** The cross-fade clone's class (surface.css owns its look), the hard removal timeout (fade is 4s) and the
+ *  quick exit on a touch. */
 const FADE_CLASS = "sr-stopfade";
-const FADE_REMOVE_MS = 3400;
+const FADE_REMOVE_MS = 4400;
+const FADE_HURRY_MS = 180;
 
-/** Rain intensity, 0..1. 4 mm/hr is the top of the scale and clamps. */
-function rainIntensity01(mmPerHour: number | undefined): number {
-  if (typeof mmPerHour !== "number" || !Number.isFinite(mmPerHour)) return 0;
-  return Math.min(1, Math.max(0, mmPerHour / 4));
-}
+/** Ends the running fade, if any: timer, listener and clone. */
+let endFade: (() => void) | null = null;
 
-/** Clones the themed scope onto a fixed layer carrying the OLD stop's variables inline, then fades its opacity. */
-export function fadeFromOldStop(oldVars: Record<string, string>, oldDark: boolean) {
+const MOVING = ".kiosk-sr-cloud, .kiosk-sr-star";
+
+/** Copies the themed scope as it looks NOW, carrying the old stop's variables inline. The returned call lays the copy
+ *  over the page and fades its opacity, so the copy can be taken before the DOM changes and shown after. */
+function snapshotStop(oldVars: Record<string, string>, oldDark: boolean): (() => void) | null {
   const scope = document.querySelector<HTMLElement>("[data-kiosk-theme=\"sunroom\"]");
-  if (!scope) return;
-  document.querySelectorAll(`.${FADE_CLASS}`).forEach((n) => n.remove()); // a change mid-fade drops the older snapshot
-  const layer = document.createElement("div");
-  layer.className = FADE_CLASS;
-  layer.setAttribute("aria-hidden", "true");
-  layer.inert = true;
+  if (!scope) return null;
+  // Where each cloud and star is in its drift, so the copy holds the same frame.
+  const times = Array.from(scope.querySelectorAll(MOVING))
+    .filter((el) => !el.closest(`.${FADE_CLASS}`))
+    .map((el) => el.getAnimations().map((a) => a.currentTime));
   const copy = scope.cloneNode(true) as HTMLElement;
   copy.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
   copy.querySelectorAll(`.${FADE_CLASS}, style`).forEach((n) => n.remove());
@@ -66,13 +68,68 @@ export function fadeFromOldStop(oldVars: Record<string, string>, oldDark: boolea
   for (const [k, v] of Object.entries(oldVars)) copy.style.setProperty(k, v);
   copy.style.colorScheme = oldDark ? "dark" : "light";
   copy.style.cssText += `;position:absolute;left:0;right:0;top:${-window.scrollY}px`;
-  layer.appendChild(copy);
-  scope.appendChild(layer); // inside the scope so surface.css (scoped, N10) styles it and --sr-m-* resolve
-  void layer.offsetWidth; // commit the opaque frame before the fade starts
-  layer.setAttribute("data-out", "");
-  const done = () => layer.remove();
-  layer.addEventListener("transitionend", (e) => { if (e.target === layer) done(); });
-  setTimeout(done, FADE_REMOVE_MS);
+
+  return () => {
+    endFade?.(); // a change mid-fade drops the older copy
+    const layer = document.createElement("div");
+    layer.className = FADE_CLASS;
+    layer.setAttribute("aria-hidden", "true");
+    layer.inert = true;
+    layer.appendChild(copy);
+    scope.appendChild(layer); // inside the scope so surface.css (scoped, N10) styles it and --sr-m-* resolve
+    copy.querySelectorAll(MOVING).forEach((el, i) =>
+      el.getAnimations().forEach((a, j) => {
+        a.pause();
+        a.currentTime = times[i]?.[j] ?? 0;
+      }),
+    );
+    void layer.offsetWidth; // commit the opaque frame before the fade starts
+    layer.setAttribute("data-out", "");
+
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", hurry, true);
+      layer.remove();
+      if (endFade === done) endFade = null;
+    };
+    // A touch means someone wants the live page: go quickly. The copy is inert, so the tap already lands below.
+    const hurry = () => {
+      window.removeEventListener("pointerdown", hurry, true);
+      const from = getComputedStyle(layer).opacity;
+      layer.style.transition = "none"; // a running CSS transition would outrank the animation
+      layer.animate([{ opacity: from }, { opacity: 0 }], { duration: FADE_HURRY_MS, easing: "ease-out" }).finished.then(done, done);
+    };
+    const timer = setTimeout(done, FADE_REMOVE_MS);
+    layer.addEventListener("transitionend", (e) => { if (e.target === layer) done(); });
+    window.addEventListener("pointerdown", hurry, true);
+    endFade = done;
+  };
+}
+
+/** Takes the copy and lays it over the page at once (the perf readout's measured changeover). */
+export function fadeFromOldStop(oldVars: Record<string, string>, oldDark: boolean) {
+  snapshotStop(oldVars, oldDark)?.();
+}
+
+type Stop = { vars: Record<string, string>; isDark: boolean; settled: boolean };
+
+/** A class for getSnapshotBeforeUpdate: the copy must be taken before React paints the new clouds, stars and ink into the
+ *  DOM. Unmounting (theme change, no sun) ends the fade and forgets the old stop. */
+class StopFade extends Component<Stop, object, (() => void) | null> {
+  getSnapshotBeforeUpdate(prev: Stop) {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // A ?wx= preview answers with a placeholder sun before the first fetch lands; that is not a settled stop (spec 4: no fade on load).
+    return shouldStopFade(prev.isDark, this.props.isDark, reduced, prev.settled) ? snapshotStop(prev.vars, prev.isDark) : null;
+  }
+  componentDidUpdate(_p: Stop, _s: object, run?: (() => void) | null) {
+    run?.();
+  }
+  componentWillUnmount() {
+    endFade?.();
+  }
+  render() {
+    return null;
+  }
 }
 
 export function KioskSunroomLight() {
@@ -82,36 +139,29 @@ export function KioskSunroomLight() {
 
   const ok = data && data.status === "ok" ? data : null;
   const sun = ok?.sun ?? null;
-  const cloudCoverPct = ok?.current?.cloudCoverPct;
-  const nowcastMmHr = ok?.rain?.nowcast?.[0]?.precipMmHr;
-  const currentPrecipMm = ok?.current?.precipMm;
-
-  // Minutes since the anchor landed; the timer runs only on the sunroom theme.
-  // A ?wx= preview pins the sun, so it never extrapolates.
+  // Sun minutes and eased cloud and rain from the shared clock; it runs only on the sunroom theme.
+  // A ?wx= preview pins the sun and lands its weather at once.
   const { wx, wxsun } = useWxParams();
-  const tick = useSunAnchorMinutes(sun, theme === "sunroom" && !wxSunPinned(wx, wxsun));
+  const { minutes, cloud01, rain01 } = useSunroomClock(ok, { extrapolate: theme === "sunroom" && !wxSunPinned(wx, wxsun), ease: theme === "sunroom" && !wx });
 
   const out = useMemo(() => {
     if (!sun) return null;
-    const hourAngle = extrapolatedHourAngle(sun, tick);
-    const t = sunroomT({ elevationDeg: sun.elevationDeg, hourAngleDeg: hourAngle });
-    const cloud01 = typeof cloudCoverPct === "number" ? cloudCoverPct / 100 : 0;
-    // The nowcast's first bucket is what falls in the next quarter hour; the ground should darken while it rains.
-    const rain01 = rainIntensity01(nowcastMmHr ?? currentPrecipMm);
+    const { elevationDeg, azimuthDeg, hourAngleDeg } = sunAt(sun, minutes);
+    const t = sunroomT({ elevationDeg, hourAngleDeg });
     const state = sunroomStateAt(t, { cloud01, rain01, accent: accentId ? kioskAccentSwatch(accentId) : null });
     const { light, isDark } = state;
 
     // Direction override: when the feed carries a true azimuth, point the shadow where the sun is while every
-    // stop-driven quality (magnitude, blur, alphas, colours) stays as the ramp produced it. Azimuth is not
-    // extrapolated between polls: its rate depends on latitude and swings fastest near noon.
+    // stop-driven quality (magnitude, blur, alphas, colours) stays as the ramp produced it. Azimuth runs toward
+    // the feed's position 15 min ahead (sunAt).
     let lightX = light.lightX;
     let lightY = light.lightY;
-    if (typeof sun.azimuthDeg === "number" && Number.isFinite(sun.azimuthDeg)) {
+    if (typeof azimuthDeg === "number" && Number.isFinite(azimuthDeg)) {
       const magnitude = Math.hypot(light.lightX, light.lightY);
-      const vector = sunroomLightVector(sun.azimuthDeg, sun.elevationDeg, magnitude);
+      const vector = sunroomLightVector(azimuthDeg, elevationDeg, magnitude);
       // Below the horizon there is no sun to point at; fade the geometry back to the stop's own direction
       // over the civil-twilight band the ramp treats as dark.
-      const geoWeight = Math.min(1, Math.max(0, (sun.elevationDeg + 4) / 8));
+      const geoWeight = Math.min(1, Math.max(0, (elevationDeg + 4) / 8));
       lightX = light.lightX + (vector.x - light.lightX) * geoWeight;
       lightY = light.lightY + (vector.y - light.lightY) * geoWeight;
     }
@@ -121,21 +171,15 @@ export function KioskSunroomLight() {
     const decls = Object.entries(vars).map(([k, v]) => `  ${k}: ${v};`).join("\n");
     const css = `${STYLE_SELECTOR} {\n  color-scheme: ${isDark ? "dark" : "light"};\n${decls}\n}`;
     return { css, vars, isDark };
-  }, [sun, cloudCoverPct, nowcastMmHr, currentPrecipMm, tick, accentId]);
-
-  /* The stop cross-fade: runs in a layout effect so the clone is taken before the browser paints the new values. */
-  const prevRef = useRef<{ vars: Record<string, string>; isDark: boolean; settled: boolean } | null>(null);
-  useLayoutEffect(() => {
-    if (!out || theme !== "sunroom") return;
-    const prev = prevRef.current;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prev && shouldStopFade(prev.isDark, out.isDark, reduced, prev.settled)) fadeFromOldStop(prev.vars, prev.isDark);
-    // A ?wx= preview answers with a placeholder sun before the first fetch lands; that is not a settled stop (spec 4: no fade on load).
-    prevRef.current = { vars: out.vars, isDark: out.isDark, settled: !isLoading };
-  }, [out, theme]); // isLoading read from the render that produced `out`; it never needs to re-run the fade
+  }, [sun, cloud01, rain01, minutes, accentId]);
 
   // Off-theme, or no sun to report: emit nothing; tokens.css is the whole definition.
   if (theme !== "sunroom" || !out) return null;
 
-  return <style>{out.css}</style>;
+  return (
+    <>
+      <style>{out.css}</style>
+      <StopFade vars={out.vars} isDark={out.isDark} settled={!isLoading} />
+    </>
+  );
 }
