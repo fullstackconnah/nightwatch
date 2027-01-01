@@ -75,7 +75,7 @@ test("Full view cell header: the heading never wraps and the stale note truncate
   const s = read("./kiosk-hub.tsx");
   const h = s.slice(s.indexOf("function SectionHeader"), s.indexOf("const STALE_NOTE"));
   assert.match(h, /<h2 className="microlabel whitespace-nowrap">/);
-  assert.match(h, /min-w-0 flex-1 truncate[^"]*@max-\[24rem\]:sr-only" title=\{note\}/);
+  assert.match(h, /min-w-0 flex-1 truncate text-right", stale && "@max-\[24rem\]:sr-only"\)\} title=\{note\}/);
   assert.match(h, /<StaleTag title=\{note\} \/>/);
 });
 

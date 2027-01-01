@@ -94,6 +94,18 @@ export const HA_STATES = {
   },
 };
 
+/* ---- lights board (SHOTS_ONLY=lights): made-up names and ids. The quiet day is three lights, four switches, two scenes. ---- */
+const lbLight = (id, name, on, extra = {}) => ({ entityId: `light.${id}`, name, on, brightnessPct: on ? 62 : null, available: true, ...extra });
+export const LB_LIGHTS = [lbLight("shelf", "Kitchen shelf glow", true), lbLight("table", "Dining table pendant", false), lbLight("hall", "Hallway floor lamp", false)];
+export const LB_LONG = lbLight("landing", "Upstairs landing sconces", true); // 24 characters: the name may cut, level and state may not
+const LB_SWITCHES = [["fan", "Fan", false], ["heater", "Heater", true], ["kettle", "Kettle", false], ["printer", "Printer", false]]
+  .map(([id, name, on]) => ({ entityId: `switch.${id}`, name, on, available: true }));
+const LB_SCENES = ["Evening", "Reading", "Dinner", "Movie", "Morning"].map((name) => ({ entityId: `scene.${name.toLowerCase()}`, name, available: true }));
+export const lbHa = ({ lights = LB_LIGHTS, switches = 4, scenes = 2 } = {}) => ({
+  ...HA_STATES,
+  entities: { ...HA_STATES.entities, lights, switches: LB_SWITCHES.slice(0, switches), scenes: LB_SCENES.slice(0, scenes), sensors: [] },
+});
+
 /** Rain states only: the content of the shipped defect (a longer light tile, a long now-playing title), placeholder text. */
 export const RAIN_NOW_PLAYING = { ...NOW_PLAYING, title: "The Long Evening Programme Hour" };
 export const RAIN_HA_STATES = {

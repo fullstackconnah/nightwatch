@@ -13,12 +13,41 @@
   -webkit-backdrop-filter: none;
 }
 
-/* Full view board cell headings are --sr-type-micro (shape check N3); .microlabel alone is 11px. */
-[data-kiosk-theme="sunroom"] .grid-cols-12 > section.panel h2.microlabel {
+/* Board type, read from across the room (lights shape 4): headings at label size in sentence case, chip names at label, nothing under
+   micro (15 px). Board panes only. Dialogs mounted inside a cell (the climate modal, the auto-off sheet) keep their own type. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel:not([role="dialog"]) {
+  font-size: 0.9375rem;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel [role="dialog"] {
+  font-size: 0.875rem;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel h2.microlabel {
+  font: var(--sr-type-label);
+  letter-spacing: var(--sr-track-label);
+  word-spacing: normal;
+  text-transform: none;
+  color: var(--sr-ink-dim);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel .microlabel:not(h2):not([role="dialog"] *) {
   font: var(--sr-type-micro);
   letter-spacing: var(--sr-track-micro);
 }
-
+/* The size of --sr-type-micro without its face, so mono readings stay mono. Near-zero specificity (:where): unlayered CSS already beats the
+   Tailwind utilities, and the named rows below (agenda, bin night, empty Today) keep their larger sizes. */
+[data-kiosk-theme="sunroom"] :where(.grid-cols-12 .panel .text-2xs:not([role="dialog"] *)),
+[data-kiosk-theme="sunroom"] :where(.grid-cols-12 .panel .text-xs:not([role="dialog"] *)),
+[data-kiosk-theme="sunroom"] :where(.grid-cols-12 .panel .text-sm:not(.sm\:text-base):not([role="dialog"] *)) {
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+[data-kiosk-theme="sunroom"] :where(.grid-cols-12 .panel .sr-chip-name:not([role="dialog"] *)) {
+  font: var(--sr-type-label);
+}
+@media (max-width: 639px) {
+  [data-kiosk-theme="sunroom"] :where(.grid-cols-12 .panel .sm\:text-base:not([role="dialog"] *)) {
+    font-size: 0.9375rem;
+  }
+}
 /* The press: the face sits down 2 px along the sun's vector and keeps only the 1 px contact. No colour tween. */
 [data-kiosk-theme="sunroom"] :is(button, .kiosk-press) {
   transition: transform var(--sr-m-press-out) var(--sr-m-ease-spring);

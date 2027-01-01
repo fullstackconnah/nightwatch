@@ -52,7 +52,8 @@ import type {
 } from "@/lib/types/ha";
 import { cn } from "@/lib/utils";
 import { chipWord, showSub } from "@/lib/sunroom-controls";
-import { CHIP_COLS, LG_COL_SPAN, SCENE_COLS, TILE_COLS, mergeToggles, rowOneSpans, rowTwoLayout } from "@/lib/kiosk-board";
+import { CHIP_COLS, LG_COL_SPAN, SCENE_COLS, TILE_COLS, onNote, rowOneSpans, rowTwoLayout } from "@/lib/kiosk-board";
+import { shortenSharedPrefix } from "@/lib/kiosk-chip-names";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { aimCatch, SunCatch, SunChipMarks } from "@/components/kiosk/kiosk-sun-catch";
 
@@ -76,13 +77,9 @@ const ERROR_DISMISS_MS = 4000;
 const HATCH_PATTERN =
   "repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--color-ink-faint) 14%, transparent) 8px 10px)";
 
-// Compact inline pills, not a tile grid (kiosk-analysis/redesign-06 follow-up,
-// 2026-08-03: a 7-switch grid of full-size tiles measured eating ~60% of a
-// wall panel's screen — this is a glance-and-act row, not a settings page).
-// Auto-width chips wrap onto as many lines as they need at h-14 (56px touch
-// floor); the row's total height scales with entity COUNT, not a fixed column
-// count, so 1 light + 7 switches costs far less vertical space than the old
-// 2-4 column grid did.
+// Stable, so the memoised side panels (under Today, beside Switches) do not re-render every pass.
+const NO_SENSORS: HaSensor[] = [];
+const NO_SCENES: HaScene[] = [];
 
 const SENSOR_ICON: Record<HaSensorKind, LucideIcon> = {
   temperature: Thermometer,
@@ -231,13 +228,7 @@ export function useKioskHa(): UseKioskHaResult {
 
 /* ── shared tile shapes ─────────────────────────────────────────────────── */
 
-// Chip, not a card: icon · name · state, one line, wraps freely. Rounded-full
-// reads as a pill distinct from the square .rounded-tile touch targets
-// elsewhere (advanced/nudge buttons), signalling "small toggle" rather than
-// "primary control." Still a real 56px (h-14) touch target — density lowers
-// footprint, not the touch floor. The brightness fill bar the old tile drew
-// is dropped (no room in a pill); the percentage is still readable in
-// `subtitle`, which is the reading that mattered, not the animation.
+// Switch chip, not a card: icon · name · state on one line. A 44 px target (--sr-hit-min), so the 56 px light chips lead.
 function ToggleChip({
   icon: Icon,
   name,
@@ -364,6 +355,58 @@ function SceneChip({
   );
 }
 
+const LIGHT_FAILED = "Couldn't change the light. Try again.";
+
+/** One light: a 56 px (--sr-hit) switch with the name over level and state, and the failed-write line under it.
+ *  The name takes the ellipsis; level and state never do. */
+function LightTile({ light, pending, error, onToggle }: { light: HaLight; pending: boolean; error?: string; onToggle: () => void }) {
+  const sr = useKioskTheme() === "sunroom";
+  const { on, available, name } = light;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-busy={pending || undefined}
+        aria-label={`Toggle ${name}`}
+        title={name}
+        disabled={!available}
+        onClick={onToggle}
+        onPointerDown={aimCatch}
+        className={cn(
+          "sr-chip kiosk-press relative flex h-14 w-full min-w-0 items-center gap-3 rounded-full border pl-4 pr-4 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent",
+          !available && "pointer-events-none opacity-40",
+          on ? "border-accent/40 bg-accent/10" : "border-line bg-panel-2 hover:border-line-bright",
+        )}
+      >
+        <SunCatch />
+        <Lightbulb size={20} className={cn("shrink-0", on ? "text-accent" : "text-ink-faint")} aria-hidden />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="sr-chip-name truncate text-lg leading-tight text-ink" data-light-name="">{name}</span>
+          <span className={cn("sr-chip-sub flex gap-2 whitespace-nowrap font-mono text-sm leading-tight", on ? "text-ink" : "text-ink-dim")} data-light-sub="" data-sr-num="">
+            {!available ? (
+              "unavailable"
+            ) : (
+              <>
+                {on && light.brightnessPct != null && <span>{light.brightnessPct}%</span>}
+                <span className="uppercase">{on ? "on" : "off"}</span>
+              </>
+            )}
+          </span>
+        </span>
+        {!sr && <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", on ? "dot dot-running" : "bg-line-bright")} />}
+        <SunChipMarks on={on} bare />
+      </button>
+      {error && (
+        <p role="alert" title={error} className="px-4 text-sm text-bad" data-sr-tone="bad">
+          {LIGHT_FAILED}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /* ── sections ────────────────────────────────────────────────────────────── */
 
 function SectionHeader({
@@ -395,7 +438,8 @@ function SectionHeader({
         {qualifier && <span className="microlabel opacity-70">{qualifier}</span>}
         {stale && <span className="-my-1 flex"><StaleTag title={note} /></span>}
       </div>
-      {note && <span className="microlabel min-w-0 flex-1 truncate text-right @max-[24rem]:sr-only" title={note}>{note}</span>}
+      {/* Only the long stale note gives up its place in a narrow cell; the count always shows. */}
+      {note && <span className={cn("microlabel min-w-0 flex-1 truncate text-right", stale && "@max-[24rem]:sr-only")} title={note}>{note}</span>}
     </div>
   );
 }
@@ -426,19 +470,22 @@ const rowOneCell = (lgSpan: number) => cn("col-span-12 min-[641px]:col-span-6", 
 /** Where a status cell (not connected, load error, skeleton) sits: Climate's slot, so Today keeps its 5 columns. */
 const STATUS_SLOT = rowOneCell(7);
 
-function TodayCell({ today, zones }: { today: ReactNode; zones: number }) {
+/** The Today column: a plain wrapper (never a pane) so `scenes` can sit under Today without remounting it. */
+function TodayCell({ today, zones, scenes }: { today: ReactNode; zones: number; scenes?: ReactNode }) {
   const span = rowOneSpans(zones).today;
   return (
-    <Cell className={span === 12 ? "col-span-12" : rowOneCell(span)} riseIndex={1}>
-      {today}
-    </Cell>
+    <div className={cn("flex min-w-0 flex-col gap-3", span === 12 ? "col-span-12" : rowOneCell(span))}>
+      <Cell className="flex-1" riseIndex={1}>
+        {today}
+      </Cell>
+      {scenes}
+    </div>
   );
 }
 
-const TogglesSection = memo(function TogglesSection({
+const LightsSection = memo(function LightsSection({
   ha,
   lights,
-  switches,
   entities,
   className,
   columns,
@@ -446,55 +493,61 @@ const TogglesSection = memo(function TogglesSection({
 }: {
   ha: UseKioskHaResult;
   lights: HaLight[];
-  switches: HaSwitch[];
   entities: HaEntities;
-  /** Row 2 span and chip columns (kiosk-board.ts). */
+  /** Row 2 span and tile columns (kiosk-board.ts). */
   className: string;
   columns: string;
   stale: boolean;
 }) {
-  // One merged grid: lights, then switches, one count and one shared-prefix qualifier over both.
-  const { entries, qualifier, note } = useMemo(() => mergeToggles(lights, switches), [lights, switches]);
   return (
     <Cell className={className} riseIndex={3}>
-      <SectionHeader icon={Lightbulb} label="Lights and switches" qualifier={qualifier} note={stale ? STALE_NOTE : note} stale={stale} />
+      <SectionHeader icon={Lightbulb} label="Lights" note={stale ? STALE_NOTE : onNote(lights)} stale={stale} />
       <div className={cn("grid gap-2", columns)}>
-        {entries.map((e) => {
-          if (e.kind === "light") {
-            const light = e.item;
-            const toggle = () => {
+        {lights.map((light) => (
+          <LightTile
+            key={light.entityId}
+            light={light}
+            pending={ha.isPending(light.entityId)}
+            error={ha.actionErrors[light.entityId]}
+            onToggle={() => {
               const next: HaEntities = {
                 ...entities,
                 lights: entities.lights.map((l) =>
-                  l.entityId === light.entityId
-                    ? { ...l, on: !l.on, brightnessPct: l.on ? null : l.brightnessPct }
-                    : l,
+                  l.entityId === light.entityId ? { ...l, on: !l.on, brightnessPct: l.on ? null : l.brightnessPct } : l,
                 ),
               };
               void ha.runAction({ entityId: light.entityId, action: "toggle" }, next);
-            };
-            const statusText = !light.available
-              ? "unavailable"
-              : light.on && light.brightnessPct != null
-                ? `${light.brightnessPct}%`
-                : light.on
-                  ? "on"
-                  : "off";
-            return (
-              <ToggleChip
-                key={light.entityId}
-                icon={Lightbulb}
-                name={e.label}
-                fullName={light.name}
-                on={light.on}
-                available={light.available}
-                subtitle={statusText}
-                error={ha.actionErrors[light.entityId]}
-                onToggle={toggle}
-              />
-            );
-          }
-          const sw = e.item;
+            }}
+          />
+        ))}
+      </div>
+    </Cell>
+  );
+});
+
+const SwitchesSection = memo(function SwitchesSection({
+  ha,
+  switches,
+  entities,
+  className,
+  columns,
+  stale,
+}: {
+  ha: UseKioskHaResult;
+  switches: HaSwitch[];
+  entities: HaEntities;
+  /** Row 3 span and chip columns (kiosk-board.ts). */
+  className: string;
+  columns: string;
+  stale: boolean;
+}) {
+  // The shared-prefix strip is for switch names only: light names are never shortened.
+  const { labels, qualifier } = useMemo(() => shortenSharedPrefix(switches.map((s) => s.name)), [switches]);
+  return (
+    <Cell className={className} riseIndex={3}>
+      <SectionHeader icon={ToggleLeft} label="Switches" qualifier={qualifier} note={stale ? STALE_NOTE : onNote(switches)} stale={stale} />
+      <div className={cn("grid gap-2", columns)}>
+        {switches.map((sw, i) => {
           const toggle = () => {
             const next: HaEntities = {
               ...entities,
@@ -506,7 +559,7 @@ const TogglesSection = memo(function TogglesSection({
             <ToggleChip
               key={sw.entityId}
               icon={ToggleLeft}
-              name={e.label}
+              name={labels[i]}
               fullName={sw.name}
               on={sw.on}
               available={sw.available}
@@ -661,7 +714,7 @@ const ClimateSection = memo(function ClimateSection({
 
 /* ── non-happy states ───────────────────────────────────────────────────── */
 
-/** Loading: the Climate and Lights and switches slots, so the board keeps its shape. Today shows its own content. */
+/** Loading: the Climate, Lights and Switches slots, so the board keeps its shape. Today shows its own content. */
 function HubSkeleton() {
   return (
     <>
@@ -674,9 +727,17 @@ function HubSkeleton() {
         </div>
       </Cell>
       <Cell className="col-span-12" riseIndex={3}>
-        <SectionHeader icon={Lightbulb} label="Lights and switches" />
+        <SectionHeader icon={Lightbulb} label="Lights" />
+        <div className={cn("grid gap-2", TILE_COLS[3])}>
+          {Array.from({ length: 3 }).map((_, j) => (
+            <div key={j} className="h-14 animate-pulse rounded-full bg-panel-2 motion-reduce:animate-none" style={{ animationDelay: `${j * 60}ms` }} />
+          ))}
+        </div>
+      </Cell>
+      <Cell className="col-span-12" riseIndex={3}>
+        <SectionHeader icon={ToggleLeft} label="Switches" />
         <div className="grid grid-cols-2 gap-2 min-[641px]:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, j) => (
+          {Array.from({ length: 4 }).map((_, j) => (
             <div key={j} className="h-11 animate-pulse rounded-full bg-panel-2 motion-reduce:animate-none" style={{ animationDelay: `${j * 60}ms` }} />
           ))}
         </div>
@@ -743,8 +804,8 @@ function HubEmpty() {
 /* ── hub ─────────────────────────────────────────────────────────────────── */
 
 /** The board's cells, as a fragment so they are direct children of FullContent's 12-column grid: Today beside Climate (row 1),
- *  Lights and switches beside Scenes and Sensors (row 2). `today` is the Today cell's content: its span depends on the
- *  climate-zone count, which only this hook knows. A status state (not connected, error, empty) is the Climate-slot cell and row 2 is absent. */
+ *  then Lights, then Switches beside Scenes and Sensors (kiosk-board.ts). `today` is the Today cell's content: its span depends on the
+ *  climate-zone count, which only this hook knows. A status state (not connected, error, empty) is the Climate-slot cell and the lower rows are absent. */
 export function KioskHub({ today }: { today: ReactNode }) {
   const ha = useKioskHa();
   const autoOff = useClimateAutoOff(ha);
@@ -785,13 +846,26 @@ export function KioskHub({ today }: { today: ReactNode }) {
 
   const zones = entities.climates.length;
   const one = rowOneSpans(zones);
-  const hasChips = entities.lights.length + entities.switches.length > 0;
-  const hasSide = entities.scenes.length + entities.sensors.length > 0;
-  const two = rowTwoLayout(hasChips, hasSide);
+  const two = rowTwoLayout({
+    lights: entities.lights.length,
+    switches: entities.switches.length,
+    scenes: entities.scenes.length,
+    sensors: entities.sensors.length,
+  });
+  const span = (n: number) => cn("col-span-12", LG_COL_SPAN[n]);
+  const sideScenes = two.underToday ? NO_SCENES : entities.scenes;
 
   return (
     <>
-      <TodayCell today={today} zones={zones} />
+      <TodayCell
+        today={today}
+        zones={zones}
+        scenes={
+          two.underToday && (
+            <SidePanel ha={ha} scenes={entities.scenes} sensors={NO_SENSORS} className="" columns="grid-cols-2" stale={stale} />
+          )
+        }
+      />
       {zones > 0 && (
         <ClimateSection
           ha={ha}
@@ -803,23 +877,18 @@ export function KioskHub({ today }: { today: ReactNode }) {
           stale={stale}
         />
       )}
-      {hasChips && (
-        <TogglesSection
-          ha={ha}
-          lights={entities.lights}
-          switches={entities.switches}
-          entities={entities}
-          className={cn("col-span-12", LG_COL_SPAN[two.chips])}
-          columns={CHIP_COLS[two.chipColumns]}
-          stale={stale}
-        />
+      {two.lights > 0 && (
+        <LightsSection ha={ha} lights={entities.lights} entities={entities} className={span(two.lights)} columns={TILE_COLS[two.lightColumns]} stale={stale} />
       )}
-      {hasSide && (
+      {two.chips > 0 && (
+        <SwitchesSection ha={ha} switches={entities.switches} entities={entities} className={span(two.chips)} columns={CHIP_COLS[two.chipColumns]} stale={stale} />
+      )}
+      {two.side > 0 && (
         <SidePanel
           ha={ha}
-          scenes={entities.scenes}
+          scenes={sideScenes}
           sensors={entities.sensors}
-          className={cn("col-span-12", LG_COL_SPAN[two.side])}
+          className={span(two.side)}
           columns={SCENE_COLS[two.sceneColumns] ?? SCENE_COLS[4]}
           stale={stale}
         />
