@@ -402,7 +402,7 @@ export const SUNROOM_STOPS: readonly {
     palette: {
       bg: "#ecd5cd",
       panel: "#f2dbd3",
-      panel2: "#e6cfc7",
+      panel2: "#e8d1c9",
       line: "#ddc4bb",
       lineBright: "#c8aca3",
       sunlit: "#e2a07e",
