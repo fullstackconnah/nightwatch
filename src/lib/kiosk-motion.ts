@@ -11,7 +11,7 @@
    library, per PRODUCT.md's no-new-deps rule. */
 
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { flipScale } from "./flip-scale.ts";
+import { fadeFlipMarker, flipScale } from "./flip-scale.ts";
 import { collapseStart } from "./sunroom-overlays.ts";
 
 /* These five are MIRRORED as custom properties by the KIOSK MOTION VOCABULARY
@@ -160,6 +160,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
         // reverses smoothly instead of jumping — the in-progress transform
         // is simply overwritten by the new one.
         inFlight?.cancel();
+        fadeFlipMarker(node);
 
         // After cancelling, the transform is gone — this is the clean,
         // untransformed layout rect, and the true destination for whatever
@@ -189,6 +190,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
               { duration: KIOSK_MOVE_MS, easing: KIOSK_EASE_OUT },
             );
             animsRef.current.set(id, anim);
+            fadeFlipMarker(node, { duration: KIOSK_MOVE_MS });
             anim.finished.catch(() => {}).finally(() => {
               if (animsRef.current.get(id) === anim) {
                 animsRef.current.delete(id);

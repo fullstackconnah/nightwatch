@@ -297,6 +297,7 @@ for (let i = 0; i < SUNROOM_STOPS.length; i++) {
 let darkChecked = 0;
 let faintChecked = 0;
 let nightWorst = {};
+let nightFlash = Infinity;
 {
   for (const { label, st } of rainGrounds) {
     const mode = st.isDark ? "dark" : "light";
@@ -309,7 +310,11 @@ let nightWorst = {};
       for (const [name, b] of Object.entries(fx.bands)) {
         // faint is checked outside the flash only, and on the night floor, where the even sheen (W7) is new.
         if (ink === "inkFaint" && !st.isDark) continue;
-        const flashOn = b.storm && st.isDark && ink !== "inkFaint";
+        // The 10 pm clock is checked outside the flash only: a bedroom clock stays dim, and the flash is momentary.
+        const bedside = ink === "night-clock-ink";
+        const flashOn = b.storm && st.isDark && ink !== "inkFaint" && !bedside;
+        if (bedside && b.storm && st.isDark)
+          nightFlash = Math.min(nightFlash, contrastRgb(hexRgb(hex), blend(blend(bg, glowRgb, fx.flash.dark), glowRgb, b.alpha.dark * b.floor.dark)));
         const streakA = b.alpha[mode] * (st.isDark ? b.floor.dark : b.floor.day);
         const at = (flash, sheen) => {
           let px = flash ? blend(bg, glowRgb, flash) : bg;
@@ -338,6 +343,7 @@ let nightWorst = {};
     }
   }
 }
+console.log(`  info: 10 pm clock ink at the flash peak ${nightFlash.toFixed(2)} (not a gate)`);
 console.log(`  ${rainChecked} cells checked, worst ${rainWorst.c.toFixed(2)} (${rainWorst.label}); largest flash step ${maxFlashStep.toFixed(3)}`);
 console.log(`  night: ${darkChecked} dark cells (${faintChecked} faint), worst ${Object.entries(nightWorst).map(([n, c]) => `${n} ${c.toFixed(2)}`).join(", ")}`);
 if (!darkChecked || !faintChecked) failures.push("rain marks: no night cell was checked");

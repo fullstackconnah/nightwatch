@@ -92,7 +92,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
             to stay subordinate or it competes with the hour for the eye. `ml`
             replaces the locale's own space so the gap does not scale with it. */}
         {clock && (
-          <span className={cn("text-ink-dim", full ? "ml-1 text-[0.7em]" : "ml-2 text-[0.32em]")}>
+          <span data-flip-marker={sr || undefined} className={cn("text-ink-dim", full ? "ml-1 text-[0.7em]" : "ml-2 text-[0.32em]")}>
             {clock.period}
           </span>
         )}

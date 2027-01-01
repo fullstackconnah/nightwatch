@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { SUNROOM_STOPS, sunroomCssVars, sunroomStateAt } from "./sunroom-light.ts";
 import { tempHue, type TempHue } from "./temp-hue.ts";
-import { flipScale } from "./flip-scale.ts";
+import { fadeFlipMarker, flipScale } from "./flip-scale.ts";
 
 const stop = (name: string) => sunroomStateAt(SUNROOM_STOPS.findIndex((s) => s.name === name));
 const vars = (name: string, sky?: { elevationDeg: number; cloud01: number }) => {
@@ -38,7 +38,7 @@ describe("which ink each part uses (B, F, G)", () => {
   });
   it("dark: dim glance clock, ink-dim date and numbers, the board keeps its ink, the night clock is dimmest", () => {
     const p = stop("night").palette;
-    assert.deepEqual(pick(vars("night", { elevationDeg: -20, cloud01: 0 })), ["#7f8ca5", p.inkDim, p.ink, "#717e97"]);
+    assert.deepEqual(pick(vars("night", { elevationDeg: -20, cloud01: 0 })), ["#828fa7", p.inkDim, p.ink, "#717e97"]);
   });
   it("the temperature hues follow light and dark", () => {
     const hues = (v: Record<string, string>) => ["cold", "warm", "hot"].map((k) => v[`--sr-temp-${k}`]);
@@ -115,5 +115,54 @@ describe("board and night clocks (F, G)", () => {
   it("132 px 900 on a large screen, in the night ink", () => {
     assert.match(section(), /\[data-sr-night-clock\] \{[^}]*color: var\(--sr-night-clock-ink\);[^}]*font-weight: 900;[^}]*font-synthesis-weight: none;/);
     assert.match(section(), /\[data-sr-night-clock\] \{[^}]*font: var\(--sr-type-clock-night\);/);
+  });
+});
+
+describe("T1 fix round 1", () => {
+  const fake = () => {
+    const running: { keys: Keyframe[]; timing: KeyframeAnimationOptions; live: boolean; cancel(): void }[] = [];
+    const marker = {
+      animate(keys: Keyframe[], timing: KeyframeAnimationOptions) {
+        const a = { keys, timing, live: true, cancel() { this.live = false; } };
+        running.push(a);
+        return a;
+      },
+      getAnimations: () => running.filter((a) => a.live),
+    };
+    const node = { querySelector: (s: string) => (s === "[data-flip-font] [data-flip-marker]" ? marker : null) };
+    return { node: node as unknown as HTMLElement, running, marker };
+  };
+  const timing = { duration: 600 };
+  it("the am/pm marker is hidden until 60% of the travel, then fades in, opacity only", () => {
+    const { node, running } = fake();
+    fadeFlipMarker(node, timing);
+    assert.deepEqual(running[0].keys, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
+    assert.deepEqual(running[0].timing, timing); // no fill: it rests at its own opacity, 1
+  });
+  it("a reversal leaves no stale fade, with or without a second travel", () => {
+    const { node, marker } = fake();
+    fadeFlipMarker(node, timing);
+    fadeFlipMarker(node, timing);
+    assert.equal(marker.getAnimations().length, 1);
+    fadeFlipMarker(node);
+    assert.equal(marker.getAnimations().length, 0);
+  });
+  it("a node with no marker is left alone, and the clock and the FLIP are wired to it", () => {
+    fadeFlipMarker({ querySelector: () => null } as unknown as HTMLElement, timing);
+    assert.match(src("../components/kiosk/kiosk-clock.tsx"), /<span data-flip-marker=\{sr \|\| undefined\}/);
+    const m = src("./kiosk-motion.ts");
+    assert.match(m, /inFlight\?\.cancel\(\);\s*fadeFlipMarker\(node\);/);
+    assert.match(m, /fadeFlipMarker\(node, \{ duration: KIOSK_MOVE_MS \}\);/);
+  });
+  it("the 10 pm am/pm wears the night ink at every size after dark, and keeps ink-dim small on a light sky", () => {
+    const p = stop("night").palette;
+    assert.equal(vars("night")["--sr-night-period-ink"], "#717e97");
+    assert.equal(vars("morning")["--sr-night-period-ink"], stop("morning").palette.inkDim);
+    assert.notEqual(p.inkDim, "#717e97");
+    const outsideMedia = section().split("/* The 10 pm to 5 am clock.")[1].split("@media")[0];
+    assert.match(outsideMedia, /\[data-sr-night-clock\] \[data-sr-period\] \{\s*color: var\(--sr-night-period-ink\);\s*\}/);
+  });
+  it("on a short wide screen the bin night takes the space above the forecast, so the scene key stays on screen", () => {
+    assert.match(section(), /@media \(orientation: landscape\) and \(min-width: 900px\) and \(min-height: 740px\) and \(max-height: 800px\) \{[^{}]*:has\(\[data-bin-night="line"\]\) > header\[data-mode="glance"\] > \[data-testid="kiosk-forecast-slot"\] \{\s*margin-top: 0;/);
   });
 });

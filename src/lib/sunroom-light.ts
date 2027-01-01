@@ -512,7 +512,7 @@ export function lampLight(h: number, s: number, dark: boolean): string {
 
 /** Sunroom's glance type (T1). Light sky: umber at a low sun, navy at a high one, slate under cloud. After dark the clock,
  *  the plain numbers, the board and the 10 pm clock each step to their own quieter ink. Without a sun the light ink is the slate. */
-const CLOCK_INK = { low: "#54230f", high: "#14315a", cloud: "#2c3542", dark: "#7f8ca5", night: "#717e97" };
+const CLOCK_INK = { low: "#54230f", high: "#14315a", cloud: "#2c3542", dark: "#828fa7", night: "#717e97" };
 const TEMP_HUES = { light: { cold: "#0b6478", warm: "#9c5300", hot: "#bb3a08" }, dark: { cold: "#79bccd", warm: "#dba260", hot: "#ee8d66" } };
 export type SunroomSky = { elevationDeg: number; cloud01: number };
 
@@ -525,6 +525,8 @@ function glanceInks({ palette, isDark }: SunroomState, sky?: SunroomSky): Record
     "--sr-key-ink": isDark ? palette.inkDim : tint,
     "--sr-board-clock-ink": isDark ? palette.ink : tint,
     "--sr-night-clock-ink": isDark ? CLOCK_INK.night : palette.ink,
+    // The small 10 pm am/pm: the night ink after dark, so it never outshines the clock.
+    "--sr-night-period-ink": isDark ? CLOCK_INK.night : palette.inkDim,
   };
   for (const [k, v] of Object.entries(TEMP_HUES[isDark ? "dark" : "light"])) vars[`--sr-temp-${k}`] = v;
   return vars;

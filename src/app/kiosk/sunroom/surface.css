@@ -263,11 +263,21 @@
   }
 }
 
+/* Bin night adds a line: on a short wide screen the space above the forecast gives way, or the scene key is cut off. */
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 740px) and (max-height: 800px) {
+  [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]):has([data-bin-night="line"]) > header[data-mode="glance"] > [data-testid="kiosk-forecast-slot"] {
+    margin-top: 0;
+  }
+}
+
 /* The 10 pm to 5 am clock. The weight holds at every size; 132 px where there is room. */
 [data-kiosk-theme="sunroom"] [data-sr-night-clock] {
   color: var(--sr-night-clock-ink);
   font-weight: 900;
   font-synthesis-weight: none;
+}
+[data-kiosk-theme="sunroom"] [data-sr-night-clock] [data-sr-period] {
+  color: var(--sr-night-period-ink);
 }
 @media (min-width: 768px) and (min-height: 500px) {
   [data-kiosk-theme="sunroom"] [data-sr-night-clock] [data-sr-period] {
