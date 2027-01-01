@@ -219,3 +219,10 @@ export function lampColour(light: HaLight): [number, number] | null {
   if (colour && colour.h !== null && colour.s !== null) return [colour.h, colour.s];
   return kelvin?.now ? kelvinHs(kelvin.now) : null;
 }
+
+/* ── the sheet ──────────────────────────────────────────────────────────── */
+
+export const LAMP_LEVELS = [["Low", 10], ["Half", 50], ["Full", 100]] as const;
+/** Home Assistant rounds through 0-255, so a level counts within 1 point. */
+export const levelLit = (pct: number | null, level: number) => pct !== null && Math.abs(pct - level) <= 1;
+export const lampStatus = (l: Pick<HaLight, "on" | "brightnessPct" | "dimmable">) => (!l.on ? "Off" : l.dimmable && l.brightnessPct !== null ? `On at ${l.brightnessPct}%` : "On");

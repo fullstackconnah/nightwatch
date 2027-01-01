@@ -230,7 +230,7 @@
 [data-kiosk-theme="sunroom"] [data-sr-cell="tray"]:has(.sr-lamp) {
   isolation: isolate; /* the glow layers sit under the heading and the keys, over the tray */
 }
-[data-kiosk-theme="sunroom"] :is(.sr-lamp, .sr-lamp-glow) {
+[data-kiosk-theme="sunroom"] :is(.sr-lamp, .sr-lamp-glow, .sr-dimmer) {
   --lamp: color-mix(in srgb, var(--lamp-night) var(--sr-lamp-night), var(--lamp-day));
 }
 [data-kiosk-theme="sunroom"] .sr-lamp-glow {
@@ -264,11 +264,16 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  transition: transform var(--sr-m-press-out) var(--sr-m-ease-out);
+  transition: transform var(--sr-m-press-out) var(--sr-m-ease-out), scale var(--sr-m-press-out) var(--sr-m-ease-out);
 }
-[data-kiosk-theme="sunroom"] .sr-lamp:has(> button:active:not(:disabled)) {
+[data-kiosk-theme="sunroom"] .sr-lamp:has(> button:active:not([aria-disabled="true"])) {
   transform: translate(var(--sr-press-x), max(2px, var(--sr-press-y)));
   box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-contact);
+}
+/* The hold is felt: the key sinks further over PRESS_MS and comes back on release. A slide lets it up. */
+[data-kiosk-theme="sunroom"] .sr-lamp:has(> button:active):not([data-drag]) {
+  scale: 0.97;
+  transition: transform var(--sr-m-press-out) var(--sr-m-ease-out), scale 500ms var(--sr-m-ease-out);
 }
 [data-kiosk-theme="sunroom"] .sr-lamp:has(> :focus-visible) {
   outline: 3px solid var(--sr-focus);
@@ -289,7 +294,7 @@
   touch-action: pan-y;
   cursor: pointer;
 }
-[data-kiosk-theme="sunroom"] .sr-lamp > button:disabled {
+[data-kiosk-theme="sunroom"] .sr-lamp > button[aria-disabled="true"] {
   cursor: default;
 }
 [data-kiosk-theme="sunroom"] .sr-lamp > input {
@@ -400,19 +405,51 @@
   opacity: 1;
   transition-duration: 120ms;
 }
-/* On the heading row, right of "Lights" (ends about 72 px in): an overlay, so nothing moves. */
+/* The Adjust key: a 44 px target over the heading row, out of the flow so the cell keeps its height; 2 px above the
+   cell's top it still ends where the keys start. The face is the smaller thing seen. */
+[data-kiosk-theme="sunroom"] .sr-lamp-adjust {
+  position: absolute;
+  top: -2px;
+  right: 6px;
+  width: 76px;
+  height: 44px;
+  outline: none;
+  touch-action: manipulation;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-adjust > .sr-face {
+  position: absolute;
+  inset: 5px 0;
+  display: grid;
+  place-items: center;
+  font: var(--sr-type-micro);
+}
+[data-kiosk-theme="sunroom"] .sr-lamp-adjust:focus-visible > .sr-face {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 2px;
+}
+/* On the heading row, right of "Lights" (ends about 72 px in) and left of Adjust: an overlay, so nothing moves.
+   Where one line will not fit, "Try again." drops to a second inside the same 36 px. */
 [data-kiosk-theme="sunroom"] .sr-lamp-error {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  max-width: calc(100% - 96px);
+  top: 4px;
+  right: 88px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: flex-end;
+  height: 36px;
+  max-width: calc(100% - 166px);
   overflow: hidden;
   background: var(--sr-tray); /* a lamp's light may run under it: keep the words on the checked ground */
   font-size: 14px;
   font-weight: 700;
-  line-height: 22px;
+  line-height: 18px;
+}
+/* The sheet's copy takes the status line's place, one line. */
+[data-kiosk-theme="sunroom"] .sr-lamp-line {
+  display: flex;
+  min-width: 0;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-kiosk-theme="sunroom"] .sr-lamp,
@@ -422,8 +459,12 @@
   [data-kiosk-theme="sunroom"] .sr-lamp-tick,
   [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-grip,
   [data-kiosk-theme="sunroom"] .sr-lamp-card,
-  [data-kiosk-theme="sunroom"] .sr-lamp-card[data-show] {
+  [data-kiosk-theme="sunroom"] .sr-lamp-card[data-show],
+  [data-kiosk-theme="sunroom"] .sr-lamp:has(> button:active):not([data-drag]) {
     transition: none;
+  }
+  [data-kiosk-theme="sunroom"] .sr-lamp:has(> button:active):not([data-drag]) {
+    scale: none;
   }
   [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-grip {
     transform: none;

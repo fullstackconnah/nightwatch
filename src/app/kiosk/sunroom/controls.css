@@ -442,6 +442,64 @@
   outline-offset: 3px;
 }
 
+/* ---------- Dimmer: the lamp sheet's native range, filled with the lamp's own colour (--lamp, board.css). The ink bar marks
+   where the fill ends; no transition, it follows the finger. ---------- */
+[data-kiosk-theme="sunroom"] input.sr-dimmer {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: var(--sr-hit);
+  margin: 0;
+  background: transparent;
+  touch-action: pan-y;
+  outline: none;
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer:disabled {
+  opacity: 1;
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer::-webkit-slider-runnable-track {
+  height: var(--sr-hit);
+  border: 0;
+  border-radius: var(--sr-radius-key);
+  box-shadow: inset 0 0 0 2px var(--sr-edge), var(--sr-shadow-well);
+  background: linear-gradient(to right, var(--lamp) var(--dim-fill, 0%), var(--sr-panel-2) var(--dim-fill, 0%));
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer:disabled::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--sr-line-bright) var(--dim-fill, 0%), var(--sr-panel-2) var(--dim-fill, 0%));
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer::-moz-range-track {
+  height: var(--sr-hit);
+  border: 0;
+  border-radius: var(--sr-radius-key);
+  box-shadow: inset 0 0 0 2px var(--sr-edge), var(--sr-shadow-well);
+  background: linear-gradient(to right, var(--lamp) var(--dim-fill, 0%), var(--sr-panel-2) var(--dim-fill, 0%));
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 40px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: var(--sr-radius-full);
+  background: var(--sr-ink);
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer::-moz-range-thumb {
+  width: 12px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--sr-radius-full);
+  background: var(--sr-ink);
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer:focus-visible::-webkit-slider-thumb {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 3px;
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer:focus-visible::-moz-range-thumb {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 3px;
+}
+
 /* ---------- ClimateTile: a pane with a static wash; heating and cooling add the working glow ---------- */
 [data-kiosk-theme="sunroom"] .sr-climate {
   border-color: transparent;

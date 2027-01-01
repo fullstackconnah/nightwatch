@@ -88,7 +88,7 @@ describe("N12 static: nothing that updates more than once a minute is transition
 });
 
 describe("N13 / host: every overlay mounts through the one host", () => {
-  const files = ["kiosk-climate-auto-off", "kiosk-climate-modal", "kiosk-timers", "kiosk-downloads", "kiosk-alerts", "kiosk-doorbell", "kiosk-radar", "kiosk-pin-pad"];
+  const files = ["kiosk-climate-auto-off", "kiosk-climate-modal", "kiosk-timers", "kiosk-downloads", "kiosk-alerts", "kiosk-doorbell", "kiosk-radar", "kiosk-pin-pad", "kiosk-light-sheet"];
   for (const f of files) {
     it(`${f}.tsx wraps its overlay in KioskPortal`, () => assert.match(read(`src/components/kiosk/${f}.tsx`), /<KioskPortal>/));
   }
@@ -149,7 +149,7 @@ describe("fix round 2: sheet height, DS type scale, climate echo, downloads corn
   it("F1: the sheet ends at the viewport bottom and its body scrolls inside it", () => {
     assert.match(css, /\[data-sr-overlay="sheet"\] \[data-sr-face\]\s*\{[^}]*max-height:\s*calc\(100dvh - var\(--sr-space-6\)\)/);
     assert.match(css, /\[data-sr-sheet-body\]\s*\{[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain|\[data-sr-sheet-body\]\s*\{[^}]*overscroll-behavior:\s*contain;[^}]*overflow-y:\s*auto/);
-    for (const f of ["kiosk-climate-auto-off", "kiosk-timers"]) assert.match(read(`src/components/kiosk/${f}.tsx`), /data-sr-sheet-body/);
+    for (const f of ["kiosk-climate-auto-off", "kiosk-timers", "kiosk-light-sheet"]) assert.match(read(`src/components/kiosk/${f}.tsx`), /data-sr-sheet-body/);
   });
   it("F2: overlay text reads label, body, meta and micro through the type tokens, with no px literal", () => {
     assert.match(css, /:is\(\.text-xs, \.text-sm, \.text-base, \.text-2xs\)\s*\{[^}]*font:\s*var\(--sr-type-label\)/);
@@ -222,7 +222,7 @@ describe("sheets that follow the hand (P3)", () => {
     assert.match(grab, /onPointerCancel=\{cancel\}/);
     assert.doesNotMatch(/const cancel = [\s\S]*?\n  \};/.exec(grab)![0], /onDismiss/);
     assert.match(grab, /closing\.has\(panel\)/);
-    for (const f of ["kiosk-climate-auto-off", "kiosk-timers", "kiosk-list"]) {
+    for (const f of ["kiosk-climate-auto-off", "kiosk-timers", "kiosk-list", "kiosk-light-sheet"]) {
       assert.match(src(`src/components/kiosk/${f}.tsx`), /slideSheetOut\(node, onClose, v\)/, f);
     }
   });
