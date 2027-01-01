@@ -288,7 +288,7 @@ describe("A: hold", () => {
   });
   it("7 px in any direction still holds; 8 px cancels it", () => {
     for (const [x, y] of [[107, 100], [93, 100], [100, 107], [100, 93]]) assert.deepEqual(run([down(), move(x, y), hold]).of("open"), ["open"], `${x},${y}`);
-    for (const [x, y] of [[108, 100], [92, 100], [100, 108], [100, 92]]) assert.deepEqual(run([down(), move(x, y), hold]).of("open"), [], `${x},${y}`);
+    for (const [x, y] of [[108, 100], [92, 100], [100, 108], [100, 92], [107, 107], [94, 94]]) assert.deepEqual(run([down(), move(x, y), hold]).of("open"), [], `${x},${y}`);
   });
   it("8 px sideways cancels it on a light that cannot dim, and moving back does not restore it", () => {
     assert.deepEqual(run([dull(), move(108), hold]).of("open"), []);

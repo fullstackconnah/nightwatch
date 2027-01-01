@@ -72,7 +72,8 @@ export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, Gestu
       if (g.phase === "down") {
         const dy = Math.abs(e.y - g.y);
         if (dy >= START_PX && dy >= Math.abs(dx)) return [{ ...g, phase: "dead", swallow: true }, []];
-        if (Math.abs(dx) < START_PX) return ignore;
+        // A diagonal can be 8 px away before either axis is: no slide yet, but no hold either.
+        if (Math.abs(dx) < START_PX) return Math.hypot(dx, dy) < START_PX ? ignore : [{ ...g, still: false }, []];
         // A light that cannot dim ignores the slide, but the hold is off.
         if (!g.dimmable) return [{ ...g, still: false }, []];
         next = { ...g, phase: "dim", sign: Math.sign(dx), swallow: true };

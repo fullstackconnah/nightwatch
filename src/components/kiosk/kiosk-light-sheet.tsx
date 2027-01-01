@@ -127,18 +127,25 @@ export function KioskLightSheet({ lamps, id, from, down, failed, onPick, onClose
                 ))}
               </div>
             )}
-            {failed ? (
-              <LampFailed name={light.name} className="sr-lamp-line" />
-            ) : (
-              <p role="status" className="text-ink">
-                {trouble ?? lampStatus(light)}
-              </p>
-            )}
+            <SheetStatus key={id} failed={failed} name={light.name} status={trouble ?? lampStatus(light)} />
             <LampControls key={id} lamps={lamps} light={light} disabled={trouble !== null} flush={flush} />
           </div>
         </div>
       </div>
     </KioskPortal>
+  );
+}
+
+/** Keyed by lamp. A failure already showing when its view opened was announced by the board. */
+function SheetStatus({ failed, name, status }: { failed: boolean; name: string; status: string }) {
+  const [old, setOld] = useState(failed);
+  if (old && !failed) setOld(false);
+  return failed ? (
+    <LampFailed name={name} quiet={old} className="sr-lamp-line" />
+  ) : (
+    <p role="status" className="text-ink">
+      {status}
+    </p>
   );
 }
 

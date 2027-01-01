@@ -125,8 +125,10 @@ export const paintVars = (p: Paint) => ({ "--lamp-day": p.day, "--lamp-night": p
 
 /** "Try again." never gives way; a long name takes the ellipsis. `quiet`: the open sheet is the one announcing it. */
 export function LampFailed({ name, quiet, className }: { name: string; quiet?: boolean; className: string }) {
+  // Fixed when the line appears: a role added later would announce the same failure again.
+  const [silent] = useState(quiet);
   return (
-    <p role={quiet ? undefined : "alert"} title={`Couldn't change ${name}. Try again.`} className={`${className} text-bad`} data-sr-tone="bad">
+    <p role={silent ? undefined : "alert"} title={`Couldn't change ${name}. Try again.`} className={`${className} text-bad`} data-sr-tone="bad">
       <span className="flex min-w-0">
         <span className="shrink-0">Couldn't change&nbsp;</span>
         <span className="truncate">{name}</span>.
@@ -211,7 +213,7 @@ export function KioskLampGrid({ lamps, columns, errors, onOpen, openId }: GridPr
         ))}
       </div>
       {/* Over the heading row (board.css), so nothing moves. */}
-      {failed && <LampFailed name={failed.name} quiet={failed.entityId === openId} className="sr-lamp-error" />}
+      {failed && <LampFailed key={failed.entityId} name={failed.name} quiet={failed.entityId === openId} className="sr-lamp-error" />}
     </>
   );
 }

@@ -69,7 +69,17 @@ describe("G to L: the sheet in the source", () => {
     const tile = noComments(read("src/components/kiosk/kiosk-light-tile.tsx"));
     assert.match(tile, /Couldn't change&nbsp;<\/span>\s*<span className="truncate">\{name\}<\/span>/);
     assert.match(tile, /<span className="shrink-0 whitespace-nowrap">&nbsp;Try again\.<\/span>/);
-    assert.match(tile, /role=\{quiet \? undefined : "alert"\}/);
+    assert.match(tile, /const \[silent\] = useState\(quiet\);/);
+    assert.match(tile, /role=\{silent \? undefined : "alert"\}/);
+  });
+  it("L: one failure is announced once, whether the sheet opens or closes during it", () => {
+    // Board: the role is fixed when a lamp's line first appears; a different lamp's line is a new one.
+    assert.match(noComments(read("src/components/kiosk/kiosk-light-tile.tsx")), /<LampFailed key=\{failed\.entityId\}/);
+    // Sheet: quiet for a failure already showing when this lamp's view opened, until it clears.
+    const sheet = noComments(read("src/components/kiosk/kiosk-light-sheet.tsx"));
+    assert.match(sheet, /<SheetStatus key=\{id\}/);
+    assert.match(sheet, /const \[old, setOld\] = useState\(failed\);\s*if \(old && !failed\) setOld\(false\);/);
+    assert.match(sheet, /quiet=\{old\}/);
   });
   it("D: the key of an unavailable lamp stays a live button", () => {
     const tile = noComments(read("src/components/kiosk/kiosk-light-tile.tsx"));
