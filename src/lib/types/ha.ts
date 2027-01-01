@@ -22,6 +22,16 @@ export interface HaLight {
    *  light reports no brightness (a plain on/off fixture) or is off/unavailable. */
   brightnessPct: number | null;
   available: boolean;
+  /** Capability fields: present only when the light has the capability. */
+  dimmable?: boolean;
+  transition?: boolean;
+  kelvin?: { min: number; max: number; now: number | null };
+  /** h and s are null while HA reports no colour (an off light, say). */
+  colour?: { h: number | null; s: number | null };
+  /** HA's `color_mode`. */
+  colourMode?: string;
+  /** Set on a light group: the lights in it. */
+  members?: Pick<HaLight, "entityId" | "name" | "available" | "kelvin" | "colour" | "colourMode">[];
 }
 
 export interface HaSwitch {
@@ -222,7 +232,8 @@ export type HaActionName =
   | "set_fan_mode"
   | "set_preset_mode"
   | "set_swing_mode"
-  | "activate_scene";
+  | "activate_scene"
+  | "set_light";
 
 export interface HaActionRequest {
   entityId: string;
@@ -244,6 +255,12 @@ export interface HaActionRequest {
   presetMode?: string;
   /** Required for action === "set_swing_mode". */
   swingMode?: string;
+  /** Required for action === "set_light". */
+  on?: boolean;
+  /** set_light, only with on: true. Level 1-100, white temperature, and [hue 0-360, strength 0-100]. */
+  brightnessPct?: number;
+  kelvin?: number;
+  hs?: [number, number];
 }
 
 export interface HaActionResult {
