@@ -114,3 +114,21 @@ it("a stale serve past midnight rebuilds the sun from the new day", async () => 
     fixtureDaily = baseDaily;
   }
 });
+
+it("C: a cached reply carries the sun for now, with next 15 min ahead", async () => {
+  forecastDown = false;
+  let t = 200 * 3_600_000;
+  setWeatherClock(() => t);
+  const first = (await getWeather()) as WeatherOk;
+  t += 9 * 60_000; // inside the 10 min TTL: same cached forecast
+  const cached = (await getWeather()) as WeatherOk;
+  assert.equal(cached.stale, undefined);
+  assert.ok(Math.abs(cached.sun.hourAngleDeg - first.sun.hourAngleDeg - 2.25) < 0.05, `sun is ${cached.sun.hourAngleDeg - first.sun.hourAngleDeg} deg on`);
+  t += 15 * 60_000;
+  const later = (await getWeather()) as WeatherOk;
+  assert.ok(first.sun.next && Number.isFinite(first.sun.next.elevationDeg) && Number.isFinite(first.sun.next.azimuthDeg), "next missing");
+  t = 200 * 3_600_000 + 15 * 60_000;
+  const ahead = (await getWeather()) as WeatherOk;
+  assert.ok(Math.abs(first.sun.next.elevationDeg - ahead.sun.elevationDeg) < 0.01);
+  assert.ok(later.sun);
+});
