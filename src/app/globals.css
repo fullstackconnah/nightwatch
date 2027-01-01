@@ -1013,8 +1013,8 @@ body {
       rgba(22, 26, 34, 0) 68%
     );
 }
-/* Not the board's chip keys: board.css gives them --sr-radius-key. */
-[data-kiosk-theme="sunroom"] button:not(.grid-cols-12 :is(.sr-chip, .sr-btn):not([role="dialog"] *)) {
+/* Not the keys with their own radius in board.css: the board's chips, the radar, and the dock and corner keys. */
+[data-kiosk-theme="sunroom"] button:not(.grid-cols-12 :is(.sr-chip, .sr-btn):not([role="dialog"] *), [data-sr-radar], [data-rain-zone="dock"] button, [data-rain-zone="corner"] button:not([data-sr-face] *)) {
   border-radius: 0.875rem !important;
 }
 

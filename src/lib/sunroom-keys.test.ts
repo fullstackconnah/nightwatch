@@ -107,3 +107,14 @@ describe("E: dialogs mounted inside a cell stay out", () => {
     for (const s of selectors.flatMap((x) => x.split(/,\n/))) assert.match(s, /:not\(\[role="dialog"\] \*\)/, s);
   });
 });
+
+describe("fix round 2: radius contract and stale note case", () => {
+  const globals = read("src/app/globals.css");
+  it("the Sunroom !important radius leaves the radar, dock and corner keys alone", () => {
+    const sel = globals.match(/\[data-kiosk-theme="sunroom"\] button:not\(([^{]*)\{\s*border-radius: 0\.875rem !important/)?.[1] ?? "";
+    for (const part of ["[data-sr-radar]", '[data-rain-zone="dock"] button', '[data-rain-zone="corner"] button:not([data-sr-face] *)']) assert.ok(sel.includes(part), part);
+  });
+  it("only the stale note is sentence-cased, not a sensor name", () => {
+    assert.match(board, /:is\(\.microlabel\.truncate\.text-right, \.microlabel\[data-sr-tone="bad"\]\)[^{]*::first-letter/);
+  });
+});

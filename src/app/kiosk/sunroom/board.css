@@ -41,7 +41,7 @@
   opacity: 1;
 }
 /* The stale note and "load failed" are written in lower case: sentence case without changing the words. */
-[data-kiosk-theme="sunroom"] .grid-cols-12 .panel :is(.microlabel.truncate, .microlabel[data-sr-tone="bad"]):not([role="dialog"] *)::first-letter {
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel :is(.microlabel.truncate.text-right, .microlabel[data-sr-tone="bad"]):not([role="dialog"] *)::first-letter {
   text-transform: uppercase;
 }
 
