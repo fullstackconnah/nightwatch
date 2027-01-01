@@ -125,12 +125,12 @@ describe("board and night sizes (H, I)", () => {
     }
     for (const face of ["almanac", "sunbeam", "arc"] as const) assert.equal(faceRowStyle(face, "board").fontSize, undefined);
   });
-  it("the resting view keeps Upright's row: 1.25 lines at the smaller steps, 1 at 212 px", () => {
+  it("the resting view keeps Upright's row: 1.5 lines at the smaller steps, 1 at 212 px", () => {
     assert.equal(faceRowStyle("lean", "glance").paddingBlock, "var(--sr-face-pad)");
     assert.equal(faceRowStyle("lean", "glance").boxSizing, "content-box");
     assert.equal(faceRowStyle("lean", "night").paddingBlock, undefined);
     const css = src("../app/kiosk/sunroom/surface.css");
-    assert.equal(css.split("--sr-face-pad: 0.125em;").length, 2);
+    assert.equal(css.split("--sr-face-pad: 0.25em;").length, 2);
     for (const rule of css.split("}").filter((r) => r.includes("font: var(--sr-type-clock);"))) assert.match(rule, /--sr-face-pad: 0em;/);
   });
   it("night draws Almanac at 1.21 and Arc at 0.97, the rest at 1", () => {
