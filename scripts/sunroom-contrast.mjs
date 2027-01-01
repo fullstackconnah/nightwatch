@@ -634,6 +634,10 @@ console.log(JSON.stringify(out));`], { cwd: process.cwd(), maxBuffer: 32 * 1024 
     const fills = [["sunlit", p.sunlit]];
     for (let h = 0; h < 360; h += 5) for (const s of [0, 50, 100]) fills.push(["any hue", lampLight(h, s, state.isDark)]);
     for (const [kind, fill] of fills) pairs.push([`ink on lamp fill, ${kind}`, p.ink, fill, AA], [`grip on lamp fill, ${kind}`, over(p.ink, fill, 0.7), fill, 3]);
+    // The lamp sheet's dimmer: the ink thumb marks where the fill ends (fill on empty track is not a pair: lamp light is pinned too near it),
+    // so the thumb clears 3 on both sides and the track's edge clears 3 on the sheet. Sheet text is ink, inkDim and bad on panel: gate 1.
+    for (const [kind, fill] of fills) pairs.push([`dimmer thumb on fill, ${kind}`, p.ink, fill, 3]);
+    pairs.push(["dimmer thumb on empty track", p.ink, v["--sr-panel-2"], 3], ["dimmer edge on sheet", v["--sr-edge"], p.panel, 3]);
     for (const [name, fg, bg, need] of pairs) {
       const ratio = contrast(fg, bg);
       if (!worst[name] || ratio < worst[name].ratio) worst[name] = { ratio, need, label };

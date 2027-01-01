@@ -56,6 +56,7 @@ import { CHIP_COLS, LG_COL_SPAN, SCENE_COLS, TILE_COLS, onNote, rowOneSpans, row
 import { shortenSharedPrefix } from "@/lib/kiosk-chip-names";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { aimCatch, SunCatch, SunChipMarks } from "@/components/kiosk/kiosk-sun-catch";
+import { KioskLightSheet } from "@/components/kiosk/kiosk-light-sheet";
 import { KioskLampGrid, useLampHolds } from "@/components/kiosk/kiosk-light-tile";
 
 const HA_STATES_KEY = "/kiosk/api/ha/states";
@@ -418,6 +419,7 @@ function SectionHeader({
   qualifier,
   note,
   stale,
+  reserve,
 }: {
   icon: LucideIcon;
   label: string;
@@ -427,11 +429,13 @@ function SectionHeader({
   note?: string;
   /** The HA cells' stale mark, beside the heading (-my-1: the 24 px sunroom pill overflows the line evenly, so no height changes). */
   stale?: boolean;
+  /** Room for the Adjust key at the right end (Sunroom Lights). */
+  reserve?: boolean;
 }) {
   const sr = useKioskTheme() === "sunroom";
   return (
     // @container: the stale note drops to screen-reader-only when under ~120 px is left beside the heading and tag.
-    <div className="@container flex items-baseline justify-between gap-2" data-sr-head={sr ? "" : undefined}>
+    <div className={cn("@container flex items-baseline justify-between gap-2", reserve && "pr-[80px]")} data-sr-head={sr ? "" : undefined}>
       <div className="flex shrink-0 items-center gap-2">
         {!sr && <Icon size={13} className="text-ink-faint" aria-hidden />}
         {/* Real heading, not a styled span — the page supplies an <h1>, so
@@ -493,6 +497,10 @@ function TodayCell({ today, zones, scenes }: { today: ReactNode; zones: number; 
 const LightsSection = memo(function LightsSection({
   ha,
   lights,
+  lamps,
+  onOpen,
+  onAdjust,
+  openId,
   entities,
   className,
   columns,
@@ -500,6 +508,12 @@ const LightsSection = memo(function LightsSection({
 }: {
   ha: UseKioskHaResult;
   lights: HaLight[];
+  /** Sunroom's holds, owned by KioskHub so they outlive this cell. */
+  lamps: ReturnType<typeof useLampHolds>;
+  onOpen: (id: string) => void;
+  onAdjust: () => void;
+  /** The lamp whose sheet is open. */
+  openId?: string;
   entities: HaEntities;
   /** Row 2 span and tile columns (kiosk-board.ts). */
   className: string;
@@ -507,15 +521,17 @@ const LightsSection = memo(function LightsSection({
   stale: boolean;
 }) {
   const sr = useKioskTheme() === "sunroom";
-  // Sunroom's keys show what was asked until the feed agrees; with nothing asked, `shown` is the feed.
-  const lamps = useLampHolds(ha, lights);
   if (sr) {
     const note = onNote(lamps.shown);
     return (
       <Cell material="tray" className={className} riseIndex={3}>
-        <SectionHeader icon={Lightbulb} label="Lights" note={headNote(sr, stale, stale ? STALE_NOTE : note)} stale={stale} />
+        <SectionHeader icon={Lightbulb} label="Lights" note={headNote(sr, stale, stale ? STALE_NOTE : note)} stale={stale} reserve />
+        {/* Over the heading row and out of the flow, so the cell does not grow (board.css). */}
+        <button type="button" data-lamp-adjust="" aria-label="Adjust lights" className="sr-lamp-adjust" onClick={onAdjust}>
+          <span className="sr-face">Adjust</span>
+        </button>
         <div role="group" aria-label={groupLabel("Lights", note)}>
-          <KioskLampGrid lamps={lamps} columns={columns} errors={ha.actionErrors} />
+          <KioskLampGrid lamps={lamps} columns={columns} errors={ha.actionErrors} onOpen={onOpen} openId={openId} />
         </div>
       </Cell>
     );
@@ -833,8 +849,69 @@ function HubEmpty() {
 /** The board's cells, as a fragment so they are direct children of FullContent's 12-column grid: Today beside Climate (row 1),
  *  then Lights, then Switches beside Scenes and Sensors (kiosk-board.ts). `today` is the Today cell's content: its span depends on the
  *  climate-zone count, which only this hook knows. A status state (not connected, error, empty) is the Climate-slot cell and the lower rows are absent. */
+const NO_LIGHTS: HaLight[] = [];
+
+/** The board and, over it, the lamp sheet. The sheet and the holds live here, above the board's status returns, so an
+ *  outage that takes the Lights cell away leaves an open sheet up. */
 export function KioskHub({ today }: { today: ReactNode }) {
   const ha = useKioskHa();
+  const { data } = ha;
+  const sr = useKioskTheme() === "sunroom";
+  // The last lights Home Assistant reported: an outage must not drop what was asked.
+  const known = useRef(NO_LIGHTS);
+  if (data?.status === "ok" && data.entities) known.current = data.entities.lights;
+  // Sunroom's keys show what was asked until the feed agrees; with nothing asked, `shown` is the feed.
+  const lamps = useLampHolds(ha, known.current);
+  const { touched } = lamps;
+
+  const [sheet, setSheet] = useState<{ id: string; from: string } | null>(null);
+  const openLamp = useCallback((id: string) => setSheet({ id, from: `[data-lamp-key="${id}"]` }), []);
+  const adjust = useCallback(() => {
+    const id = known.current.some((l) => l.entityId === touched.current) ? touched.current! : known.current[0]?.entityId;
+    if (id) setSheet({ id, from: "[data-lamp-adjust]" });
+  }, [touched]);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  const pick = useCallback((id: string) => {
+    touched.current = id;
+    setSheet((s) => s && { ...s, id });
+  }, [touched]);
+  const open = sr && sheet && known.current.some((l) => l.entityId === sheet.id) ? sheet : null;
+  // The open lamp left the feed, or the theme changed: the sheet is gone for good.
+  if (sheet && !open) setSheet(null);
+
+  return (
+    <>
+      <KioskBoard today={today} ha={ha} lamps={lamps} onOpen={openLamp} onAdjust={adjust} openId={open?.id} />
+      {open && (
+        <KioskLightSheet
+          lamps={lamps}
+          id={open.id}
+          from={open.from}
+          down={data?.status !== "ok"}
+          errors={ha.actionErrors}
+          onPick={pick}
+          onClose={closeSheet}
+        />
+      )}
+    </>
+  );
+}
+
+function KioskBoard({
+  today,
+  ha,
+  lamps,
+  onOpen,
+  onAdjust,
+  openId,
+}: {
+  today: ReactNode;
+  ha: UseKioskHaResult;
+  lamps: ReturnType<typeof useLampHolds>;
+  onOpen: (id: string) => void;
+  onAdjust: () => void;
+  openId?: string;
+}) {
   const autoOff = useClimateAutoOff(ha);
   const { data, error, isLoading } = ha;
 
@@ -905,7 +982,7 @@ export function KioskHub({ today }: { today: ReactNode }) {
         />
       )}
       {two.lights > 0 && (
-        <LightsSection ha={ha} lights={entities.lights} entities={entities} className={span(two.lights)} columns={TILE_COLS[two.lightColumns]} stale={stale} />
+        <LightsSection ha={ha} lights={entities.lights} lamps={lamps} onOpen={onOpen} onAdjust={onAdjust} openId={openId} entities={entities} className={span(two.lights)} columns={TILE_COLS[two.lightColumns]} stale={stale} />
       )}
       {two.chips > 0 && (
         <SwitchesSection ha={ha} switches={entities.switches} entities={entities} className={span(two.chips)} columns={CHIP_COLS[two.chipColumns]} stale={stale} />

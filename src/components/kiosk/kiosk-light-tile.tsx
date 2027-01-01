@@ -4,13 +4,12 @@
    What a touch means, what is shown while waiting and the colours are src/lib/kiosk-lamp.ts; the look is
    kiosk/sunroom/board.css (`.sr-lamp`). Other themes keep LightTile in kiosk-hub.tsx. */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { HOLD_MS, dropHold, gestureBusy, lampColour, lampDelays, lampGesture, lampQueue, liveHolds, shownLight, type Gesture, type GestureEvent, type Holds } from "@/lib/kiosk-lamp";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { HOLD_MS, dropHold, gestureBusy, lampColour, lampDelays, lampGesture, lampQueue, liveHolds, pressTimer, shownLight, type Gesture, type GestureEvent, type Holds } from "@/lib/kiosk-lamp";
 import { lampLight } from "@/lib/sunroom-light";
 import type { HaActionRequest, HaLight } from "@/lib/types/ha";
 
-const WRITE_AFTER_MS = 280;
-const FAILED = "Couldn't change the light. Try again.";
+export const WRITE_AFTER_MS = 280;
 /** HA reports a fade late and the poll can be a minute away at night, so ask again while a hold stands. */
 const REREAD_MS = [2000, 5500, 8500];
 
@@ -20,12 +19,19 @@ interface LampHa {
 }
 
 /** What the keys show: the feed, overlaid with what was just asked for. */
+export interface Paint {
+  day: string;
+  night: string;
+}
+
 export function useLampHolds(ha: LampHa, lights: HaLight[]) {
   const [holds, setHolds] = useState<Holds>({});
   const [tick, setTick] = useState(0);
   const seq = useRef(0);
   const sent = useRef<Holds>({});
   const held = useRef(new Set<string>());
+  /** The lamp last touched on this screen: what "Adjust" opens. */
+  const touched = useRef<string | null>(null);
   // The 280 ms timer outlives renders: it must call the runAction of the moment.
   const haRef = useRef(ha);
   haRef.current = ha;
@@ -53,6 +59,7 @@ export function useLampHolds(ha: LampHa, lights: HaLight[]) {
 
   const ask = useCallback((id: string, on: boolean, pct?: number) => {
     const hold = { seq: ++seq.current, on, pct, at: Date.now() };
+    touched.current = id;
     setHolds((all) => ({ ...all, [id]: hold }));
     return hold;
   }, []);
@@ -87,39 +94,64 @@ export function useLampHolds(ha: LampHa, lights: HaLight[]) {
   }, []);
 
   const setHeld = useCallback((id: string, is: boolean) => {
+    if (is) touched.current = id;
     if (held.current.has(id) === is) return;
     if (is) held.current.add(id);
     else held.current.delete(id);
     setTick((n) => n + 1);
   }, []);
 
-  return { shown: lights.map((l) => shownLight(l, holds[l.entityId])), feed: lights, ask, send, revert, setHeld };
-}
-
-type Lamps = ReturnType<typeof useLampHolds>;
-
-interface Paint {
-  day: string;
-  night: string;
-}
-const UNKNOWN: Paint = { day: "var(--sr-sunlit)", night: "var(--sr-sunlit)" };
-const paintVars = (p: Paint) => ({ "--lamp-day": p.day, "--lamp-night": p.night });
-
-export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; columns: string; errors: Record<string, string> }) {
-  const { shown, feed } = lamps;
-  const grid = useRef<HTMLDivElement>(null);
-  const [centres, setCentres] = useState<number[]>([]);
-  const [dragging, setDragging] = useState<string | null>(null);
-
   // An off lamp reports no colour and no level: keep the last ones, so its light fades out as itself.
   const last = useRef(new Map<string, { paint?: Paint; pct?: number }>());
-  for (const light of feed) {
+  for (const light of lights) {
     const seen = last.current.get(light.entityId) ?? {};
     const hs = light.on ? lampColour(light) : null;
     if (hs) seen.paint = { day: lampLight(hs[0], hs[1], false), night: lampLight(hs[0], hs[1], true) };
     if (light.on && light.brightnessPct !== null) seen.pct = light.brightnessPct;
     last.current.set(light.entityId, seen);
   }
+
+  // Stable while nothing changed, so memo(LightsSection) still holds.
+  return useMemo(
+    () => ({ shown: lights.map((l) => shownLight(l, holds[l.entityId])), seen: last.current, touched, ask, send, revert, setHeld }),
+    [lights, holds, ask, send, revert, setHeld],
+  );
+}
+
+export type Lamps = ReturnType<typeof useLampHolds>;
+
+export const UNKNOWN_PAINT: Paint = { day: "var(--sr-sunlit)", night: "var(--sr-sunlit)" };
+export const paintVars = (p: Paint) => ({ "--lamp-day": p.day, "--lamp-night": p.night });
+
+/** "Try again." never gives way; a long name takes the ellipsis. `quiet`: the open sheet is the one announcing it. */
+export function LampFailed({ name, quiet, className }: { name: string; quiet?: boolean; className: string }) {
+  // Fixed when the line appears: a role added later would announce the same failure again.
+  const [silent] = useState(quiet);
+  return (
+    <p role={silent ? undefined : "alert"} title={`Couldn't change ${name}. Try again.`} className={`${className} text-bad`} data-sr-tone="bad">
+      <span className="flex min-w-0">
+        <span className="shrink-0">Couldn't change&nbsp;</span>
+        <span className="truncate">{name}</span>.
+      </span>
+      <span className="shrink-0 whitespace-nowrap">&nbsp;Try again.</span>
+    </p>
+  );
+}
+
+interface GridProps {
+  lamps: Lamps;
+  columns: string;
+  errors: Record<string, string>;
+  onOpen: (id: string) => void;
+  /** The lamp whose sheet is open. While one is, failures are announced there, not here. */
+  openId?: string;
+}
+
+export function KioskLampGrid({ lamps, columns, errors, onOpen, openId }: GridProps) {
+  const { shown, seen } = lamps;
+  const grid = useRef<HTMLDivElement>(null);
+  const [centres, setCentres] = useState<number[]>([]);
+  const [dragging, setDragging] = useState<string | null>(null);
 
   const ids = shown.map((l) => l.entityId).join();
   useLayoutEffect(() => {
@@ -140,7 +172,7 @@ export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; column
     setDark({ key: litKey, delays: lampDelays(new Set(dark.key.split(",")), boxes) });
   }
 
-  const failed = shown.map((l) => errors[l.entityId]).find(Boolean);
+  const failed = shown.find((l) => errors[l.entityId]);
   const height = shown.length > 3 ? 68 : 88;
   // 88 px: the text sits at the top so the level ends where the grip starts. 68 px has no room for both.
 
@@ -157,7 +189,7 @@ export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; column
             data-held={dragging === l.entityId || undefined}
             style={
               {
-                ...paintVars(last.current.get(l.entityId)?.paint ?? UNKNOWN),
+                ...paintVars(seen.get(l.entityId)?.paint ?? UNKNOWN_PAINT),
                 "--x": `${centres[i] ?? 0}px`,
                 "--delay": `${dark.delays[l.entityId] ?? 0}ms`,
                 opacity: lit && centres.length ? `calc(var(--sr-lamp-cap) * ${(0.35 + 0.65 * ((l.brightnessPct ?? 100) / 100)).toFixed(4)})` : 0,
@@ -172,19 +204,16 @@ export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; column
             key={l.entityId}
             light={l}
             height={height}
-            paint={last.current.get(l.entityId)?.paint ?? UNKNOWN}
-            lastPct={last.current.get(l.entityId)?.pct}
+            paint={seen.get(l.entityId)?.paint ?? UNKNOWN_PAINT}
+            lastPct={seen.get(l.entityId)?.pct}
             lamps={lamps}
             onDrag={setDragging}
+            onOpen={onOpen}
           />
         ))}
       </div>
       {/* Over the heading row (board.css), so nothing moves. */}
-      {failed && (
-        <p role="alert" title={failed} className="sr-lamp-error text-bad" data-sr-tone="bad">
-          {FAILED}
-        </p>
-      )}
+      {failed && <LampFailed key={failed.entityId} name={failed.name} quiet={openId !== undefined} className="sr-lamp-error" />}
     </>
   );
 }
@@ -196,9 +225,10 @@ interface LampKeyProps {
   lastPct?: number;
   lamps: Lamps;
   onDrag: (id: string | null) => void;
+  onOpen: (id: string) => void;
 }
 
-function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps) {
+function LampKey({ light, height, paint, lastPct, lamps, onDrag, onOpen }: LampKeyProps) {
   const id = light.entityId;
   const gesture = useRef<Gesture | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -207,6 +237,8 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
   const touchedOn = useRef<boolean | null>(null);
   const [drag, setDrag] = useState<{ rest: number | null } | null>(null);
   const card = useRef(0); // stays put while the card fades out
+  /** Disarms the hold; its own timer, `timer` is the write's. */
+  const press = useRef<() => void>(undefined);
 
   const view = touched ?? light;
   const { on, available, name } = view;
@@ -217,8 +249,12 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
   const feed = (e: GestureEvent, at?: { x: number; width: number }) => {
     const [next, effects] = lampGesture(gesture.current, e);
     gesture.current = next;
+    if (next.phase !== "down" || !next.still) press.current?.();
     for (const effect of effects) {
-      if (effect.type === "ask") {
+      if (effect.type === "open") {
+        // Another overlay that arrived during the hold cancels it.
+        if (!document.querySelector('[data-sr-overlay]')) onOpen(id);
+      } else if (effect.type === "ask") {
         setTouched(null);
         lamps.ask(id, true, effect.pct);
       } else if (effect.type === "write") {
@@ -231,7 +267,7 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
       } else if (effect.type === "toggle") {
         lamps.send({ entityId: id, action: "toggle", on: !(touchedOn.current ?? light.on) });
         touchedOn.current = null;
-      } else {
+      } else if (effect.type === "revert") {
         lamps.revert(id);
       }
     }
@@ -295,14 +331,16 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
         aria-checked={on}
         aria-label={`Toggle ${name}`}
         title={name}
-        disabled={!available}
+        data-lamp-key={id}
+        aria-disabled={!available || undefined}
         onPointerDown={(e) => {
           if (e.button !== 0 || (gesture.current && gesture.current.phase !== "idle")) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           setTouched(light);
           touchedOn.current = light.on;
           const level = light.on ? (light.brightnessPct ?? lastPct ?? 100) : 0;
-          feed({ type: "down", id: e.pointerId, x: e.clientX, y: e.clientY, width: e.currentTarget.offsetWidth, level, dimmable: !!light.dimmable });
+          feed({ type: "down", id: e.pointerId, x: e.clientX, y: e.clientY, width: e.currentTarget.offsetWidth, level, dimmable: !!light.dimmable, available: light.available });
+          press.current = pressTimer(() => feedRef.current({ type: "hold" }));
         }}
         onPointerMove={pointer("move")}
         onPointerUp={pointer("up")}
@@ -310,7 +348,7 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
         onLostPointerCapture={pointer("cancel")}
         onClick={(e) => {
           if (e.detail === 0) touchedOn.current = null;
-          feed({ type: "click", keyboard: e.detail === 0 });
+          feed({ type: "click", keyboard: e.detail === 0, available: light.available });
         }}
       />
       {/* Keyboard and VoiceOver: it takes no pointer, and its focus ring draws on the whole key. */}

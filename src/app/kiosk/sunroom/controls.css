@@ -277,6 +277,21 @@
 [data-kiosk-theme="sunroom"] button.sr-switch[aria-checked="true"] {
   color: var(--sr-ink);
 }
+/* After the checked rule, same weight: a disabled switch never looks live. */
+[data-kiosk-theme="sunroom"] button.sr-switch:disabled {
+  color: var(--sr-ink-faint);
+}
+[data-kiosk-theme="sunroom"] button.sr-switch:disabled .sr-switch-track {
+  opacity: 0.4;
+}
+/* The lamp sheet's row shares the sheet's edges; its word keeps the width of "OFF" so the track stays put. */
+[data-kiosk-theme="sunroom"] button.sr-switch.sr-lamp-switch {
+  padding-inline: 0;
+}
+[data-kiosk-theme="sunroom"] button.sr-switch.sr-lamp-switch .sr-state {
+  min-width: 2.75em;
+  text-align: right;
+}
 [data-kiosk-theme="sunroom"] button.sr-switch > :first-child {
   flex: 1;
   text-align: left;
@@ -440,6 +455,74 @@
 [data-kiosk-theme="sunroom"] input.sr-ladder:focus-visible::-moz-range-thumb {
   outline: 3px solid var(--sr-focus);
   outline-offset: 3px;
+}
+
+/* ---------- Dimmer: the lamp sheet's native range, filled with the lamp's own colour (--lamp, board.css). The ink bar marks
+   where the fill ends; no transition, it follows the finger. ---------- */
+[data-kiosk-theme="sunroom"] input.sr-dimmer {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: var(--sr-hit);
+  margin: 0;
+  background: transparent;
+  pointer-events: none; /* the bar takes the finger; the input is for the keyboard and VoiceOver */
+  outline: none;
+}
+[data-kiosk-theme="sunroom"] .sr-dimmer-bar {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: var(--sr-radius-key);
+}
+[data-kiosk-theme="sunroom"] .sr-dimmer-bar:has(:focus-visible) {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 3px;
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer:disabled {
+  opacity: 1;
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer::-webkit-slider-runnable-track {
+  height: var(--sr-hit);
+  border: 0;
+  border-radius: var(--sr-radius-key);
+  box-shadow: inset 0 0 0 2px var(--sr-edge), var(--sr-shadow-well);
+  background: linear-gradient(to right, var(--lamp) var(--dim-fill, 0%), var(--sr-panel-2) var(--dim-fill, 0%));
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer:disabled::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--sr-line-bright) var(--dim-fill, 0%), var(--sr-panel-2) var(--dim-fill, 0%));
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer::-moz-range-track {
+  height: var(--sr-hit);
+  border: 0;
+  border-radius: var(--sr-radius-key);
+  box-shadow: inset 0 0 0 2px var(--sr-edge), var(--sr-shadow-well);
+  background: linear-gradient(to right, var(--lamp) var(--dim-fill, 0%), var(--sr-panel-2) var(--dim-fill, 0%));
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 40px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: var(--sr-radius-full);
+  background: var(--sr-ink);
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer::-moz-range-thumb {
+  width: 12px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--sr-radius-full);
+  background: var(--sr-ink);
+}
+/* Two rules: a browser drops a whole selector list holding the other's pseudo-element. */
+[data-kiosk-theme="sunroom"] input.sr-dimmer:disabled::-webkit-slider-thumb {
+  background: var(--sr-line-bright);
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer:disabled::-moz-range-thumb {
+  background: var(--sr-line-bright);
 }
 
 /* ---------- ClimateTile: a pane with a static wash; heating and cooling add the working glow ---------- */
