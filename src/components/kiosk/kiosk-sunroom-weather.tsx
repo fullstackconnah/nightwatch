@@ -53,6 +53,7 @@
  */
 
 import dynamic from "next/dynamic";
+import { useState } from "react";
 import { useKioskWeather, useWxParams } from "@/lib/kiosk-client";
 import { fetcher } from "@/lib/client";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
@@ -60,7 +61,7 @@ import { sunroomIsDark } from "@/lib/sunroom-light";
 import { extrapolatedHourAngle } from "@/lib/kiosk/sunroom-sun";
 import { useSunAnchorMinutes } from "@/lib/kiosk/use-sunroom-sun";
 import { usePrefersReducedMotion } from "@/lib/kiosk-motion";
-import { WX_PRESETS, clamp01, effectiveMmHr, rainBand, wxSunPinned } from "@/lib/kiosk-weather-fx";
+import { WX_PRESETS, clamp01, cloudTexel, effectiveMmHr, rainBand, wxSunPinned } from "@/lib/kiosk-weather-fx";
 
 /**
  * three.js is ~560 kB of chunk, and this module is reached from
@@ -118,12 +119,36 @@ const STARS: Array<{ x: number; y: number; s: number }> = [
 ];
 
 
+/* The soft cloud shape, noise-dithered so it does not step in rings. Drawn once, used as a mask, so
+   colour and strength stay plain CSS. */
+let cloudMask: string | undefined;
+function cloudTexture(): string {
+  if (cloudMask) return cloudMask;
+  const N = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = N;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "none";
+  const img = ctx.createImageData(N, N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      img.data[(y * N + x) * 4 + 3] = cloudTexel(Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) / (N / 2), Math.random());
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return (cloudMask = `url(${canvas.toDataURL()})`);
+}
+
 export function KioskSunroomWeather() {
   const theme = useKioskTheme();
   const { data } = useKioskWeather();
   // Only a ?wx= preview times the first lightning strike, so a capture can land on it.
   const { wx, wxsun } = useWxParams();
   const reduced = usePrefersReducedMotion();
+  // The particle layer stays mounted after rain stops, until it reports the last drops gone.
+  const [wetHeld, setWetHeld] = useState(false);
+  // Rain that follows a dry reading arrives; rain on the first reading is already there.
+  const [sawDry, setSawDry] = useState(false);
 
   const ok = data && data.status === "ok" ? data : null;
   const sun = ok?.sun;
@@ -136,6 +161,9 @@ export function KioskSunroomWeather() {
   const mmHr = effectiveMmHr(ok);
   const band = rainBand(mmHr, ok.current?.code);
   const storm = ok.current?.code === "thunderstorm" && !reduced;
+  if (band === "none" && !sawDry) setSawDry(true);
+  if (band !== "none" && !reduced && !wetHeld) setWetHeld(true);
+  if (wetHeld && reduced) setWetHeld(false);
   // Only the star fade still reads a 0..1 rain level.
   const rain01 = band === "none" ? 0 : clamp01(mmHr / RAIN_FULL_MM_HR);
   const cloud01 = clamp01((ok.current?.cloudCoverPct ?? 0) / 100);
@@ -151,7 +179,7 @@ export function KioskSunroomWeather() {
   const gust = windKmh >= 30 && band === "none";
   // Fog and rain mount even under reduced motion: the layer draws one still frame
   // (the wet-floor sheen when it rains, plus the fog).
-  const showParticles = (!reduced && gust) || band !== "none" || fog;
+  const showParticles = (!reduced && (gust || wetHeld)) || band !== "none" || fog;
 
   const cloudRgb = isDark ? "0, 2, 8" : "26, 34, 52";
   /* Cloud shadow strength rides cover, floored so a broken sky still shows
@@ -173,6 +201,11 @@ export function KioskSunroomWeather() {
 
   const showCloud = cloudA > 0;
   if (!showCloud && !showStars && !showParticles) return null;
+
+  const cloudPaint = (a: number) => {
+    const mask = cloudTexture();
+    return { background: `rgba(${cloudRgb},${a})`, maskImage: mask, WebkitMaskImage: mask, maskSize: "100% 100%", WebkitMaskSize: "100% 100%" };
+  };
 
   return (
     <div aria-hidden className="kiosk-sr-weather pointer-events-none fixed inset-0 overflow-hidden" style={{ zIndex: -1 }}>
@@ -226,7 +259,7 @@ export function KioskSunroomWeather() {
               top: "-18%",
               width: "58%",
               height: "78%",
-              background: `radial-gradient(closest-side, rgba(${cloudRgb},${cloudA}) 0%, rgba(${cloudRgb},0) 72%)`,
+              ...cloudPaint(cloudA),
               animationDuration: `${driftSeconds}s`,
               animationDelay: `${-driftSeconds * 0.15}s`,
             }}
@@ -237,7 +270,7 @@ export function KioskSunroomWeather() {
               top: "22%",
               width: "76%",
               height: "92%",
-              background: `radial-gradient(closest-side, rgba(${cloudRgb},${cloudA * 0.8}) 0%, rgba(${cloudRgb},0) 70%)`,
+              ...cloudPaint(cloudA * 0.8),
               animationDuration: `${driftSeconds * 1.55}s`,
               animationDelay: `${-driftSeconds * 0.9}s`,
             }}
@@ -248,7 +281,7 @@ export function KioskSunroomWeather() {
               top: "48%",
               width: "48%",
               height: "70%",
-              background: `radial-gradient(closest-side, rgba(${cloudRgb},${cloudA * 0.65}) 0%, rgba(${cloudRgb},0) 74%)`,
+              ...cloudPaint(cloudA * 0.65),
               animationDuration: `${driftSeconds * 2.2}s`,
               animationDelay: `${-driftSeconds * 1.7}s`,
             }}
@@ -265,6 +298,8 @@ export function KioskSunroomWeather() {
           windKmh={windKmh}
           isDark={isDark}
           dusk01={dusk01}
+          arrive={sawDry}
+          onDrained={() => setWetHeld(false)}
           firstStrikeMs={wx && Object.hasOwn(WX_PRESETS, wx) ? 1500 : undefined}
         />
       )}

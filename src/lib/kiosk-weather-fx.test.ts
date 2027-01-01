@@ -528,7 +528,8 @@ describe("rain arriving and leaving", () => {
   });
   it("drained only when streaks, rings, crowns and the sheen are all gone", () => {
     assert.equal(rainDrained(0, 0, 0, 0), true);
-    for (const left of [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0.1]] as const) {
+    const leftovers: [number, number, number, number][] = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0.1]];
+    for (const left of leftovers) {
       assert.equal(rainDrained(...left), false, left.join());
     }
   });

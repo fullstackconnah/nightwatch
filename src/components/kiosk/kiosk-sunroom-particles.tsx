@@ -11,8 +11,9 @@
  * (the wet-floor sheen when it rains, plus fog), and complete GPU resource
  * disposal on unmount.
  *
- * ZONE-MASK CONTRACT. The loud marks (rings, crowns, the dark sheen) never
- * reach glance text or a floor control: the glance clock, the below-band stack,
+ * ZONE-MASK CONTRACT. Rings never
+ * reach glance text or a floor control (crowns die beside any zone but the one
+ * they were born on; the sheen is even): the glance clock, the below-band stack,
  * light/timer row, Admin button and now-playing pill carry `data-rain-zone`
  * (slots: kiosk-weather-fx.ts RAIN_ZONE_SLOT), their rects are read into a mask,
  * and rings are masked to 0 inside them (and not spawned within 12 px).
@@ -23,7 +24,7 @@
  * COORDINATE CONVENTION — the one thing to get right in this file. The
  * orthographic camera is set up as (left 0, right width, TOP height, BOTTOM 0),
  * i.e. a normal maths orientation with y increasing UPWARD. The simulation
- * below thinks in screen space (y increasing downward, 0 at the top edge),
+ * below thinks in screen space (y increasing downward, 0 at the top edges),
  * because that is how rain, mist height and gust bands are naturally described.
  * Every write into a position buffer therefore converts once, as `height - y`,
  * and nowhere else. Flipping the camera instead of the coordinates would break
@@ -40,6 +41,14 @@ import {
   MAX_RAIN_STREAKS,
   PUDDLE,
   flashEnvelope,
+  easeFade,
+  easeWet,
+  fillStep,
+  nearZone,
+  pickBirth,
+  rainDrained,
+  splashEdges,
+  type SplashEdge,
   leanAt,
   puddleParams,
   rainParams,
@@ -194,6 +203,8 @@ export function KioskSunroomParticles({
   isDark,
   dusk01,
   firstStrikeMs,
+  arrive,
+  onDrained,
 }: {
   band: RainBand;
   storm: boolean;
@@ -205,10 +216,14 @@ export function KioskSunroomParticles({
   dusk01: number;
   /** ?wx= preview only: the first strike lands this long after mount. */
   firstStrikeMs?: number;
+  /** False when the page opened in rain: the screen starts full instead of filling. */
+  arrive: boolean;
+  /** Rain has stopped and the last marks have gone. */
+  onDrained: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const propsRef = useRef({ band, storm, reduced, fog, windKmh, isDark, dusk01, firstStrikeMs });
-  propsRef.current = { band, storm, reduced, fog, windKmh, isDark, dusk01, firstStrikeMs };
+  const propsRef = useRef({ band, storm, reduced, fog, windKmh, isDark, dusk01, arrive, onDrained, firstStrikeMs });
+  propsRef.current = { band, storm, reduced, fog, windKmh, isDark, dusk01, arrive, onDrained, firstStrikeMs };
   const redrawRef = useRef<(() => void) | null>(null);
   // A still frame has no loop to pick up a change, and a stopped loop must
   // restart when reduced motion turns off; both go through redraw. A band or
@@ -349,8 +364,6 @@ export function KioskSunroomParticles({
        (glance <-> full) are picked up within a second. */
     const NZ = RAIN_ZONE_COUNT;
     const zoneRects = new Float32Array(NZ * 4);
-    const panelRect = new Float32Array(4);
-    let panelOk = false;
     let glance = false;
     let rectsAt = 0;
     const readRects = () => {
@@ -376,14 +389,22 @@ export function KioskSunroomParticles({
         uZones[i].set(zoneRects[k], zoneRects[k + 1], zoneRects[k + 2], zoneRects[k + 3]);
       }
       glance = hasGlanceZones(zoneRects);
-      const panel = document.querySelector<HTMLElement>("[data-rain-panel]")?.getBoundingClientRect();
-      panelOk = !!panel && panel.width > 40;
-      if (panel) {
-        panelRect[0] = panel.left - o.left;
-        panelRect[1] = panel.top - o.top;
-        panelRect[2] = panel.right - o.left;
-        panelRect[3] = panel.bottom - o.top;
-      }
+      const drawn = (sel: string) =>
+        Array.from(document.querySelectorAll<HTMLElement>(sel), (el) => {
+          const r = el.getBoundingClientRect();
+          return { x0: r.left - o.left, y0: r.top - o.top, x1: r.right - o.left, y1: r.bottom - o.top, r: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 };
+        }).filter((c) => c.x1 > c.x0);
+      const forecast = drawn("[data-rain-panel]").find((c) => c.x1 - c.x0 > 40);
+      edges = splashEdges(
+        {
+          pill: drawn('[data-rain-zone="playing"] [data-sr-np]'),
+          buttons: drawn('[data-rain-zone="tiles"] > button'),
+          panels: drawn(".grid-cols-12 section.panel"),
+          forecast: forecast ? { ...forecast, r: 20 } : null,
+        },
+        glance,
+        container.clientHeight,
+      );
     };
 
     // One quad into the pool, in simulation coordinates (y down). aTop/aBot are the alpha at the quad's top and bottom edge.
@@ -491,6 +512,12 @@ export function KioskSunroomParticles({
 
     // --- 3. Simulation State ------------------------------------------------
     const mountedAt = performance.now();
+    let wetMix = propsRef.current.arrive ? 0 : 1;
+    let fade = 1;
+    let dryFor = 0;
+    let wetStorm = false;
+    let edges: SplashEdge[] = [];
+    let frames = 0;
     // Puddle line state: typed arrays sized once at their pool maximum, packed [0, count), swap-removed.
     const ringX = new Float32Array(PUDDLE.poolRings);
     const ringY = new Float32Array(PUDDLE.poolRings);
@@ -504,6 +531,10 @@ export function KioskSunroomParticles({
     const crownVx = new Float32Array(PUDDLE.poolCrowns);
     const crownVy = new Float32Array(PUDDLE.poolCrowns);
     const crownAge = new Float32Array(PUDDLE.poolCrowns);
+    // The edge each crown was born on: where it dies, which zone it skips, how bright it is.
+    const crownEdgeY = new Float32Array(PUDDLE.poolCrowns);
+    const crownZone = new Int8Array(PUDDLE.poolCrowns);
+    const crownMask = new Float32Array(PUDDLE.poolCrowns);
     let crownCount = 0;
     let crownAcc = 0;
     let pp0 = { band: "none" as WetBand, storm: false, isDark: false, w: 0, h: 0 };
@@ -532,7 +563,7 @@ export function KioskSunroomParticles({
     const streaks: Array<StreakSpec & { x: number; y: number }> = [];
     let live = 0;
     let streakSpawnAcc = 0;
-    let rainBand: RainBand | null = null;
+    let rainBand: WetBand | null = null;
     let rainWind = NaN;
     let rainW = NaN;
     let rainH = NaN;
@@ -593,18 +624,12 @@ export function KioskSunroomParticles({
     };
 
     /** True when (x, y) is inside a zone rect grown by `g` px. */
-    const inGrownZone = (x: number, y: number, g: number): boolean => {
-      for (let i = 0; i < NZ * 4; i += 4) {
-        if (x > zoneRects[i] - g && x < zoneRects[i + 2] + g && y > zoneRects[i + 1] - g && y < zoneRects[i + 3] + g) return true;
-      }
-      return false;
-    };
 
     /** The wet-floor sheen quad: full width, 0.70H to H, clear at the top. */
-    const putSheen = (q: PuddleParams, isDark: boolean, still = false) =>
+    const putSheen = (q: PuddleParams, isDark: boolean, still = false, k = 1) =>
       still
         ? putQuad(0, height * 0.7, width, height, isDark ? nightInk : dayInk, 0, q.stillSheenAlpha, 4, q.stillSheenFloor)
-        : putQuad(0, height * 0.7, width, height, isDark ? nightInk : whiteInk, 0, q.sheenAlpha, 4, q.sheenFloor);
+        : putQuad(0, height * 0.7, width, height, isDark ? nightInk : whiteInk, 0, q.sheenAlpha * k, 4, q.sheenFloor);
 
     const flushPuddle = () => {
       if (pq > 0) {
@@ -617,15 +642,15 @@ export function KioskSunroomParticles({
     };
 
     /** One frame of the puddle line: sheen, rings, crowns. No allocation. */
-    const stepPuddle = (dt: number, q: PuddleParams, isDark: boolean, timed: boolean) => {
+    const stepPuddle = (dt: number, q: PuddleParams, isDark: boolean, timed: boolean, spawn: number) => {
       const t0 = timed ? performance.now() : 0;
       const sc = Math.min(width / 1280, height / 800);
       const mark = isDark ? nightInk : dayInk;
       pq = 0;
-      putSheen(q, isDark);
+      putSheen(q, isDark, false, wetMix);
 
       // Rings: spawn on the floor band, away from the text zones (20 tries, then skip).
-      ringAcc = Math.min(ringAcc + q.ringRate * dt, 8);
+      ringAcc = Math.min(ringAcc + q.ringRate * spawn * dt, 8);
       for (; ringAcc >= 1; ringAcc--) {
         if (!glance || ringCount >= PUDDLE.poolRings) continue; // the hub has no quiet gaps, so no rings
         for (let tries = 0; tries < 20; tries++) {
@@ -670,37 +695,44 @@ export function KioskSunroomParticles({
         putQuad(ringX[i] - rx, ringY[i] - ry, ringX[i] + rx, ringY[i] + ry, mark, a, a, q.ringKind, 0);
       }
 
-      // Crowns: three blobs thrown up off the forecast panel's top edge.
-      if (panelOk && glance) {
-        crownAcc = Math.min(crownAcc + q.crownRate * dt, 8);
-        for (; crownAcc >= 1; crownAcc--) {
-          const x = panelRect[0] + 20 + Math.random() * Math.max(0, panelRect[2] - panelRect[0] - 40);
-          for (let k = 0; k < 3 && crownCount < PUDDLE.poolCrowns; k++, crownCount++) {
-            crownX[crownCount] = x;
-            crownY[crownCount] = panelRect[1] - 1;
-            crownVx[crownCount] = (Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 40) * sc;
-            crownVy[crownCount] = -(120 + Math.random() * 100) * sc;
-            crownAge[crownCount] = 0;
-          }
+      // Crowns: three blobs thrown up off a drawn card's top edge.
+      crownAcc = edges.length ? Math.min(crownAcc + q.crownRate * spawn * dt, 8) : 0;
+      for (; crownAcc >= 1; crownAcc--) {
+        const birth = pickBirth(edges, Math.random())!;
+        const e = edges[birth.edge];
+        for (let k = 0; k < 3 && crownCount < PUDDLE.poolCrowns; k++, crownCount++) {
+          crownX[crownCount] = birth.x;
+          crownY[crownCount] = e.y - 1;
+          crownVx[crownCount] = (Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 40) * sc;
+          crownVy[crownCount] = -(120 + Math.random() * 100) * sc;
+          crownAge[crownCount] = 0;
+          crownEdgeY[crownCount] = e.y;
+          crownZone[crownCount] = e.zone;
+          crownMask[crownCount] = e.floor;
         }
-      } else crownCount = 0;
+        // ?wx= preview only: the capture script reads where splashes are born.
+        if (timed) container.dataset.births = `${container.dataset.births ?? ""} ${Math.round(birth.x)},${Math.round(e.y - 1)}`.split(" ").slice(-60).join(" ");
+      }
       const rad = PUDDLE.crownRadius * Math.max(sc, 0.5);
       for (let i = crownCount - 1; i >= 0; i--) {
         crownAge[i] += dt;
         crownVy[i] += 900 * sc * dt;
         crownX[i] += crownVx[i] * dt;
         crownY[i] += crownVy[i] * dt;
-        if (crownY[i] > panelRect[1] || crownAge[i] >= PUDDLE.crownLife || inGrownZone(crownX[i], crownY[i], 8)) {
+        if (crownY[i] > crownEdgeY[i] || crownAge[i] >= PUDDLE.crownLife || nearZone(crownX[i], crownY[i], zoneRects, NZ, 8, crownZone[i])) {
           const last = --crownCount;
           crownX[i] = crownX[last];
           crownY[i] = crownY[last];
           crownVx[i] = crownVx[last];
           crownVy[i] = crownVy[last];
           crownAge[i] = crownAge[last];
+          crownEdgeY[i] = crownEdgeY[last];
+          crownZone[i] = crownZone[last];
+          crownMask[i] = crownMask[last];
           continue;
         }
         const a = q.crownAlpha * (1 - crownAge[i] / PUDDLE.crownLife);
-        putQuad(crownX[i] - rad, crownY[i] - rad, crownX[i] + rad, crownY[i] + rad, isDark ? nightInk : dayInk, a, a, 3, PUDDLE.crownFloor);
+        putQuad(crownX[i] - rad, crownY[i] - rad, crownX[i] + rad, crownY[i] + rad, isDark ? nightInk : dayInk, a, a, 3, crownMask[i]);
       }
       flushPuddle();
 
@@ -784,40 +816,51 @@ export function KioskSunroomParticles({
       }
       rafId = requestAnimationFrame(frame);
 
-      if (now - lastFrame < (p.band === "none" ? FRAME_BUDGET_MS : RAIN_FRAME_BUDGET_MS)) return;
+      const wet = p.band !== "none";
+      // While rain leaves, the last band keeps falling until every mark is gone.
+      const band: WetBand | null = p.band !== "none" ? p.band : rainBand;
+      if (now - lastFrame < (band ? RAIN_FRAME_BUDGET_MS : FRAME_BUDGET_MS)) return;
       const dt = Math.min(0.1, (now - lastFrame) / 1000);
+      const timed = p.firstStrikeMs !== undefined || "wxDebug" in window; // capture scripts only
       lastFrame = now;
+      // The alert takeover hides the room: no frames, and no strike banked up behind it.
+      if (document.querySelector('[data-sr-overlay="takeover"]')) {
+        strikeClock.nextAt = Infinity;
+        strike = null;
+        return;
+      }
+      if (timed) container.dataset.frames = String(++frames);
       if (now - rectsAt > 1000) readRects();
 
       applyGround(p.isDark);
       const mode = p.isDark ? "dark" : "light";
+      wetMix = easeWet(wetMix, wet, dt);
+      dryFor = wet ? 0 : dryFor + dt;
+      fade = easeFade(fade, dryFor, dt);
 
       // --- A. Rain streaks ---
-      if (p.band !== "none") {
-        if (!rp || p.band !== rainBand || p.windKmh !== rainWind || width !== rainW || height !== rainH) {
-          rainBand = p.band;
+      if (band) {
+        if (wet) wetStorm = p.storm;
+        if (!rp || band !== rainBand || p.windKmh !== rainWind || width !== rainW || height !== rainH) {
+          rainBand = band;
           rainWind = p.windKmh;
           rainW = width;
           rainH = height;
-          rp = rainParams(p.band, p.windKmh, width, height);
+          rp = rainParams(band, p.windKmh, width, height);
         }
         const params = rp;
-        const pq0 = getPuddle(p.band, p.storm, p.isDark);
+        const pq0 = getPuddle(band, wetStorm, p.isDark);
         const lean = (leanAt(params, now / 1000) * Math.PI) / 180;
         const sinL = Math.sin(lean);
         const cosL = Math.cos(lean);
         const tanL = sinL / cosL;
         const peak = params.alphaNear[mode];
 
-        if (live === 0) {
-          // Already raining when it appears: never a curtain entering from the top.
-          for (; live < pq0.streakCount; live++) placeStreak(live, params, p.band, tanL, true);
-          streakSpawnAcc = 0;
-        } else if (live < pq0.streakCount) {
-          // A heavier band fills in over about 3s, from the top.
-          streakSpawnAcc = Math.min(streakSpawnAcc + (dt * pq0.streakCount) / 3, pq0.streakCount - live);
-          for (; streakSpawnAcc >= 1; streakSpawnAcc--) placeStreak(live++, params, p.band, tanL, false);
-        }
+        const target = wet ? pq0.streakCount : 0;
+        const fill = fillStep(live, target, streakSpawnAcc, dt, p.arrive);
+        streakSpawnAcc = fill.acc;
+        for (let n = 0; n < fill.spawn; n++) placeStreak(live++, params, band, tanL, fill.scatter);
+        if (fade === 0) live = ringCount = crownCount = 0;
 
         for (let i = live - 1; i >= 0; i--) {
           const s = streaks[i];
@@ -825,10 +868,10 @@ export function KioskSunroomParticles({
           s.y += s.speed * cosL * dt;
           if (s.y - s.length * cosL <= height && s.x - s.length * sinL <= width) continue;
           // Off-screen. A lighter band lets the excess go rather than popping it.
-          if (live > pq0.streakCount) {
+          if (live > target) {
             live--;
             [streaks[i], streaks[live]] = [streaks[live], streaks[i]];
-          } else placeStreak(i, params, p.band, tanL, false);
+          } else placeStreak(i, params, band, tanL, false);
         }
 
         for (let i = 0; i < live; i++) {
@@ -854,7 +897,7 @@ export function KioskSunroomParticles({
               )
             : 0; // the hub: zone floor everywhere
           // Clear at the tail, full at the head.
-          const a = peak * s.aMult * (pq0.streakFloor + (1 - pq0.streakFloor) * mask);
+          const a = fade * peak * s.aMult * (pq0.streakFloor + (1 - pq0.streakFloor) * mask);
           streakColorAttr.setXYZW(v, 1, 1, 1, 0);
           streakColorAttr.setXYZW(v + 1, 1, 1, 1, 0);
           streakColorAttr.setXYZW(v + 2, 1, 1, 1, a);
@@ -865,7 +908,14 @@ export function KioskSunroomParticles({
           streakColorAttr.needsUpdate = true;
         }
         streakGeo.setDrawRange(0, live * 6);
-        stepPuddle(dt, pq0, p.isDark, p.firstStrikeMs !== undefined);
+        stepPuddle(dt, pq0, p.isDark, timed, wet ? wetMix : 0);
+        if (timed) container.dataset.live = String(live);
+        if (!wet && rainDrained(live, ringCount, crownCount, wetMix)) {
+          rainBand = null;
+          pq = 0;
+          flushPuddle();
+          p.onDrained();
+        }
       } else {
         live = 0;
         streakGeo.setDrawRange(0, 0);
@@ -897,7 +947,7 @@ export function KioskSunroomParticles({
       const mistAlpha = updateMist(now, dt, false);
 
       // --- E. Wind gusts (dry only: in rain the lean already says it) ---
-      if (p.windKmh >= 30 && p.band === "none") {
+      if (p.windKmh >= 30 && !band) {
         if (now >= nextGustAt) {
           gusts.push(spawnGust(now));
           nextGustAt = now + (5 + Math.random() * 7) * 1000;
@@ -1008,6 +1058,9 @@ export function KioskSunroomParticles({
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     document.addEventListener("visibilitychange", onVisibility);
+    // The board scrolls its cards: re-read their edges on the next frame.
+    const onScroll = () => { rectsAt = 0; };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     readRects();
     rafId = requestAnimationFrame(frame);
 
@@ -1017,6 +1070,7 @@ export function KioskSunroomParticles({
       redrawRef.current = null;
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("scroll", onScroll, { capture: true });
       renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
 
       scene.clear();
