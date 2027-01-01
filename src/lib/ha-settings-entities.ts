@@ -31,9 +31,9 @@ export function withoutSettingsEntities<T extends Record<string, { entityId: str
 
 type Light = { entityId: string; available?: boolean; members?: { entityId: string }[] };
 
-/** A plain light in an available group is shown by that group only. Groups always stay, so nesting or a cycle loses nothing. */
+/** A plain light in a group, answering or not, is shown by that group only. Groups always stay, so nesting or a cycle loses nothing. */
 function foldMembers(lights: Light[]): Light[] {
-  const folded = new Set(lights.flatMap((l) => (l.available !== false && l.members?.map((m) => m.entityId)) || []));
+  const folded = new Set(lights.flatMap((l) => l.members?.map((m) => m.entityId) ?? []));
   return lights.filter((l) => l.members || !folded.has(l.entityId));
 }
 

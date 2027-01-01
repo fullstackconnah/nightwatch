@@ -264,8 +264,8 @@ const group = (entityId: string, ids: string[], available = true) => ({ entityId
 const feed = (...lights: { entityId: string; available?: boolean; members?: ReturnType<typeof member>[] }[]) =>
   lightIds(kioskEntities({ lights, locks: [] }, new Set()));
 
-test("kiosk: an unavailable group hides none of its members", () => {
-  assert.deepEqual(feed(group("light.g", ["light.c"], false), { entityId: "light.c" }), ["light.g", "light.c"]);
+test("kiosk: an unavailable group folds its members like an available one", () => {
+  assert.deepEqual(feed(group("light.g", ["light.c"], false), { entityId: "light.c" }), ["light.g"]);
 });
 test("kiosk: a nested group stays and folds only its own plain members", () => {
   assert.deepEqual(feed(group("light.a", ["light.b"]), group("light.b", ["light.c"]), { entityId: "light.c" }), ["light.a", "light.b"]);
