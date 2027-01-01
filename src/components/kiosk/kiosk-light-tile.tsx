@@ -125,6 +125,7 @@ export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; column
 
   const failed = shown.map((l) => errors[l.entityId]).find(Boolean);
   const height = shown.length > 3 ? 68 : 88;
+  // 88 px: the text sits at the top so the level ends where the grip starts. 68 px has no room for both.
 
   return (
     <>
@@ -220,7 +221,8 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
     const held = next.phase === "down" || next.phase === "dim";
     if (!held) setTouched(null);
     lamps.setHeld(id, held);
-    const dim = next.phase === "dim";
+    // An off lamp slid left is "dim" with no level: nothing shows.
+    const dim = next.phase === "dim" && next.level !== null;
     if (dim && at) {
       card.current = Math.max(0, Math.min(at.width - 92, at.x - 46));
       setDrag({ rest: next.rest });
@@ -241,7 +243,8 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
 
   const pointer = (type: "move" | "up" | "cancel") => (e: PointerEvent<HTMLButtonElement>) => {
     if (type !== "move") return feed({ type, id: e.pointerId });
-    if (!gesture.current || gesture.current.phase === "idle") return;
+    // A second finger moves nothing, the card included.
+    if (!gesture.current || gesture.current.phase === "idle" || e.pointerId !== gesture.current.id) return;
     const box = e.currentTarget.getBoundingClientRect();
     feed({ type, id: e.pointerId, x: e.clientX, y: e.clientY }, { x: e.clientX - box.left, width: box.width });
   };
@@ -250,6 +253,7 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
     <div
       className="sr-lamp"
       data-on={on && available}
+      data-small={height < 88 ? "" : undefined}
       data-drag={drag ? "" : undefined}
       data-unavailable={available ? undefined : ""}
       style={{ ...paintVars(paint), "--p": fill, height } as CSSProperties}

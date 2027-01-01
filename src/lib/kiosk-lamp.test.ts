@@ -84,6 +84,7 @@ describe("G: an off light", () => {
   it("sliding left does nothing and sends nothing", () => {
     const r = run([...slide(0, -40), up, rest, click]);
     assert.deepEqual(r.effects.filter((f) => /ask|write|toggle/.test(f)), []);
+    assert.equal(run(slide(0, -40)).g.level, null);
   });
 });
 

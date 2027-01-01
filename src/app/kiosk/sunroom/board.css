@@ -357,11 +357,16 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   height: 100%;
   min-width: 0;
-  padding-inline: 16px;
+  padding: 8px 16px 0;
   pointer-events: none;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-small] .sr-lamp-text {
+  padding-top: 5px;
+}
+[data-kiosk-theme="sunroom"] .sr-lamp[data-small] .sr-lamp-grip {
+  bottom: 4px;
 }
 [data-kiosk-theme="sunroom"] .sr-lamp-level {
   font-size: 22px;
@@ -393,6 +398,7 @@
   inset-inline: 18px;
   bottom: 0;
   overflow: hidden;
+  background: var(--sr-tray); /* a lamp's light may run under it: keep the words on the checked ground */
   font-size: 12px;
   line-height: 12px;
   white-space: nowrap;
