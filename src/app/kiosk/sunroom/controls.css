@@ -277,6 +277,21 @@
 [data-kiosk-theme="sunroom"] button.sr-switch[aria-checked="true"] {
   color: var(--sr-ink);
 }
+/* After the checked rule, same weight: a disabled switch never looks live. */
+[data-kiosk-theme="sunroom"] button.sr-switch:disabled {
+  color: var(--sr-ink-faint);
+}
+[data-kiosk-theme="sunroom"] button.sr-switch:disabled .sr-switch-track {
+  opacity: 0.4;
+}
+/* The lamp sheet's row shares the sheet's edges; its word keeps the width of "OFF" so the track stays put. */
+[data-kiosk-theme="sunroom"] button.sr-switch.sr-lamp-switch {
+  padding-inline: 0;
+}
+[data-kiosk-theme="sunroom"] button.sr-switch.sr-lamp-switch .sr-state {
+  min-width: 2.75em;
+  text-align: right;
+}
 [data-kiosk-theme="sunroom"] button.sr-switch > :first-child {
   flex: 1;
   text-align: left;
@@ -501,6 +516,13 @@
   border: 0;
   border-radius: var(--sr-radius-full);
   background: var(--sr-ink);
+}
+/* Two rules: a browser drops a whole selector list holding the other's pseudo-element. */
+[data-kiosk-theme="sunroom"] input.sr-dimmer:disabled::-webkit-slider-thumb {
+  background: var(--sr-line-bright);
+}
+[data-kiosk-theme="sunroom"] input.sr-dimmer:disabled::-moz-range-thumb {
+  background: var(--sr-line-bright);
 }
 
 /* ---------- ClimateTile: a pane with a static wash; heating and cooling add the working glow ---------- */

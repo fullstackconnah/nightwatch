@@ -105,9 +105,34 @@ describe("fix round 1", () => {
   it("S2: the open lamp's failure first, otherwise the first lamp with one", () => {
     const err = { "light.b": "x", "light.c": "y" };
     const ids = ["light.a", "light.b", "light.c"];
-    assert.equal(lamp.sheetFailure(ids, err, "light.c"), "light.c");
-    assert.equal(lamp.sheetFailure(ids, err, "light.a"), "light.b");
-    assert.equal(lamp.sheetFailure(ids, {}, "light.a"), undefined);
+    assert.equal(lamp.sheetFailure(ids, err, "light.c", []), "light.c");
+    assert.equal(lamp.sheetFailure(ids, err, "light.a", []), "light.b");
+    assert.equal(lamp.sheetFailure(ids, {}, "light.a", []), undefined);
+  });
+  it("D2: the open lamp, then one not yet heard, then the newest heard", () => {
+    const ids = ["light.a", "light.b", "light.c"];
+    // B failed and was heard; C fails, then A is picked.
+    const err = { "light.b": "x", "light.c": "y" };
+    assert.equal(lamp.sheetFailure(ids, err, "light.a", ["light.b"]), "light.c");
+    assert.equal(lamp.sheetFailure(ids, err, "light.a", ["light.b", "light.c"]), "light.c");
+    // A lamp that dropped out keeps its error but is never named.
+    assert.equal(lamp.sheetFailure(ids, { ...err, "light.gone": "z" }, "light.a", ["light.b", "light.c", "light.gone"]), "light.c");
+    assert.match(sheet(), /sheetFailure\(ids, errors, id, heard\)/);
+  });
+  it("D1: a failure line never hides why the controls are disabled", () => {
+    assert.match(sheet(), /\{failedId && <LampFailed key=\{failedId\}/);
+    assert.match(sheet(), /\{trouble === null && !failedId && status\}/);
+  });
+  it("S2: a lamp that cannot dim keeps the brightness room, out of reach", () => {
+    const s = sheet();
+    assert.match(s, /shown\.some\(\(l\) => l\.dimmable\)/);
+    assert.match(s, /light\.dimmable \? "space-y-2" : "invisible space-y-2"/);
+    assert.match(s, /const off = disabled \|\| !light\.dimmable;/);
+    assert.equal(s.match(/disabled=\{off\}/g)?.length, 2);
+    assert.match(s, /if \(off \|\| e\.button !== 0/);
+  });
+  it("N3: an unavailable lamp shows a dash for brightness", () => {
+    assert.match(sheet(), /const word = !light\.available \? "—" : /);
   });
   it("S2: the board is quiet under any open sheet", () => {
     assert.match(tile(), /quiet=\{openId !== undefined\}/);

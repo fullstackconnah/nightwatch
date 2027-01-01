@@ -133,7 +133,7 @@ export function KioskLightSheet({ lamps, id, from, down, errors, onPick, onClose
               </div>
             )}
             <SheetStatus lamps={shown} errors={errors} id={id} trouble={trouble} status={lampStatus(light)} />
-            <LampControls key={id} lamps={lamps} light={light} disabled={trouble !== null} flush={flush} />
+            <LampControls key={id} lamps={lamps} light={light} anyDims={shown.some((l) => l.dimmable)} disabled={trouble !== null} flush={flush} />
           </div>
         </div>
       </div>
@@ -144,25 +144,27 @@ export function KioskLightSheet({ lamps, id, from, down, errors, onPick, onClose
 /** One failure line at a time, and each failure is announced once. */
 function SheetStatus({ lamps, errors, id, trouble, status }: { lamps: HaLight[]; errors: Record<string, string>; id: string; trouble: string | null; status: string }) {
   const ids = lamps.map((l) => l.entityId);
-  const failedId = sheetFailure(ids, errors, id);
   // Already announced: at first the one the board's line was showing, then each one shown here, until it clears.
   const [heard, setHeard] = useState(() => ids.filter((i) => errors[i]).slice(0, 1));
+  const failedId = sheetFailure(ids, errors, id, heard);
   if (heard.some((i) => !errors[i])) setHeard(heard.filter((i) => errors[i]));
   useEffect(() => {
     if (failedId && !heard.includes(failedId)) setHeard([...heard, failedId]);
   }, [failedId, heard]);
-  return failedId ? (
-    <LampFailed key={failedId} name={lamps.find((l) => l.entityId === failedId)!.name} quiet={heard.includes(failedId)} className="sr-lamp-line" />
-  ) : (
-    <p className="text-ink">
-      <span role="status">{trouble}</span>
-      {trouble === null && status}
-    </p>
+  // One child of the spaced column, so a failure alone adds no row and the live region stays mounted.
+  return (
+    <div>
+      {failedId && <LampFailed key={failedId} name={lamps.find((l) => l.entityId === failedId)!.name} quiet={heard.includes(failedId)} className="sr-lamp-line" />}
+      <p className="sr-lamp-status text-ink">
+        <span role="status">{trouble}</span>
+        {trouble === null && !failedId && status}
+      </p>
+    </div>
   );
 }
 
 /** Keyed by lamp: leaving it (another chip, or the sheet closing) sends what was waiting. */
-function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: HaLight; disabled: boolean; flush: RefObject<() => void> }) {
+function LampControls({ lamps, light, anyDims, disabled, flush }: { lamps: Lamps; light: HaLight; anyDims: boolean; disabled: boolean; flush: RefObject<() => void> }) {
   const id = light.entityId;
   const gesture = useRef<Gesture | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -219,7 +221,9 @@ function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: 
   const seen = lamps.seen.get(id);
   const level = light.on ? (light.brightnessPct ?? seen?.pct ?? 100) : null;
   const pct = grab ? grab.pct : level;
-  const word = pct === null ? "Off" : `${pct}%`;
+  const word = !light.available ? "—" : pct === null ? "Off" : `${pct}%`;
+  // A lamp that cannot dim keeps the room, so the picker does not move; disabled keeps it out of the Tab trap.
+  const off = disabled || !light.dimmable;
 
   // The bar, not the input, takes the finger: iPadOS may start a native range drag only from the thumb.
   const slide = (e: PointerEvent<HTMLDivElement>) => {
@@ -247,15 +251,15 @@ function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: 
         onPointerDown={aimCatch}
         // A click with `keyboard` is a tap that no slide can swallow; it also drops a waiting level.
         onClick={() => feed({ type: "click", keyboard: true })}
-        className={`sr-switch kiosk-press flex h-11 w-full items-center justify-between rounded-md border px-3 outline-none focus-visible:ring-1 focus-visible:ring-accent ${light.on ? "border-accent-dim text-accent" : "border-line text-ink-dim"}`}
+        className={`sr-switch sr-lamp-switch kiosk-press flex h-11 w-full items-center justify-between rounded-md border px-3 outline-none focus-visible:ring-1 focus-visible:ring-accent ${light.on ? "border-accent-dim text-accent" : "border-line text-ink-dim"}`}
       >
         <span className="text-sm font-semibold">Light</span>
         <SunSwitchTrack />
         <span className="sr-state font-mono text-xs">{light.on ? "on" : "off"}</span>
       </button>
 
-      {light.dimmable && (
-        <div className="space-y-2">
+      {anyDims && (
+        <div className={light.dimmable ? "space-y-2" : "invisible space-y-2"}>
           <div className="flex items-baseline justify-between">
             <h3 className="microlabel" data-sr-group>
               Brightness
@@ -265,7 +269,7 @@ function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: 
           <div
             className="sr-dimmer-bar"
             onPointerDown={(e) => {
-              if (disabled || e.button !== 0 || finger.current !== null) return;
+              if (off || e.button !== 0 || finger.current !== null) return;
               finger.current = { id: e.pointerId, pct: level };
               e.currentTarget.setPointerCapture(e.pointerId);
               lamps.setHeld(id, true);
@@ -283,7 +287,7 @@ function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: 
               max={100}
               step={1}
               value={pct ?? 1}
-              disabled={disabled}
+              disabled={off}
               aria-label="Brightness"
               aria-valuetext={pct === null ? "Off" : `${pct} percent`}
               style={
@@ -305,7 +309,7 @@ function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: 
               <button
                 key={name}
                 type="button"
-                disabled={disabled}
+                disabled={off}
                 aria-pressed={levelLit(pct, to)}
                 onPointerDown={aimCatch}
                 onClick={() => {
