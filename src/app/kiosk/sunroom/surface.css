@@ -167,6 +167,8 @@
    sizes only where they were designed: landscape, at least 900 x 740, nothing playing. */
 [data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="time"] {
   color: var(--sr-clock-ink);
+  /* A drawn clock face keeps Upright's row: 1.5 lines here, one line where the 212 px clock is set. */
+  --sr-face-pad: 0.25em;
 }
 [data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="date"],
 [data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="temp"],
@@ -236,6 +238,7 @@
   }
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] [data-hero="time"] {
     font: var(--sr-type-clock);
+    --sr-face-pad: 0em;
     font-synthesis-weight: none;
     letter-spacing: var(--sr-track-clock);
   }
@@ -324,6 +327,7 @@
   }
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"])[data-np]:not(:has([data-bin-night="line"])) > header[data-mode="glance"] [data-hero="time"] {
     font: var(--sr-type-clock);
+    --sr-face-pad: 0em;
     font-synthesis-weight: none;
     letter-spacing: var(--sr-track-clock);
   }
