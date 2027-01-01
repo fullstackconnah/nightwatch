@@ -255,6 +255,11 @@ function mapLight(e: HaRawEntity): HaLight {
   return light;
 }
 
+/** What a group says about one of its members. */
+export function memberOf({ entityId, name, available, kelvin, colour, colourMode }: HaLight) {
+  return { entityId, name, available, ...(kelvin && { kelvin }), ...(colour && { colour }), ...(colourMode && { colourMode }) };
+}
+
 /** Second pass: a light group names its members in `entity_id`, and mapLight only sees one entity. */
 function addMembers(lights: HaLight[], raw: HaRawEntity[]): void {
   const byId = new Map(lights.map((l) => [l.entityId, l]));
@@ -263,9 +268,7 @@ function addMembers(lights: HaLight[], raw: HaRawEntity[]): void {
     if (!group) continue;
     const members = stringArrayAttr(e.attributes, "entity_id").flatMap((id) => {
       const m = id === group.entityId ? undefined : byId.get(id);
-      if (!m) return [];
-      const { entityId, name, available, kelvin, colour, colourMode } = m;
-      return [{ entityId, name, available, ...(kelvin && { kelvin }), ...(colour && { colour }), ...(colourMode && { colourMode }) }];
+      return m ? [memberOf(m)] : [];
     });
     if (members.length) group.members = members;
   }

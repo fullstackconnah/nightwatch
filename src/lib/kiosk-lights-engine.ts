@@ -3,12 +3,12 @@
  * Off unless KIOSK_LIGHTS_ENGINE=1. Decisions live in kiosk-lights-plan.ts.
  */
 import { displayTimeZone } from "../app/kiosk/api/list/tz.ts";
-import { getHaStates, getHiddenSettingsIds, readLight, writeLight } from "./ha.ts";
+import { getHiddenSettingsIds, readLight, writeLight } from "./ha.ts";
 import { kioskActionRefusal } from "./ha-settings-entities.ts";
 import { getWeather } from "./weather.ts";
 import { AUTO_OFF_MIN, DIM_MS, tapSettings, type LightsDoc, type Ramp, type Schedule, type SunDay } from "./kiosk-lights.ts";
 import { engineOn, GRACE_MS, localTime, mergeSun, rampLevel, rampStep, scheduleDue, type Due } from "./kiosk-lights-plan.ts";
-import { mutateLights, readKioskLights } from "./kiosk-lights-store.ts";
+import { getKioskHaStates, mutateLights, readKioskLights } from "./kiosk-lights-store.ts";
 import type { HaLight } from "./types/ha.ts";
 
 const TICK_MS = 15_000;
@@ -113,9 +113,9 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
     const r = await readLight(id);
     return "failure" in r || !r.light.available ? null : r;
   };
-  let all: ReturnType<typeof getHaStates> | undefined;
+  let all: ReturnType<typeof getKioskHaStates> | undefined;
   /** Every light, read at most once a pass. */
-  const lightsNow = async () => (await (all ??= getHaStates())).entities?.lights;
+  const lightsNow = async () => (await (all ??= getKioskHaStates())).entities?.lights;
   /** The light's members and the groups holding it; null when Home Assistant can't say. */
   const relatedTo = async (id: string): Promise<string[] | null> => {
     const lights = await lightsNow();

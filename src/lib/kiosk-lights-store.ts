@@ -1,15 +1,16 @@
 /** Saved kiosk light settings and moods (data/kiosk-lights.json) and the writes that use them. */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { allowWrite, chained, dataDir, keepCorrupt, writeJsonAtomic, MAX_BODY_BYTES, type ListReply } from "./kiosk-list-store.ts";
-import { getHaStates, lightRefusal, performHaAction, readLight, writeLight } from "./ha.ts";
+import { getHaStates, lightRefusal, memberOf, performHaAction, readLight, writeLight } from "./ha.ts";
 import { kioskActionRefusal } from "./ha-settings-entities.ts";
 import {
   editDoc, emptyDoc, isLightsAction, parseLightsFile, parseRequest, tapSettings,
   DIM_MS, type LightsCommand, type LightsDoc, type LightValue, type MoodEntry,
 } from "./kiosk-lights.ts";
 import { engineOn } from "./kiosk-lights-plan.ts";
-import type { HaActionResult, HaLight } from "./types/ha.ts";
+import type { HaActionResult, HaLight, HaStatesResponse } from "./types/ha.ts";
 
 export interface LightsActionInput {
   body: string;
@@ -21,7 +22,7 @@ export interface LightsActionInput {
 type Hidden = ReadonlySet<string> | null;
 export interface MoodResult { entityId: string; ok: boolean; reason?: "hidden" | "gone" | "unavailable" | "not_capable" | "member" | "failed" }
 
-interface State { doc: LightsDoc | null; chain: Promise<unknown>; writes: number[]; seq: number; recovered: boolean; held: Map<string, { pct: number; until: number }> }
+interface State { groups?: Record<string, string[]>; groupsRead?: boolean; groupsFailed?: boolean; doc: LightsDoc | null; chain: Promise<unknown>; writes: number[]; seq: number; recovered: boolean; held: Map<string, { pct: number; until: number }> }
 const g = globalThis as unknown as { __kioskLights?: State };
 const st = (): State => (g.__kioskLights ??= { doc: null, chain: Promise.resolve(), writes: [], seq: 0, recovered: false, held: new Map() });
 
@@ -121,8 +122,52 @@ export async function handleLightsGet(): Promise<ListReply> {
   return doc ? { status: 200, json: view(doc) } : fail(503, "store");
 }
 
-async function haLights(): Promise<Map<string, HaLight> | ListReply> {
+/**
+ * getHaStates() for the kiosk's readers. Home Assistant drops an unavailable group's member list, so the last
+ * one seen is kept in memory and saved, and stands in. The dashboard reads getHaStates().
+ */
+export async function getKioskHaStates(): Promise<HaStatesResponse> {
   const r = await getHaStates();
+  const lights = r.entities?.lights;
+  if (!lights) return r;
+  const s = st();
+  // A group missing from the list keeps its entry: Home Assistant may still be starting, and an absent group folds nothing.
+  const update = (seen: Record<string, string[]> = {}) => {
+    const next = { ...seen };
+    for (const l of lights) {
+      if (l.members) next[l.entityId] = l.members.map((m) => m.entityId);
+      else if (l.available) delete next[l.entityId];
+    }
+    return (s.groups = next);
+  };
+  await mutateLights((doc) => {
+    // The saved list counts until it has been read once; from then on memory is the newer one.
+    const next = update(s.groupsRead ? s.groups : { ...doc.groups, ...s.groups });
+    s.groupsRead = true;
+    return isDeepStrictEqual(next, doc.groups ?? {}) ? null : { ...doc, groups: next };
+  }).then(
+    () => { s.groupsFailed = false; },
+    (err: unknown) => {
+      update(s.groups);
+      if (!s.groupsFailed) console.warn("[kiosk-lights] could not save group members", err);
+      s.groupsFailed = true;
+    },
+  );
+  const groups = s.groups ?? {};
+  const byId = new Map(lights.map((l) => [l.entityId, l]));
+  const filled = lights.map((l) => {
+    if (l.members) return l;
+    const members = (groups[l.entityId] ?? []).flatMap((id) => {
+      const m = byId.get(id);
+      return m ? [memberOf(m)] : [];
+    });
+    return members.length ? { ...l, members } : l;
+  });
+  return { ...r, entities: { ...r.entities!, lights: filled } };
+}
+
+async function haLights(): Promise<Map<string, HaLight> | ListReply> {
+  const r = await getKioskHaStates();
   if (!r.entities) return fail(r.status === "unconfigured" ? 409 : 502, "home_assistant");
   return new Map(r.entities.lights.map((l) => [l.entityId, l]));
 }

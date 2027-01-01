@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 
 // The routes import "@/lib/..." and "next/server", which plain node cannot resolve; map them for this process only.
 const SRC = new URL("../", import.meta.url).href;
@@ -103,6 +103,11 @@ const saved = async (name: string, body: unknown) => {
 const toggle = async (entityId: string) => assert.equal((await action.POST(post("/kiosk/api/ha/action", { action: "toggle", entityId }))).status, 200);
 const say = async (utterance: string) => (await assistant.POST(post("/kiosk/api/assistant", { utterance }))).json();
 const feedLights = async () => (await (await feed.GET()).json()).entities.lights as { entityId: string; name: string; icon?: string }[];
+/** The file may hold the groups' members, but nothing a person chose. */
+const nothingSaved = () => {
+  const { lights, order, moods } = JSON.parse(fs.readFileSync(path.join(dir, "kiosk-lights.json"), "utf8"));
+  assert.deepEqual([lights, order, moods], [{}, [], []]);
+};
 const id = "00000000-0000-4000-8000-000000000001";
 const settings = { tapLevel: 40, fadeS: 2 };
 
@@ -169,7 +174,7 @@ describe("saving against Home Assistant", () => {
       const res = await save(name, body);
       assert.deepEqual([res.status, await res.json()], [400, { error: "entityId is not exposed on the kiosk." }], name);
     }
-    assert.equal(fs.existsSync(path.join(dir, "kiosk-lights.json")), false);
+    nothingSaved();
   });
   it("a level and a reset can be removed for a light that has gone", async () => {
     await saved("level-put", { ...level, pct: 5 });
@@ -347,7 +352,126 @@ describe("mood limits", () => {
     for (const set of [{ "light.corner": group, "light.top": member }, { "light.top": member, "light.corner": group }]) {
       assert.deepEqual(await result(await put(set)), [400, { error: "light.top is already part of light.corner." }]);
     }
-    assert.equal(fs.existsSync(path.join(dir, "kiosk-lights.json")), false);
+    nothingSaved();
     assert.equal((await put({ "light.corner": { pct: 60, members: { "light.top": { kelvin: 3000 } } } })).status, 200);
+  });
+});
+
+describe("a group that goes unavailable", () => {
+  const ids = async () => (await feedLights()).map((l) => l.entityId).filter((i) => /corner|top|low/.test(i)).sort();
+  const cornerMembers = async () => ((await feedLights()).find((l) => l.entityId === "light.corner") as { members?: { entityId: string; available: boolean }[] }).members?.map((m) => [m.entityId, m.available]);
+  const file = () => path.join(dir, "kiosk-lights.json");
+  const drop = () => {
+    entities["light.corner"] = { state: "unavailable", attributes: { friendly_name: "Corner light" } };
+    for (const m of ["light.top", "light.low"]) entities[m] = { ...entities[m], state: "unavailable" };
+  };
+  const all = ["light.corner", "light.low", "light.top"];
+
+  it("keeps its silent members off the feed, each with its own live availability", async () => {
+    await feedLights();
+    drop();
+    entities["light.low"].state = "off"; // it answers, so it also shows as its own light
+    assert.deepEqual(await ids(), ["light.corner", "light.low"]);
+    assert.deepEqual(await cornerMembers(), [["light.top", false], ["light.low", true]]);
+  });
+  it("still does after a restart, from the saved file, which no client is sent", async () => {
+    await feedLights();
+    drop();
+    resetKioskLightsState();
+    assert.deepEqual(await ids(), ["light.corner"]);
+    const res = await (await lightsRoute.GET()).json();
+    assert.equal("groups" in res, false);
+  });
+  it("an available group's own list wins: a removed member comes back, and stays back", async () => {
+    await feedLights();
+    entities["light.corner"].attributes = { ...entities["light.corner"].attributes, entity_id: ["light.top"] };
+    assert.deepEqual(await ids(), ["light.corner", "light.low"]);
+    drop();
+    assert.deepEqual(await ids(), ["light.corner", "light.low"]);
+  });
+  it("a group Home Assistant stops listing releases its members, and folds them if it returns unavailable", async () => {
+    await feedLights();
+    const corner = entities["light.corner"];
+    delete entities["light.corner"];
+    assert.deepEqual(await ids(), ["light.low", "light.top"]);
+    entities["light.corner"] = corner;
+    drop();
+    assert.deepEqual(await ids(), ["light.corner"]);
+  });
+  it("one never seen available shows as it is", async () => {
+    drop();
+    assert.deepEqual(await ids(), all);
+    assert.equal(await cornerMembers(), undefined);
+  });
+  it("saves only when membership changes", async () => {
+    await feedLights();
+    fs.rmSync(file());
+    await feedLights();
+    drop();
+    await feedLights();
+    assert.equal(fs.existsSync(file()), false);
+  });
+  const warned = (t: TestContext) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    return () => warn.mock.calls.filter((c) => String(c.arguments[0]).includes("group members")).length;
+  };
+  const together = async () => {
+    assert.deepEqual(await ids(), ["light.corner"]);
+    assert.deepEqual(await cornerMembers(), [["light.top", false], ["light.low", false]]);
+  };
+  it("keeps the last seen members when the save fails, logging once until a save works", async (t) => {
+    const logged = warned(t);
+    await lightsRoute.GET(); // loads the empty document, so only the writes fail
+    fs.mkdirSync(file());
+    await feedLights();
+    drop();
+    for (let i = 0; i < 9; i++) await feedLights();
+    await together();
+    assert.equal(logged(), 1);
+    fs.rmdirSync(file());
+    await feedLights();
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file(), "utf8")).groups), ["light.corner"]);
+    fs.rmSync(file());
+    fs.mkdirSync(file());
+    entities["light.corner"] = { state: "on", attributes: { entity_id: ["light.top"] } };
+    await feedLights();
+    assert.equal(logged(), 2);
+  });
+  it("keeps the last seen members when the file can't be read", async (t) => {
+    const logged = warned(t);
+    fs.mkdirSync(file());
+    await feedLights();
+    drop();
+    for (let i = 0; i < 9; i++) await feedLights();
+    await together();
+    assert.equal(logged(), 1);
+  });
+  it("still takes the saved members once the file can be read again", async (t) => {
+    warned(t);
+    fs.mkdirSync(file());
+    drop();
+    await feedLights();
+    fs.rmdirSync(file());
+    fs.writeFileSync(file(), JSON.stringify({ v: 1, groups: { "light.corner": ["light.top", "light.low"] } }));
+    await together();
+  });
+  it("a file without the field loads unchanged", async () => {
+    const old = JSON.stringify({ v: 1, lights: { "light.corner": { name: "Nook" } } });
+    fs.writeFileSync(file(), old);
+    drop();
+    assert.equal((await feedLights()).find((l) => l.entityId === "light.corner")?.name, "Nook");
+    assert.equal(fs.readFileSync(file(), "utf8"), old);
+  });
+  it("voice: an unavailable group is not found and nothing is written (unavailable lights are never matched)", async () => {
+    await feedLights();
+    drop();
+    assert.equal((await say("turn off corner light")).say, "I couldn't find that light.");
+    assert.deepEqual(writes, []);
+  });
+  it("a mood still can't set it beside its own member", async () => {
+    await feedLights();
+    drop();
+    const res = await save("mood-put", { create: true, id, name: "Late", set: { "light.corner": { on: false }, "light.top": { on: false } } });
+    assert.deepEqual([res.status, (await res.json()).error], [400, "light.top is already part of light.corner."]);
   });
 });

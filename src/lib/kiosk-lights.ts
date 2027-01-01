@@ -32,6 +32,8 @@ export interface LightsDoc {
   ramps: Record<string, Ramp>; sun: SunDay[];
   /** The level a light had before a fade took it off. */
   resume: Record<string, number>;
+  /** Each light group's members as last seen; never sent to a client. */
+  groups?: Record<string, string[]>;
 }
 
 export type ScheduleAt = { kind: "time"; hhmm: string } | { kind: "sunrise" | "sunset"; offsetMin: number };
@@ -327,14 +329,16 @@ export function parseLightsFile(raw: string): LightsDoc | null {
   let f: unknown;
   try { f = JSON.parse(raw); } catch { return null; }
   if (!isObj(f) || f.v !== 1) return null;
-  const { lights = {}, order = [], moods = [], schedules = [], timers = {}, ramps = {}, sun = [], resume = {} } = f;
+  const { lights = {}, order = [], moods = [], schedules = [], timers = {}, ramps = {}, sun = [], resume = {}, groups = {} } = f;
   const objects = (v: unknown) => Array.isArray(v) && v.every(isObj);
   if (!isObj(lights) || !Object.values(lights).every((l) => isObj(l) && (l.levels === undefined || objects(l.levels)))) return null;
   if (!Array.isArray(order) || !order.every((id) => typeof id === "string")) return null;
   if (!Array.isArray(moods) || !moods.every((m) => isObj(m) && typeof m.id === "string" && isObj(m.set) && Object.values(m.set).every(isObj))) return null;
   const byId = (v: unknown) => isObj(v) && Object.values(v).every(isObj);
   if (!objects(schedules) || !objects(sun) || !byId(timers) || !byId(ramps) || !isObj(resume)) return null;
-  return { ...f, v: 1, lights, order, moods, schedules, timers, ramps, sun, resume } as unknown as LightsDoc;
+  // `groups` is only a cache of what Home Assistant said: a bad one is dropped, never the file.
+  const lists = isObj(groups) && Object.values(groups).every((v) => Array.isArray(v) && v.every((id) => typeof id === "string"));
+  return { ...f, v: 1, lights, order, moods, schedules, timers, ramps, sun, resume, ...(!lists && { groups: undefined }) } as unknown as LightsDoc;
 }
 
 /** What a tap on this light should send; values the file should not hold are ignored. */

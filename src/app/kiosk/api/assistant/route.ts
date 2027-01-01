@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { contentLengthError } from "@/lib/upload-limit";
-import { getHaStates, getHiddenSettingsIds, performHaAction } from "@/lib/ha";
+import { getHiddenSettingsIds, performHaAction } from "@/lib/ha";
 import { kioskVoiceEntities } from "@/lib/ha-settings-entities";
 import { applyLightSettings } from "@/lib/kiosk-lights";
-import { kioskToggle, readKioskLights } from "@/lib/kiosk-lights-store";
+import { getKioskHaStates, kioskToggle, readKioskLights } from "@/lib/kiosk-lights-store";
 import { matchIntent, type KioskIntent } from "@/lib/kiosk-intent";
 import type { HaActionRequest } from "@/lib/types/ha";
 
@@ -27,7 +27,7 @@ export const dynamic = "force-dynamic";
  *    standing decision (see kiosk/api/ha/action/route.ts's header) and is not
  *    part of the "open access" choice.
  *  - ENTITIES ARE RE-RESOLVED SERVER-SIDE. The client sends prose, never an
- *    entity id, and the matcher runs against a fresh getHaStates() here. A
+ *    entity id, and the matcher runs against a fresh getKioskHaStates() here. A
  *    caller cannot name an entity the kiosk was never willing to show, because
  *    the caller never names an entity at all. Entities the kiosk hides (settings
  *    lights and switches) are filtered out of that fresh read too.
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
     // matcher still runs — it just can't resolve devices, so device phrasings
     // fall through to `unresolved` and open questions still work.
     const [states, settings, hidden] = await Promise.all([
-      getHaStates(),
+      getKioskHaStates(),
       readKioskLights(),
       getHiddenSettingsIds().catch((err: unknown) => {
         console.error("[kiosk assistant] hidden settings read failed", err instanceof Error ? err.message : err);
