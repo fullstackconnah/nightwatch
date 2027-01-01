@@ -259,3 +259,26 @@ test("kiosk: a hidden member is not named in its group", () => {
   const out = kioskEntities(grouped(), new Set(["light.shelf"]));
   assert.deepEqual(out.lights[0].members, [member("light.corner")]);
 });
+
+const group = (entityId: string, ids: string[], available = true) => ({ entityId, available, members: ids.map(member) });
+const feed = (...lights: { entityId: string; available?: boolean; members?: ReturnType<typeof member>[] }[]) =>
+  lightIds(kioskEntities({ lights, locks: [] }, new Set()));
+
+test("kiosk: an unavailable group hides none of its members", () => {
+  assert.deepEqual(feed(group("light.g", ["light.c"], false), { entityId: "light.c" }), ["light.g", "light.c"]);
+});
+test("kiosk: a nested group stays and folds only its own plain members", () => {
+  assert.deepEqual(feed(group("light.a", ["light.b"]), group("light.b", ["light.c"]), { entityId: "light.c" }), ["light.a", "light.b"]);
+});
+test("kiosk: circular groups both stay", () => {
+  assert.deepEqual(feed(group("light.a", ["light.b"]), group("light.b", ["light.a"])), ["light.a", "light.b"]);
+});
+test("kiosk: a group whose members are all hidden names no members", () => {
+  const out = kioskEntities(grouped(), new Set(["light.shelf", "light.corner"]));
+  assert.equal("members" in out.lights[0], false);
+});
+test("kiosk voice: members stay unfolded and hidden ids are not named", () => {
+  const out = kioskVoiceEntities(grouped(), new Set(["light.shelf"]));
+  assert.deepEqual(lightIds(out), ["light.group", "light.corner", "light.alone"]);
+  assert.deepEqual(out.lights[0].members, [member("light.corner")]);
+});

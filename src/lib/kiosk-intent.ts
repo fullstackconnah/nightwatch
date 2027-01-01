@@ -82,6 +82,7 @@ interface Candidate<T> {
 function bestMatch<T extends { name: string; entityId: string }>(
   text: string,
   items: readonly T[],
+  breakTie?: (tied: T[]) => T | undefined,
 ): { match: T | null; ambiguous: boolean } {
   const scored: Candidate<T>[] = [];
   const words = new Set(text.split(" "));
@@ -96,9 +97,16 @@ function bestMatch<T extends { name: string; entityId: string }>(
   if (scored.length === 0) return { match: null, ambiguous: false };
   scored.sort((a, b) => b.score - a.score);
   if (scored.length > 1 && scored[0].score === scored[1].score) {
-    return { match: null, ambiguous: true };
+    const winner = breakTie?.(scored.filter((c) => c.score === scored[0].score).map((c) => c.item));
+    return { match: winner ?? null, ambiguous: !winner };
   }
   return { match: scored[0].item, ambiguous: false };
+}
+
+/** "Corner light" ties with its own "Corner light top": the group whose members are all the others is what was named. */
+function coveringGroup(tied: HaLight[]): HaLight | undefined {
+  const covering = tied.filter((g) => tied.every((l) => l === g || g.members?.some((m) => m.entityId === l.entityId)));
+  return covering.length === 1 ? covering[0] : undefined;
 }
 
 /** The single-candidate shortcut: with exactly one light in the house, "turn
@@ -204,7 +212,7 @@ export function matchIntent(utterance: string, ctx: IntentContext): KioskIntent 
 
   /* ── lights ── */
   const wantsFloodlight = FLOODLIGHT_WORDS.some((w) => text.includes(w));
-  const lightTarget = bestMatch(text, lights);
+  const lightTarget = bestMatch(text, lights, coveringGroup);
   const mentionsLight = /\b(light|lights|lamp)\b/.test(text) || wantsFloodlight;
 
   // A climate word with no light word is climate, even if a light shares a room word ("office ac" vs "Office Desk").

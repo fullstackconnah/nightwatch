@@ -206,3 +206,47 @@ describe("the routes", () => {
     assert.deepEqual(calls, []);
   });
 });
+
+// A registry read that succeeds, so the kiosk route gets as far as Home Assistant.
+class RegistryWs {
+  onmessage?: (ev: { data: string }) => void;
+  constructor() { this.say({ type: "auth_required" }); }
+  say(msg: unknown) { queueMicrotask(() => this.onmessage?.({ data: JSON.stringify(msg) })); }
+  send(raw: string) {
+    this.say((JSON.parse(raw) as { type: string }).type === "auth"
+      ? { type: "auth_ok" }
+      : { type: "result", id: 1, success: true, result: [{ entity_id: "light.cfg", entity_category: "config" }] });
+  }
+  close() {}
+}
+
+describe("the kiosk route forwards a valid set_light", () => {
+  const realWs = globalThis.WebSocket;
+  beforeEach(() => { globalThis.WebSocket = RegistryWs as unknown as typeof WebSocket; });
+  afterEach(() => { globalThis.WebSocket = realWs; });
+  const post = (entityId: string, fields: Record<string, unknown>) => {
+    const body = JSON.stringify({ action: "set_light", entityId, ...fields });
+    return kiosk.POST(new NextRequest("http://localhost/kiosk/api/ha/action", {
+      method: "POST", body, headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) },
+    }));
+  };
+  const cases: [string, Record<string, unknown>, string, Record<string, unknown>][] = [
+    ["off", { on: false }, "turn_off", {}],
+    ["on", { on: true }, "turn_on", {}],
+    ["level with kelvin", { on: true, brightnessPct: 40, kelvin: 3000 }, "turn_on", { brightness_pct: 40, color_temp_kelvin: 3000 }],
+    ["hs", { on: true, hs: [120, 50] }, "turn_on", { hs_color: [120, 50] }],
+  ];
+  for (const [name, fields, service, data] of cases) {
+    it(name, async () => {
+      assert.equal((await post("light.full", fields)).status, 200);
+      assert.deepEqual(writes(), [{ method: "POST", path: `/api/services/light/${service}`, body: { entity_id: "light.full", ...data } }]);
+    });
+  }
+  it("a hidden id is refused without a service call", async () => {
+    entities["light.cfg"] = { state: "on", attributes: full }; // writable, so only the hidden check can refuse it
+    const res = await post("light.cfg", { on: true });
+    assert.equal(res.status, 400);
+    assert.match(((await res.json()) as { error: string }).error, /not exposed on the kiosk/);
+    assert.deepEqual(calls, []);
+  });
+});

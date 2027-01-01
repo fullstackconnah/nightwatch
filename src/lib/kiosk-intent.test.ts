@@ -273,3 +273,28 @@ describe("plural names (hunt 8 review)", () => {
     assert.equal(got.kind === "light" && got.entityId, "light.desk");
   });
 });
+
+describe("a group and its members", () => {
+  const lamp = (entityId: string, name: string) => ({ entityId, name, on: false, brightnessPct: null, available: true });
+  const top = lamp("light.top", "Corner light top");
+  const lower = lamp("light.lower", "Corner light lower");
+  const corner = { ...lamp("light.corner", "Corner light"), members: [top, lower] };
+  const ask = (said: string, ...lights: ReturnType<typeof lamp>[]) =>
+    matchIntent(said, { entities: { ...house.entities!, lights } });
+  const picks = (said: string) => {
+    const got = ask(said, corner, top, lower, lamp("light.desk", "Desk Lamp"));
+    return got.kind === "light" ? got.entityId : got.say;
+  };
+
+  it("the shared name means the group", () => assert.equal(picks("turn off the corner light"), "light.corner"));
+  it("a member's own name means the member", () => {
+    assert.equal(picks("turn off the corner light top"), "light.top");
+    assert.equal(picks("turn off the corner light lower"), "light.lower");
+  });
+  it("two unrelated lights that tie still ask", () => {
+    assert.equal(ask("turn off the lamp", lamp("light.r", "Reading lamp"), lamp("light.f", "Floor lamp")).say, "Which light did you mean?");
+  });
+  it("a tie with an unrelated light still asks", () => {
+    assert.equal(ask("turn off the corner light", corner, top, lamp("light.shelf", "Corner shelf")).say, "Which light did you mean?");
+  });
+});
