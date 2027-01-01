@@ -30,8 +30,6 @@ export function useLampHolds(ha: LampHa, lights: HaLight[]) {
   const haRef = useRef(ha);
   haRef.current = ha;
   const [queue] = useState(lampQueue);
-  const holdsRef = useRef(holds);
-  holdsRef.current = holds;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -73,7 +71,7 @@ export function useLampHolds(ha: LampHa, lights: HaLight[]) {
       );
       for (const ms of REREAD_MS)
         setTimeout(() => {
-          if (mounted.current && holdsRef.current[id]) haRef.current.revalidate();
+          if (mounted.current) haRef.current.revalidate();
         }, ms);
     },
     [ask, queue],
