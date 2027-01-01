@@ -295,10 +295,19 @@ const dayStreak = hexRgb("#283448");
 let rainChecked = 0;
 let rainWorst = null;
 let maxFlashStep = 0;
+/* The wet night states all sit on a crossing, so the dark stop is added as its own palette: without it no dark cell is checked. */
+const rainGrounds = [{ label: "night stop", st: { palette: SUNROOM_STOPS[0].palette, isDark: true } }];
 for (let i = 0; i < SUNROOM_STOPS.length; i++) {
   for (const k of [0, 0.5]) {
     const st = sunroomStateAt(i + k, { cloud01: 1, rain01: 1 });
-    if (st.crossing) continue;
+    if (!st.crossing) rainGrounds.push({ label: `${SUNROOM_STOPS[i].name}+${k}`, st });
+  }
+}
+let darkChecked = 0;
+let faintChecked = 0;
+let nightWorst = {};
+{
+  for (const { label, st } of rainGrounds) {
     const mode = st.isDark ? "dark" : "light";
     const bg = hexRgb(st.palette.bg);
     maxFlashStep = Math.max(maxFlashStep, Math.abs(lumRgb(blend(bg, glowRgb, fx.flash[mode])) - lumRgb(bg)));
@@ -325,13 +334,20 @@ for (let i = 0; i < SUNROOM_STOPS.length; i++) {
           if (flashOn) c = Math.min(c, at(fx.flash.dark * (d < 0.5 ? 0.8 - 1.1 * d : 0.5 - 0.5 * d), sheen));
         }
         rainChecked++;
-        if (!rainWorst || c < rainWorst.c) rainWorst = { c, label: `${SUNROOM_STOPS[i].name}+${k} ${ink} ${name}` };
-        if (c < AA) failures.push(`rain marks: ${SUNROOM_STOPS[i].name}+${k} wet ${ink} ${name} = ${c.toFixed(2)}`);
+        if (st.isDark) {
+          darkChecked++;
+          if (ink === "inkFaint") faintChecked++;
+          nightWorst[ink] = Math.min(nightWorst[ink] ?? Infinity, c);
+        }
+        if (!rainWorst || c < rainWorst.c) rainWorst = { c, label: `${label} ${ink} ${name}` };
+        if (c < AA) failures.push(`rain marks: ${label} wet ${ink} ${name} = ${c.toFixed(2)}`);
       }
     }
   }
 }
 console.log(`  ${rainChecked} cells checked, worst ${rainWorst.c.toFixed(2)} (${rainWorst.label}); largest flash step ${maxFlashStep.toFixed(3)}`);
+console.log(`  night: ${darkChecked} dark cells (${faintChecked} faint), worst ${Object.entries(nightWorst).map(([n, c]) => `${n} ${c.toFixed(2)}`).join(", ")}`);
+if (!darkChecked || !faintChecked) failures.push("rain marks: no night cell was checked");
 if (maxFlashStep > 0.05) failures.push(`flash luminance step ${maxFlashStep.toFixed(3)} is over 0.05`);
 
 /* Reduced motion: the still frame is the sheen alone (no streak, no flash, no rings). By day it is a slate

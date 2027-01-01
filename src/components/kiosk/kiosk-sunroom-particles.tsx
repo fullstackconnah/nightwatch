@@ -923,6 +923,8 @@ export function KioskSunroomParticles({
         ringAcc = crownAcc = 0;
         pq = 0;
         flushPuddle();
+        // Nothing of this instance is wet: release a hold left by an earlier one (theme switch, lost data).
+        if (!wet) p.onDrained();
       }
 
       // --- B. Lightning ---
