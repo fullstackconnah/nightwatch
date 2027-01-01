@@ -53,6 +53,9 @@ const omit = <T,>(map: Record<string, T>, key: string): Record<string, T> => {
 };
 const occurrence = (s: Schedule, date: string) => `${s.id}|${date}`;
 
+/** The level to come back to: a fade taking over another keeps the one from before the first. */
+const resumeFrom = (d: LightsDoc, id: string, level: number) => ({ ...d.resume, [id]: (d.ramps[id]?.thenOff && d.resume[id]) || level });
+
 /** One pass. Returns the wait before the next. */
 export async function tick(now: number, deps: EngineDeps = live): Promise<number> {
   const first = await readKioskLights();
@@ -105,7 +108,7 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
       const from = (dimmable && r.light.brightnessPct) || 1;
       const next: Ramp = { source: "timer", from, to: 1, startAt: now, endAt: Math.max(now, offAt), thenOff: true, related };
       doc = await mutateLights((d) => (same(d)
-        ? { ...d, ramps: { ...d.ramps, [id]: next }, ...(dimmable && { resume: { ...d.resume, [id]: from } }) }
+        ? { ...d, ramps: { ...d.ramps, [id]: next }, ...(dimmable && { resume: resumeFrom(d, id, from) }) }
         : null));
       if (doc.ramps[id] === next) s.written.set(id, { startAt: now, pct: null });
     });
@@ -144,7 +147,7 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
       if (fresh.do.turn === "off") {
         if (light.on) {
           next = { ...base, from: dimmable && fadeMs ? level : 1, to: 1, endAt: now + fadeMs, thenOff: true };
-          if (dimmable && fadeMs) resume = { ...resume, [id]: level };
+          if (dimmable && fadeMs) resume = resumeFrom(d, id, level);
         }
       } else {
         const to = dimmable ? (fresh.do.pct ?? tapSettings(d.lights[id]).tapLevel ?? d.resume[id] ?? 0) : 0;
@@ -257,6 +260,15 @@ export async function tick(now: number, deps: EngineDeps = live): Promise<number
       for (const sched of doc.schedules) {
         const d = due(sched);
         if (d?.kind === "sun") doc = await mutateLights((x) => missed(x, sched, d.date, "sun", false));
+        // The times have arrived and nothing is overdue, so it is no longer waiting.
+        else if (!d && sched.missed?.reason === "sun") {
+          doc = await mutateLights((x) => {
+            const found = x.schedules.find((y) => y.id === sched.id);
+            return found?.armedFrom === sched.armedFrom && found.missed?.reason === "sun"
+              ? { ...x, schedules: x.schedules.map((y) => (y === found ? { ...y, missed: undefined } : y)) }
+              : null;
+          });
+        }
       }
     });
   }

@@ -204,6 +204,14 @@ describe("kiosk writes win", () => {
     assert.equal((await press({ entityId: "light.full", action: "set_light", on: true, brightnessPct: 5 })).status, 200);
     assert.deepEqual([stored().ramps, stored().resume], [{}, {}]);
   });
+  it("applying a mood drops the fade and the saved level", async () => {
+    seed();
+    const doc = { ...stored(), moods: [{ id: "00000000-0000-4000-8000-000000000001", name: "Calm", set: { "light.full": { pct: 10 } } }] };
+    fs.writeFileSync(path.join(dir, "kiosk-lights.json"), JSON.stringify(doc));
+    resetKioskLightsState();
+    assert.equal((await save("mood-apply", { id: doc.moods[0].id })).status, 200);
+    assert.deepEqual([stored().ramps, stored().resume], [{}, {}]);
+  });
   it("a tap drops the fade", async () => {
     seed();
     assert.equal((await press({ entityId: "light.full", action: "toggle" })).status, 200);

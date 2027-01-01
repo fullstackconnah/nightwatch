@@ -268,6 +268,7 @@ describe("sun schedules", () => {
     const sun = [{ date: "2027-01-04", sunrise: "2027-01-04T05:50", sunset: "2027-01-04T20:10" }];
     const with_ = (now: number) => engine.tick(now, { hidden: async () => hidden, sun: async () => sun });
     await with_(noon + 2 * MIN);
+    assert.equal(stored().schedules[0].missed, undefined);
     await with_(Date.parse("2027-01-04T09:10:00Z"));
     assert.equal(writes.length, 1);
     assert.deepEqual(stored().sun, sun);
@@ -304,6 +305,42 @@ describe("sleep timer", () => {
     await store.kioskToggle("light.a");
     assert.deepEqual(writes.at(-1), ["turn_on light.a", { brightness_pct: 60 }]);
     assert.deepEqual(stored().resume, {});
+  });
+  const off = () => schedule({ do: { turn: "off" }, fadeMin: 30 });
+  it("keeps the level from before a schedule's fade it takes over", async () => {
+    put("light.a", 80);
+    await off();
+    await tick(T);
+    await tick(T + 15 * MIN);
+    await timer(15, T + 10 * MIN);
+    await tick(T + 20 * MIN);
+    assert.equal(stored().ramps["light.a"].source, "timer");
+    assert.deepEqual(stored().resume, { "light.a": 80 });
+  });
+  it("keeps the level from before the dimming a schedule takes over", async () => {
+    put("light.a", 80);
+    await timer(15, T - 11 * MIN);
+    await tick(T - MIN);
+    await tick(T + 2 * MIN - 1);
+    await off();
+    const doc = stored();
+    doc.schedules[0].armedFrom = T - 5 * MIN;
+    fs.writeFileSync(file(), JSON.stringify(doc));
+    store.resetKioskLightsState();
+    await tick(T);
+    assert.equal(stored().ramps["light.a"].source, "schedule");
+    assert.deepEqual(stored().resume, { "light.a": 80 });
+  });
+  it("is ended by a kiosk write while it dims", async () => {
+    put("light.a", 60);
+    await timer(15, T);
+    await tick(T + 10 * MIN);
+    await store.beforeKioskWrite(["light.a"], T + 11 * MIN);
+    put("light.a", 90);
+    await tick(T + 12 * MIN);
+    await tick(T + 15 * MIN);
+    assert.equal(writes.length, 1);
+    assert.deepEqual([stored().timers, stored().ramps], [{}, {}]);
   });
   it("is cancelled whole when a person changes the level while it dims", async () => {
     put("light.a", 60);
