@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 
 // ha.ts imports "@/lib/..." which plain node cannot resolve; map it for this process only.
 const SRC = new URL("../", import.meta.url).href;
@@ -579,13 +579,13 @@ describe("sleep timer", () => {
   });
 });
 
+const litPair = (a: number, b: number) => {
+  ha["light.pair"] = { state: "off", attributes: { ...dimmable, entity_id: ["light.a", "light.b"] } };
+  ha["light.b"] = { state: "off", attributes: { ...dimmable } };
+  put("light.a", a); put("light.b", b);
+};
 describe("a tap that names what it wants", () => {
   const level = (k: string) => (ha[k].state === "on" ? Math.round((Number(ha[k].attributes.brightness) * 100) / 255) : 0);
-  const pair = (a: number, b: number) => {
-    ha["light.pair"] = { state: "off", attributes: { ...dimmable, entity_id: ["light.a", "light.b"] } };
-    ha["light.b"] = { state: "off", attributes: { ...dimmable } };
-    put("light.a", a); put("light.b", b);
-  };
   it("a second tap during a fade-out turns the light on at its saved level", async () => {
     put("light.a", 60);
     await timer(15, SIX30);
@@ -624,7 +624,7 @@ describe("a tap that names what it wants", () => {
     assert.deepEqual(writes, [["toggle light.a", {}]]);
   });
   it("members turned on again outside do not keep an old level alive", async () => {
-    pair(80, 40);
+    litPair(80, 40);
     await timer(15, SIX30, "light.pair");
     await tick(SIX30 + 10 * MIN);
     await tick(SIX30 + 15 * MIN);
@@ -633,5 +633,93 @@ describe("a tap that names what it wants", () => {
     await store.kioskToggle("light.pair");
     await store.kioskToggle("light.pair");
     assert.deepEqual([level("light.a"), level("light.b")], [100, 100]);
+  });
+  it("an unplugged member does not keep an old level alive", async () => {
+    litPair(80, 40);
+    await timer(15, SIX30, "light.pair");
+    await tick(SIX30 + 10 * MIN);
+    await tick(SIX30 + 15 * MIN);
+    ha["light.a"].state = "unavailable";
+    put("light.b", 100);
+    await store.kioskToggle("light.pair", false);
+    await store.kioskToggle("light.pair", true);
+    assert.deepEqual(writes.at(-1), ["turn_on light.pair", {}]);
+  });
+});
+
+describe("a tap back on during a tap's fade-out", () => {
+  let clock = SIX30;
+  beforeEach(async () => {
+    clock = SIX30;
+    mock.method(Date, "now", () => clock);
+    put("light.a", 80);
+    await send("light", { entityId: "light.a", fadeS: 5 }, SIX30);
+  });
+  afterEach(() => mock.restoreAll());
+  /** Tap, then leave Home Assistant reporting the lamp part way through the fade. */
+  const tap = async (want: boolean | undefined, then = 30, entity = "light.a") => {
+    await store.kioskToggle(entity, want);
+    clock += 2000;
+    if (entity === "light.a") put("light.a", then);
+  };
+  const sent = () => writes.at(-1)![1].brightness_pct;
+
+  it("sends the level the lamp had before the tap", async () => {
+    await tap(false);
+    await tap(true);
+    assert.equal(sent(), 80);
+  });
+  it("still sends it after off, on, off, on", async () => {
+    await tap(false);
+    await tap(true, 40);
+    await tap(false, 20);
+    await tap(true);
+    assert.equal(sent(), 80);
+  });
+  it("counts the fade from the latest tap, not the first", async () => {
+    await tap(false);
+    await tap(true, 40);
+    await tap(false, 20);
+    clock += 4000; // 10 s after the first tap, 6 s after the latest
+    await tap(true);
+    assert.equal(sent(), 80);
+  });
+  it("sends no level once the fade is over", async () => {
+    await tap(false);
+    clock += 6000;
+    await tap(true);
+    assert.equal(sent(), undefined);
+  });
+  it("forgets the level when a slide sets one in between", async () => {
+    await tap(false);
+    await store.afterKioskWrite("light.a", true); // what the set_light route does
+    await tap(true);
+    assert.equal(sent(), undefined);
+  });
+  it("lets a turn-on level win", async () => {
+    await send("light", { entityId: "light.a", tapLevel: 55 }, SIX30);
+    await tap(false);
+    await tap(true);
+    assert.equal(sent(), 55);
+  });
+  it("lets a level saved by a fade win", async () => {
+    await tap(false);
+    await store.mutateLights((d) => ({ ...d, resume: { "light.a": 65 } }));
+    await tap(true);
+    assert.equal(sent(), 65);
+  });
+  it("keeps nothing for a group", async () => {
+    litPair(80, 20);
+    await send("light", { entityId: "light.pair", fadeS: 5 }, SIX30);
+    await tap(false, 0, "light.pair");
+    put("light.a", 30);
+    await tap(true, 0, "light.pair");
+    assert.equal(sent(), undefined);
+  });
+  it("adds no level to a tap that names nothing", async () => {
+    await tap(false);
+    put("light.a", null);
+    await tap(undefined);
+    assert.equal(sent(), undefined);
   });
 });
