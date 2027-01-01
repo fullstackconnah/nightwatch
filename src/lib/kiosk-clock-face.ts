@@ -175,10 +175,7 @@ export function facePeriodStyle(face: DrawnClockFaceId, form: FaceForm, time: st
   if (board && smallOnBoard(face)) style.fontSize = BOARD_PERIOD;
   // Almanac: takes no width, so it can sit under the minutes without moving the centre.
   if (!board && face === "almanac") style.marginRight = "-1.8em";
-  if (lift) {
-    Object.assign(style, { display: "inline-block", transform: "skewY(-5deg)", transformOrigin: "left" });
-    if (board) Object.assign(style, { position: "relative", top: `${(-lift * BOARD_SMALL_FONT) / EM}px` });
-  }
+  if (lift && !board) Object.assign(style, { transform: "skewY(-5deg)", transformOrigin: "left" });
   return style;
 }
 

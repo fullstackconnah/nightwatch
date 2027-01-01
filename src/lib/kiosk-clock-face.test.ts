@@ -135,6 +135,10 @@ describe("board and night sizes (H, I)", () => {
   it("am and pm reserve one width on the centred forms", () => {
     for (const f of DRAWN) assert.equal(facePeriodStyle(f, "glance", "11:59").minWidth, "1.8em");
   });
+  it("the board am/pm stays flat on the row; only glance follows Lean's slope", () => {
+    assert.deepEqual(facePeriodStyle("lean", "board", "10:08"), { fontSize: "39.2px" });
+    assert.equal(facePeriodStyle("lean", "glance", "10:08").transform, "skewY(-5deg)");
+  });
   it("Almanac's period sits under the minutes and the width still equals the drawing's", () => {
     // 12:58: pm starts at 2 x 149 + 22 of a 466 unit drawing
     assert.equal(faceTailStyle("almanac", "glance", "12:58")?.width, `${(466 - 320) / 212}em`);
