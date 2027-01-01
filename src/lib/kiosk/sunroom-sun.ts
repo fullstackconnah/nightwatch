@@ -48,7 +48,7 @@ const EASE_PER_TICK = 0.05;
 export function easeToward(current: number | null, target: number | null, elapsedMs: number): number | null {
   if (target === null) return current;
   if (current === null) return target;
-  const step = (EASE_PER_TICK * elapsedMs) / TICK_MS;
+  const step = (EASE_PER_TICK * Math.max(0, elapsedMs)) / TICK_MS;
   return Math.abs(target - current) <= step ? target : current + Math.sign(target - current) * step;
 }
 

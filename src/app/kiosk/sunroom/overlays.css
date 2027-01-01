@@ -124,6 +124,21 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Pulled above its top, the sheet carries its own background down: no dimmed board under it. The body scrolls itself, so the face need not clip. */
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] [data-sr-face] {
+  position: relative;
+  overflow: visible;
+}
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] [data-sr-face]::after {
+  content: "";
+  position: absolute;
+  /* -1 px: out over the face's border, and 1 px up to hide the bevel line at the join. */
+  inset: calc(100% - 1px) -1px auto;
+  height: 100vh;
+  background: inherit;
+  border-left: inherit;
+  border-right: inherit;
+}
 @keyframes sr-sheet-in {
   from { transform: translateY(100%); }
   to { transform: none; }

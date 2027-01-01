@@ -479,6 +479,11 @@ export function shouldStopFade(prevDark: boolean | null, nextDark: boolean, redu
 const kebab = (k: string) => k.replace(/([A-Z]|\d+)/g, (m) => `-${m.toLowerCase()}`);
 
 /** Every `--sr-*` custom property the tick writes, for the state at `t` and the effective (blended) light. */
+const hexChannels = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+/** `a` of `rgb` over an opaque hex, as a hex. */
+const mixHex = (base: string, rgb: number[], a: number) =>
+  `#${hexChannels(base).map((c, i) => Math.round(c + (rgb[i] - c) * a).toString(16).padStart(2, "0")).join("")}`;
+
 export function sunroomCssVars(state: SunroomState, light: SunroomLight): Record<string, string> {
   const px = (n: number) => `${Math.round(n * 10) / 10}px`;
   const num = (n: number) => `${Math.round(n * 1000) / 1000}`;
@@ -497,6 +502,10 @@ export function sunroomCssVars(state: SunroomState, light: SunroomLight): Record
   const press = sunroomPress(light);
   vars["--sr-press-x"] = px(press.x);
   vars["--sr-press-y"] = px(press.y);
+  // S4: the tray (a well for touch) and the key standing in it. Computed here, not color-mix, so the contrast gate sees them.
+  const p = state.palette;
+  vars["--sr-tray"] = p.panel2; // the 10% shade the board sketch had put bad and accent text under 4.5
+  vars["--sr-key"] = state.isDark ? mixHex(p.panel, hexChannels(p.lineBright), 0.28) : mixHex(p.panel, [255, 255, 255], 0.55);
   for (const [k, v] of Object.entries(sunroomShadows(light))) vars[`--sr-shadow-${k}`] = v;
   return vars;
 }

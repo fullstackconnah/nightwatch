@@ -50,7 +50,7 @@
 }
 /* The press: the face sits down 2 px along the sun's vector and keeps only the 1 px contact. No colour tween. */
 [data-kiosk-theme="sunroom"] :is(button, .kiosk-press) {
-  transition: transform var(--sr-m-press-out) var(--sr-m-ease-spring);
+  transition: transform var(--sr-m-press-out) var(--sr-m-ease-out);
 }
 [data-kiosk-theme="sunroom"] :is(button, .kiosk-press):active:not(:disabled) {
   transform: translate(var(--sr-press-x), var(--sr-press-y));

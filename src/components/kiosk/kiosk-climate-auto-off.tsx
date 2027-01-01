@@ -7,9 +7,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Minus, Moon, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { KIOSK_POP_MS, containerCollapse, containerExpand } from "@/lib/kiosk-motion";
+import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
+import { autoOffDrawn } from "@/lib/sunroom-controls";
 import { AUTO_OFF_UNREADABLE_NOTICE, autoOffPillView, parseTime, type AutoOffStatus } from "@/lib/climate-auto-off";
 import { SAVE_FAILED, type UseClimateAutoOffResult } from "@/lib/kiosk/use-climate-auto-off";
-import { aimCatch, SunCatch, SunSwitchTrack } from "@/components/kiosk/kiosk-sun-catch";
+import { aimCatch, SunSwitchTrack } from "@/components/kiosk/kiosk-sun-catch";
 
 const SAVE_DEBOUNCE_MS = 600;
 
@@ -29,9 +31,11 @@ export function ClimateAutoOffPill({ autoOff }: { autoOff: UseClimateAutoOffResu
   const btnRef = useRef<HTMLButtonElement>(null);
   const originRef = useRef<DOMRect | null>(null);
   const { state } = autoOff;
+  const sr = useKioskTheme() === "sunroom";
   if (!state) return null; // config not loaded yet — pill appears once known
   const view = autoOffPillView(state);
-  const toneClass = { accent: "text-accent", dim: "text-ink-dim", warn: "text-warn" }[view.tone];
+  // Sunroom: a plain key with ink text, no moon and no lit face.
+  const toneClass = sr && view.tone === "accent" ? "text-ink" : { accent: "text-accent", dim: "text-ink-dim", warn: "text-warn" }[view.tone];
   return (
     <>
       <button
@@ -56,10 +60,9 @@ export function ClimateAutoOffPill({ autoOff }: { autoOff: UseClimateAutoOffResu
         onPointerDown={aimCatch}
         className="sr-chip sr-chip-sm sr-autooff kiosk-press -my-2.5 max-[640px]:my-0 flex h-11 items-center gap-1.5 rounded-md px-2.5 outline-none focus-visible:ring-1 focus-visible:ring-accent"
       >
-        <SunCatch />
-        <Moon size={14} className={toneClass} aria-hidden />
+        {!sr && <Moon size={14} className={toneClass} aria-hidden />}
         <span className={cn("font-mono text-xs tabular-nums", toneClass)} data-sr-num="">
-          {view.text}
+          {autoOffDrawn(sr, state.enabled, view)}
         </span>
       </button>
       {open && (

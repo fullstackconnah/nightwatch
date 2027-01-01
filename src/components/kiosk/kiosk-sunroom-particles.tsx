@@ -397,7 +397,7 @@ export function KioskSunroomParticles({
       const forecast = drawn("[data-rain-panel]").find((c) => c.x1 - c.x0 > 40);
       edges = splashEdges(
         {
-          pill: drawn('[data-rain-zone="playing"] [data-sr-np]'),
+          pill: drawn('[data-rain-zone="playing"]:not(.grid-cols-12 *) [data-sr-np]'), // the docked line has no pill to land on
           buttons: drawn('[data-rain-zone="tiles"] > button'),
           panels: drawn(".grid-cols-12 section.panel"),
           forecast: forecast ? { ...forecast, r: 20 } : null,

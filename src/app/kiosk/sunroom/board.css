@@ -1,0 +1,218 @@
+/* Sunroom board (S4): trays for what you touch, slabs for what you read, raised keys. Sunroom only.
+   Every .grid-cols-12 rule excludes dialogs: the climate modal and the auto-off sheet mount inside a cell. */
+
+/* ---------- Cells ---------- */
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-cell]:not([role="dialog"] *) {
+  border-width: 0;
+  border-radius: var(--sr-radius-tray);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-cell="tray"]:not([role="dialog"] *) {
+  background: var(--sr-tray);
+  box-shadow: var(--sr-shadow-well);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-cell="slab"]:not([role="dialog"] *) {
+  background: var(--sr-panel);
+  box-shadow: none;
+  padding-inline: 18px;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-cell="tray"] [data-sr-head]:not([role="dialog"] *) {
+  padding-left: 6px;
+}
+[data-kiosk-theme="sunroom"] [data-mode="full"].kiosk-hdr-grid {
+  border-width: 0;
+  box-shadow: none;
+  padding-left: 18px;
+}
+
+[data-kiosk-theme="sunroom"] [data-mode="full"].kiosk-hdr-grid {
+  border-radius: var(--sr-radius-tray);
+}
+
+/* ---------- Headings: ink, sentence case ---------- */
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel h2.microlabel:not([role="dialog"] *) {
+  color: var(--sr-ink);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel .microlabel:not([role="dialog"] *) {
+  text-transform: none;
+  letter-spacing: 0;
+  word-spacing: normal;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel h2 + .microlabel:not([role="dialog"] *) {
+  opacity: 1;
+}
+/* The stale note and "load failed" are written in lower case: sentence case without changing the words. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel :is(.microlabel.truncate.text-right, .microlabel[data-sr-tone="bad"]):not([role="dialog"] *)::first-letter {
+  text-transform: uppercase;
+}
+
+/* ---------- Keys in the board ---------- */
+[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):not(:disabled),
+[data-kiosk-theme="sunroom"] .grid-cols-12 button:not(:disabled) > .sr-face:not([role="dialog"] *) {
+  background: var(--sr-key);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn, .sr-face):not([role="dialog"] *) {
+  border-radius: var(--sr-radius-key);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):active:not(:disabled),
+[data-kiosk-theme="sunroom"] .grid-cols-12 button:active:not(:disabled) > .sr-face:not([role="dialog"] *) {
+  transform: translate(var(--sr-press-x), max(2px, var(--sr-press-y)));
+}
+
+/* Chips: switches are full keys, a dot only when on (a scene never has one), unavailable has none. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[role="switch"]:not([role="dialog"] *) {
+  min-height: var(--sr-hit);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip:not([aria-checked="true"], [aria-busy="true"]) .sr-pip:not([role="dialog"] *),
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip:disabled:not([aria-busy="true"]) .sr-pip:not([role="dialog"] *),
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[data-sr-scene]:not([aria-busy="true"]) .sr-pip:not([role="dialog"] *) {
+  display: none;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[data-sr-scene]:not([role="dialog"] *) {
+  padding-inline: var(--sr-space-3);
+  text-align: center;
+}
+/* A switch's dot sits at the right edge, on a light's inset. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[role="switch"]:not([role="dialog"] *) {
+  padding-right: var(--sr-space-6);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[role="switch"] .sr-pip:not([role="dialog"] *) {
+  margin-left: auto;
+}
+
+/* Disabled is flat and the tray's colour, so a 1 px inset line keeps the key's shape. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):disabled:not([aria-busy="true"]):not([role="dialog"] *) {
+  box-shadow: inset 0 0 0 1px var(--sr-line-bright);
+}
+/* Busy is disabled too, but it is still the key that was tapped. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[aria-busy="true"]:disabled:not([role="dialog"] *) {
+  background: var(--sr-key);
+  box-shadow: var(--sr-shadow-bevel);
+  color: var(--sr-ink);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[aria-busy="true"]:disabled:not([role="dialog"] *)::before {
+  opacity: 1;
+}
+
+/* The climate tile's square corner faces stay inside its rounded rim; the button and hit area do not move. */
+[data-kiosk-theme="sunroom"] .sr-climate button.sr-icon-btn > .sr-face {
+  position: relative;
+  top: 2px;
+  right: 2px;
+}
+[data-kiosk-theme="sunroom"] .sr-climate button.sr-icon-btn[aria-pressed] > .sr-face {
+  right: auto;
+  left: 2px;
+}
+
+/* ---------- Auto-off: a true 44 px key, 6 px from the top, the row no taller ---------- */
+@media (min-width: 641px) {
+  [data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-autooff:not([role="dialog"] *) {
+    margin-block: -6px -14px;
+  }
+}
+
+/* ---------- Today as one line; the spare height goes to the Scenes keys under it ---------- */
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]):not([role="dialog"] *) {
+  justify-content: center;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]):has(+ section):not([role="dialog"] *) {
+  flex: none;
+  min-height: 54px;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]) + section:not([role="dialog"] *) {
+  flex: 1;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]) + section > .grid:not([role="dialog"] *) {
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]) + section button.sr-chip:not([role="dialog"] *) {
+  height: 100%;
+}
+/* Now playing is the last line of Today: no pill. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-np]:not([role="dialog"] *) {
+  background: none;
+  border-radius: 0;
+  padding-inline: 0;
+}
+
+/* The digit reel's baseline is its first digit's, not its bottom edge (an overflow-hidden inline-block sits low). */
+[data-kiosk-theme="sunroom"] .kiosk-reel-window {
+  display: inline-grid;
+  overflow: clip;
+  vertical-align: baseline;
+}
+
+/* ---------- Keys outside the board: radar, dock, downloads and alerts ---------- */
+[data-kiosk-theme="sunroom"] [data-sr-radar],
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button,
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *) {
+  border-radius: var(--sr-radius-md);
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
+}
+/* background-color only: a running timer's tint is a gradient on top, and an alert's severity colour is left alone. */
+[data-kiosk-theme="sunroom"] [data-sr-radar],
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button:not([class*="bg-bad"], [class*="bg-warn"]),
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *):not([class*="bg-bad"], [class*="bg-warn"]) {
+  background-color: var(--sr-key);
+}
+[data-kiosk-theme="sunroom"] [data-sr-radar],
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button.border-line,
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *).border-line {
+  border-color: transparent;
+}
+/* The keys' own shadow replaces the utility focus ring, so they take the DS outline. */
+[data-kiosk-theme="sunroom"] [data-sr-radar]:focus-visible,
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button:focus-visible,
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *):focus-visible,
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press:focus-visible {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 3px;
+}
+[data-kiosk-theme="sunroom"] [data-sr-radar] {
+  border-radius: var(--sr-radius-key);
+}
+/* Flat buttons in sheets and the timer presets are raised too; disabled ones are flat and legible, never faded. */
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press.border:not(.sr-btn, .sr-chip, .sr-switch) {
+  background-color: var(--sr-key);
+  border-color: transparent;
+  border-radius: var(--sr-radius-md);
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
+}
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press:not(.sr-chip, .sr-switch):disabled {
+  background: var(--sr-panel-2);
+  color: var(--sr-ink-faint);
+  box-shadow: none;
+  opacity: 1;
+}
+[data-kiosk-theme="sunroom"] [data-sr-radar]:active:not(:disabled),
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button:active:not(:disabled),
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *):active:not(:disabled),
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press:not(.sr-switch):active:not(:disabled) {
+  transform: translate(var(--sr-press-x), max(2px, var(--sr-press-y)));
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-contact);
+}
+@media (min-width: 1024px) {
+  [data-kiosk-theme="sunroom"] [data-rain-zone="dock"] {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: calc(16px + env(safe-area-inset-left));
+  }
+  /* Full view only (it has the dock): Glance keeps its own insets. */
+  [data-kiosk-theme="sunroom"] :has([data-rain-zone="dock"]) > [data-rain-zone="corner"]:not([data-lifted]) {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    right: calc(16px + env(safe-area-inset-right));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):active:not(:disabled),
+  [data-kiosk-theme="sunroom"] .grid-cols-12 button:active:not(:disabled) > .sr-face:not([role="dialog"] *) {
+    transform: none;
+  }
+  [data-kiosk-theme="sunroom"] [data-sr-radar]:active:not(:disabled),
+  [data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button:active:not(:disabled),
+  [data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *):active:not(:disabled),
+  [data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press:not(.sr-switch):active:not(:disabled) {
+    transform: none;
+  }
+}

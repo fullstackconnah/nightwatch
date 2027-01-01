@@ -24,6 +24,8 @@ export interface KioskAgenda {
   stale: boolean;
   /** Never read, or the last list no longer covers tomorrow. */
   failed: boolean;
+  /** Not read yet (or no clock to read it with), so "nothing on" is not known. */
+  loading: boolean;
 }
 
 export function useKioskAgenda(): KioskAgenda {
@@ -32,10 +34,10 @@ export function useKioskAgenda(): KioskAgenda {
   const now = useNow(true, true); // 0 is "not yet known" (hydration)
   const data = fr.data;
   const view = useMemo(() => (data?.status === "ok" && now ? agendaView(data.events, now) : null), [data, now]);
-  if (fr.status === "loading") return { view: null, stale: false, failed: false };
-  if (!data) return { view: null, stale: false, failed: true };
-  if (data.status === "error") return { view: null, stale: false, failed: true };
-  return { view, stale: fr.status === "ready-stale" || (data.status === "ok" && data.stale), failed: false };
+  if (fr.status === "loading") return { view: null, stale: false, failed: false, loading: true };
+  if (!data) return { view: null, stale: false, failed: true, loading: false };
+  if (data.status === "error") return { view: null, stale: false, failed: true, loading: false };
+  return { view, stale: fr.status === "ready-stale" || (data.status === "ok" && data.stale), failed: false, loading: !now };
 }
 
 export function KioskAgendaPane({ pane, stale }: { pane: AgendaView["pane"]; stale: boolean }) {

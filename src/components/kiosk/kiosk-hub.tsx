@@ -51,7 +51,7 @@ import type {
   HaSwitch,
 } from "@/lib/types/ha";
 import { cn } from "@/lib/utils";
-import { chipWord, showSub } from "@/lib/sunroom-controls";
+import { chipWord, showSub , groupLabel, headNote, sideMaterial } from "@/lib/sunroom-controls";
 import { CHIP_COLS, LG_COL_SPAN, SCENE_COLS, TILE_COLS, onNote, rowOneSpans, rowTwoLayout } from "@/lib/kiosk-board";
 import { shortenSharedPrefix } from "@/lib/kiosk-chip-names";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
@@ -296,7 +296,7 @@ function ToggleChip({
       // reasoning and the measurement are recorded on the class itself.
     >
       <SunCatch />
-      <Icon size={15} className={cn("shrink-0", on ? "text-accent" : "text-ink-faint")} aria-hidden />
+      {!sr && <Icon size={15} className={cn("shrink-0", on ? "text-accent" : "text-ink-faint")} aria-hidden />}
       {/* The name outranks the sub: the sub (62%, unavailable) gives way first (shrink-8), the name keeps 5 characters. */}
       {/* An unavailable chip's "unavailable" is never cut: name and sub share a wrapping line, so a narrow chip puts the sub under the name. */}
       {unavailable ? <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">{nameEl}{subEl}</span> : <>{nameEl}{subEl}</>}
@@ -319,6 +319,7 @@ function SceneChip({
   error?: string;
   onActivate: () => void;
 }) {
+  const sr = useKioskTheme() === "sunroom";
   // Idle shows no status (aria-label says "Activate"): the name takes the width. Only a result or an error is worth a word.
   const statusText = error ?? (activated ? "activated" : pending ? "activating…" : null);
   return (
@@ -329,6 +330,7 @@ function SceneChip({
       onClick={onActivate}
       onPointerDown={aimCatch}
       data-lit={activated}
+      data-sr-scene={sr ? "" : undefined}
       aria-busy={pending || undefined}
       className={cn(
         "sr-chip sr-chip-sm",
@@ -343,7 +345,7 @@ function SceneChip({
       )}
     >
       <SunCatch />
-      <Sparkles size={15} className={cn("shrink-0", activated ? "text-accent" : "text-ink-faint")} aria-hidden />
+      {!sr && <Sparkles size={15} className={cn("shrink-0", activated ? "text-accent" : "text-ink-faint")} aria-hidden />}
       <span className="sr-chip-name min-w-[5ch] flex-1 truncate text-sm text-ink" title={scene.name}>{scene.name}</span>
       {statusText && (
         <span className={cn("sr-chip-sub min-w-0 max-w-28 shrink-[8] truncate font-mono text-2xs", error ? "text-bad" : activated ? "text-accent" : "text-ink-faint")} data-sr-tone={error ? "bad" : undefined} data-sr-num="">
@@ -381,7 +383,7 @@ function LightTile({ light, pending, error, onToggle }: { light: HaLight; pendin
         )}
       >
         <SunCatch />
-        <Lightbulb size={20} className={cn("shrink-0", on ? "text-accent" : "text-ink-faint")} aria-hidden />
+        {!sr && <Lightbulb size={20} className={cn("shrink-0", on ? "text-accent" : "text-ink-faint")} aria-hidden />}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="sr-chip-name truncate text-lg leading-tight text-ink" data-light-name="">{name}</span>
           <span className={cn("sr-chip-sub flex gap-2 whitespace-nowrap font-mono text-sm leading-tight", on ? "text-ink" : "text-ink-dim")} data-light-sub="" data-sr-num="">
@@ -425,11 +427,12 @@ function SectionHeader({
   /** The HA cells' stale mark, beside the heading (-my-1: the 24 px sunroom pill overflows the line evenly, so no height changes). */
   stale?: boolean;
 }) {
+  const sr = useKioskTheme() === "sunroom";
   return (
     // @container: the stale note drops to screen-reader-only when under ~120 px is left beside the heading and tag.
-    <div className="@container flex items-baseline justify-between gap-2">
+    <div className="@container flex items-baseline justify-between gap-2" data-sr-head={sr ? "" : undefined}>
       <div className="flex shrink-0 items-center gap-2">
-        <Icon size={13} className="text-ink-faint" aria-hidden />
+        {!sr && <Icon size={13} className="text-ink-faint" aria-hidden />}
         {/* Real heading, not a styled span — the page supplies an <h1>, so
             these five section captions (Lights/Switches/Scenes/Climate/
             Sensors) sit at <h2>. `.microlabel` carries the visuals unchanged;
@@ -452,10 +455,13 @@ function SectionHeader({
 // the component opts in.
 const STALE_NOTE = "last confirmed state — may not reflect a recent change";
 
-/** Every board cell: one `.panel` (one pane deep, nothing inside is a panel), its own `<section>` and rise step. */
-function Cell({ className, riseIndex, children }: { className: string; riseIndex: number; children: ReactNode }) {
+/** Every board cell: one `.panel` (one pane deep, nothing inside is a panel), its own `<section>` and rise step.
+ *  `material` (Sunroom): a tray holds things you touch, a slab things you read. */
+function Cell({ material, className, riseIndex, children }: { material: "tray" | "slab"; className: string; riseIndex: number; children: ReactNode }) {
+  const sr = useKioskTheme() === "sunroom";
   return (
     <section
+      data-sr-cell={sr ? material : undefined}
       // relative: sunroom sheen anchor, as on the old sections.
       className={cn("panel relative kiosk-rise flex min-w-0 flex-col gap-2 p-3", className)}
       style={{ "--kiosk-rise-i": riseIndex } as React.CSSProperties}
@@ -475,7 +481,7 @@ function TodayCell({ today, zones, scenes }: { today: ReactNode; zones: number; 
   const span = rowOneSpans(zones).today;
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", span === 12 ? "col-span-12" : rowOneCell(span))}>
-      <Cell className="flex-1" riseIndex={1}>
+      <Cell material="slab" className="flex-1" riseIndex={1}>
         {today}
       </Cell>
       {scenes}
@@ -499,10 +505,11 @@ const LightsSection = memo(function LightsSection({
   columns: string;
   stale: boolean;
 }) {
+  const sr = useKioskTheme() === "sunroom";
   return (
-    <Cell className={className} riseIndex={3}>
-      <SectionHeader icon={Lightbulb} label="Lights" note={stale ? STALE_NOTE : onNote(lights)} stale={stale} />
-      <div className={cn("grid gap-2", columns)}>
+    <Cell material="tray" className={className} riseIndex={3}>
+      <SectionHeader icon={Lightbulb} label="Lights" note={headNote(sr, stale, stale ? STALE_NOTE : onNote(lights))} stale={stale} />
+      <div className={cn("grid gap-2", columns)} role={sr ? "group" : undefined} aria-label={sr ? groupLabel("Lights", onNote(lights)) : undefined}>
         {lights.map((light) => (
           <LightTile
             key={light.entityId}
@@ -542,11 +549,12 @@ const SwitchesSection = memo(function SwitchesSection({
   stale: boolean;
 }) {
   // The shared-prefix strip is for switch names only: light names are never shortened.
+  const sr = useKioskTheme() === "sunroom";
   const { labels, qualifier } = useMemo(() => shortenSharedPrefix(switches.map((s) => s.name)), [switches]);
   return (
-    <Cell className={className} riseIndex={3}>
-      <SectionHeader icon={ToggleLeft} label="Switches" qualifier={qualifier} note={stale ? STALE_NOTE : onNote(switches)} stale={stale} />
-      <div className={cn("grid gap-2", columns)}>
+    <Cell material="tray" className={className} riseIndex={3}>
+      <SectionHeader icon={ToggleLeft} label="Switches" qualifier={qualifier} note={headNote(sr, stale, stale ? STALE_NOTE : onNote(switches))} stale={stale} />
+      <div className={cn("grid gap-2", columns)} role={sr ? "group" : undefined} aria-label={sr ? groupLabel("Switches", onNote(switches)) : undefined}>
         {switches.map((sw, i) => {
           const toggle = () => {
             const next: HaEntities = {
@@ -610,7 +618,7 @@ const SidePanel = memo(function SidePanel({
   };
 
   return (
-    <Cell className={className} riseIndex={4}>
+    <Cell material={sideMaterial(scenes.length)} className={className} riseIndex={4}>
       {scenes.length > 0 && (
         <>
           <SectionHeader icon={Sparkles} label="Scenes" stale={stale} />
@@ -679,7 +687,7 @@ const ClimateSection = memo(function ClimateSection({
   // here: two tiles adjusting at once would both claim the one "in focus" slot, and the grid is what arbitrates.
   const [adjustingId, setAdjustingId] = useState<string | null>(null);
   return (
-    <Cell className={className} riseIndex={2}>
+    <Cell material="tray" className={className} riseIndex={2}>
       {/* Row 1 is one line from 641 px. The pill is 44 px in a 24 px row (-my-2.5 = 10 px over each edge): pb-3.5 = 10 + the tile gap (gap-3, 12) - this cell's gap-2 (8), so it clears the tiles by the tile gap.
           Below 640 px the pill is its own left-aligned line (pb-1 = 12 - 8) and the row keeps the fixed bottom-right cluster's width (two min-w-14 buttons and gap-3) clear on its right. */}
       <div className="flex items-center justify-between gap-2 pb-3.5 max-[640px]:flex-col max-[640px]:items-start max-[640px]:pb-1 max-[640px]:pr-[calc(2*3.5rem+0.75rem)]">
@@ -718,7 +726,7 @@ const ClimateSection = memo(function ClimateSection({
 function HubSkeleton() {
   return (
     <>
-      <Cell className={STATUS_SLOT} riseIndex={2}>
+      <Cell material="slab" className={STATUS_SLOT} riseIndex={2}>
         <SectionHeader icon={Thermometer} label="Climate" />
         <div className="grid grid-cols-1 gap-3 min-[641px]:grid-cols-2">
           {Array.from({ length: 2 }).map((_, j) => (
@@ -726,7 +734,7 @@ function HubSkeleton() {
           ))}
         </div>
       </Cell>
-      <Cell className="col-span-12" riseIndex={3}>
+      <Cell material="slab" className="col-span-12" riseIndex={3}>
         <SectionHeader icon={Lightbulb} label="Lights" />
         <div className={cn("grid gap-2", TILE_COLS[3])}>
           {Array.from({ length: 3 }).map((_, j) => (
@@ -734,7 +742,7 @@ function HubSkeleton() {
           ))}
         </div>
       </Cell>
-      <Cell className="col-span-12" riseIndex={3}>
+      <Cell material="slab" className="col-span-12" riseIndex={3}>
         <SectionHeader icon={ToggleLeft} label="Switches" />
         <div className="grid grid-cols-2 gap-2 min-[641px]:grid-cols-4">
           {Array.from({ length: 4 }).map((_, j) => (
@@ -747,8 +755,9 @@ function HubSkeleton() {
 }
 
 function HubLoadError({ error }: { error: unknown }) {
+  const sr = useKioskTheme() === "sunroom";
   return (
-    <div role="status" className={cn("panel flex flex-wrap items-center gap-3 px-4 py-3", STATUS_SLOT)}>
+    <div role="status" data-sr-cell={sr ? "slab" : undefined} className={cn("panel flex flex-wrap items-center gap-3 px-4 py-3", STATUS_SLOT)}>
       <span className="microlabel !text-bad" data-sr-tone="bad">load failed</span>
       <p className="text-xs text-ink-dim">
         {error instanceof Error ? error.message : "Could not reach nightwatch's own /kiosk/api/ha/states."}
@@ -765,8 +774,9 @@ function HubLoadError({ error }: { error: unknown }) {
 // sentence; the page's open ground below is the glance-board idiom, not
 // emptiness to be papered over.
 function HubUnconfigured() {
+  const sr = useKioskTheme() === "sunroom";
   return (
-    <div role="status" className={cn("panel relative flex flex-wrap items-center gap-3 overflow-hidden px-4 py-3", STATUS_SLOT)}>
+    <div role="status" data-sr-cell={sr ? "slab" : undefined} className={cn("panel relative flex flex-wrap items-center gap-3 overflow-hidden px-4 py-3", STATUS_SLOT)}>
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: HATCH_PATTERN }} />
       <House size={16} className="relative shrink-0 text-ink-faint" aria-hidden />
       <span className="microlabel relative !text-warn" data-sr-tone="warn">Home Assistant not connected</span>
@@ -777,8 +787,9 @@ function HubUnconfigured() {
 
 function HubStatusIssue({ kind, detail }: { kind: "unreachable" | "unauthorized"; detail?: string }) {
   const isUnreachable = kind === "unreachable";
+  const sr = useKioskTheme() === "sunroom";
   return (
-    <div role="status" className={cn("panel flex flex-wrap items-center gap-2 px-4 py-3", STATUS_SLOT)}>
+    <div role="status" data-sr-cell={sr ? "slab" : undefined} className={cn("panel flex flex-wrap items-center gap-2 px-4 py-3", STATUS_SLOT)}>
       <span className={cn("dot", isUnreachable ? "dot-dead" : "dot-unhealthy")} aria-hidden />
       <span className={cn("microlabel", isUnreachable ? "!text-bad" : "!text-warn")} data-sr-tone={isUnreachable ? "bad" : "warn"}>
         Home Assistant {kind}
@@ -789,8 +800,9 @@ function HubStatusIssue({ kind, detail }: { kind: "unreachable" | "unauthorized"
 }
 
 function HubEmpty() {
+  const sr = useKioskTheme() === "sunroom";
   return (
-    <div role="status" className={cn("panel relative flex flex-wrap items-center gap-3 overflow-hidden px-4 py-3", STATUS_SLOT)}>
+    <div role="status" data-sr-cell={sr ? "slab" : undefined} className={cn("panel relative flex flex-wrap items-center gap-3 overflow-hidden px-4 py-3", STATUS_SLOT)}>
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: HATCH_PATTERN }} />
       <House size={16} className="relative shrink-0 text-ink-faint" aria-hidden />
       <span className="microlabel relative">Nothing to control yet</span>

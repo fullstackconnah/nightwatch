@@ -64,7 +64,8 @@ export function KioskNowPlaying({ docked = false, onVisibleChange }: { docked?: 
   }, [mounted, active]);
 
   // The floating pill owns the bottom row: tell the surface so the corner clusters and the Glance column lift clear of it (it unmounts on Full, so cleanup resets).
-  const visible = Boolean(mounted && active);
+  // Docked reports until it unmounts (after its fade), so the Today cell resizes once, not while the pill is still in it.
+  const visible = docked ? mounted : Boolean(mounted && active);
   useLayoutEffect(() => {
     onVisibleChange?.(visible);
     return () => onVisibleChange?.(false);
