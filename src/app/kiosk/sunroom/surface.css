@@ -168,9 +168,6 @@
 [data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="time"] {
   color: var(--sr-clock-ink);
 }
-[data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="time"] > .text-ink-dim {
-  color: var(--sr-period-ink);
-}
 [data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="date"],
 [data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="temp"],
 [data-kiosk-theme="sunroom"] header[data-mode="glance"] .sr-fc-hi {
@@ -212,6 +209,10 @@
     font: var(--sr-type-condition);
     letter-spacing: var(--sr-track-condition);
     margin-left: 14px;
+    /* "am" and "pm" differ in width; one box for both, so the centred digits hold still at noon. */
+    display: inline-block;
+    min-width: 1.8em;
+    text-align: left;
   }
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] [data-hero="date"] {
     margin-top: -10px;
@@ -241,6 +242,9 @@
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] .sr-fc-day {
     font-size: 18px;
     line-height: 22px;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
   }
   [data-kiosk-theme="sunroom"] :has(> header[data-mode="glance"]):not([data-np]) > header[data-mode="glance"] .sr-fc-hi {
     font: var(--sr-type-high);
@@ -266,6 +270,11 @@
   font-synthesis-weight: none;
 }
 @media (min-width: 768px) and (min-height: 500px) {
+  [data-kiosk-theme="sunroom"] [data-sr-night-clock] [data-sr-period] {
+    color: var(--sr-night-clock-ink);
+    font: var(--sr-type-condition);
+    letter-spacing: 0;
+  }
   [data-kiosk-theme="sunroom"] [data-sr-night-clock] {
     font: var(--sr-type-clock-night);
     font-synthesis-weight: none;

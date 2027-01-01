@@ -524,7 +524,6 @@ function glanceInks({ palette, isDark }: SunroomState, sky?: SunroomSky): Record
     "--sr-clock-ink": isDark ? CLOCK_INK.dark : tint,
     "--sr-key-ink": isDark ? palette.inkDim : tint,
     "--sr-board-clock-ink": isDark ? palette.ink : tint,
-    "--sr-period-ink": isDark ? CLOCK_INK.dark : palette.inkDim,
     "--sr-night-clock-ink": isDark ? CLOCK_INK.night : palette.ink,
   };
   for (const [k, v] of Object.entries(TEMP_HUES[isDark ? "dark" : "light"])) vars[`--sr-temp-${k}`] = v;

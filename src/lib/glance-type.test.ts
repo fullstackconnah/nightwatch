@@ -31,14 +31,14 @@ describe("sky-tinted ink (A)", () => {
 describe("which ink each part uses (B, F, G)", () => {
   const sky = { elevationDeg: 30, cloud01: 0 };
   const pick = (v: Record<string, string>) =>
-    ["clock", "key", "board-clock", "period", "night-clock"].map((k) => v[`--sr-${k}-ink`]);
-  it("light: one tint for clock, date and board; am/pm stays dim; the night clock keeps the ink", () => {
+    ["clock", "key", "board-clock", "night-clock"].map((k) => v[`--sr-${k}-ink`]);
+  it("light: one tint for clock, date and board; the night clock keeps the ink", () => {
     const p = stop("midday").palette;
-    assert.deepEqual(pick(vars("midday", sky)), ["#14315a", "#14315a", "#14315a", p.inkDim, p.ink]);
+    assert.deepEqual(pick(vars("midday", sky)), ["#14315a", "#14315a", "#14315a", p.ink]);
   });
   it("dark: dim glance clock, ink-dim date and numbers, the board keeps its ink, the night clock is dimmest", () => {
     const p = stop("night").palette;
-    assert.deepEqual(pick(vars("night", { elevationDeg: -20, cloud01: 0 })), ["#7f8ca5", p.inkDim, p.ink, "#7f8ca5", "#717e97"]);
+    assert.deepEqual(pick(vars("night", { elevationDeg: -20, cloud01: 0 })), ["#7f8ca5", p.inkDim, p.ink, "#717e97"]);
   });
   it("the temperature hues follow light and dark", () => {
     const hues = (v: Record<string, string>) => ["cold", "warm", "hot"].map((k) => v[`--sr-temp-${k}`]);

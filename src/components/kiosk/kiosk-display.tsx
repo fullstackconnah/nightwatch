@@ -587,7 +587,7 @@ export function KioskNightOverlay({
       {sr ? (
         <span data-sr-night-clock className="font-mono tabular-nums leading-none text-6xl md:text-8xl">
           {night ? <ClockDigits time={night.time} /> : "--:--"}
-          {night && <span className="ml-2 text-[0.32em]">{night.period}</span>}
+          {night && <span data-sr-period className="ml-2 text-[0.32em] text-ink-dim">{night.period}</span>}
         </span>
       ) : (
         <span className="font-mono tabular-nums leading-none text-ink text-6xl md:text-8xl">

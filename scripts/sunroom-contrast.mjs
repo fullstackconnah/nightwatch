@@ -272,8 +272,22 @@ const dayStreak = hexRgb("#283448");
 let rainChecked = 0;
 let rainWorst = null;
 let maxFlashStep = 0;
+/* T1's own inks join the rain, flash and still checks: the sky tint at both ends and under cloud, and the temperature hues. */
+const addedInks = (state) => {
+  const out = [];
+  for (const [elevationDeg, cloud01] of [[3, 0], [18, 0], [3, 1]]) {
+    const v = sunroomCssVars(state, state.light, { elevationDeg, cloud01 });
+    for (const [name, need] of [["clock-ink", 3], ["key-ink", AA], ["night-clock-ink", 3], ["temp-cold", 3], ["temp-warm", 3], ["temp-hot", 3]])
+      out.push([name, v[`--sr-${name}`], need]);
+  }
+  return out;
+};
+const addedWorst = {};
+const noteAdded = (name, c, need, at) => {
+  if (need && (!addedWorst[name] || c < addedWorst[name].c)) addedWorst[name] = { c, at };
+};
 /* The dry dark stop is added as its own palette, beside the wet ones. */
-const rainGrounds = [{ label: "night stop", st: { palette: SUNROOM_STOPS[0].palette, isDark: true } }];
+const rainGrounds = [{ label: "night stop", st: { palette: SUNROOM_STOPS[0].palette, isDark: true, light: sunroomStateAt(0).light } }];
 for (let i = 0; i < SUNROOM_STOPS.length; i++) {
   for (const k of [0, 0.5]) {
     const st = sunroomStateAt(i + k, { cloud01: 1, rain01: 1 });
@@ -288,9 +302,10 @@ let nightWorst = {};
     const mode = st.isDark ? "dark" : "light";
     const bg = hexRgb(st.palette.bg);
     maxFlashStep = Math.max(maxFlashStep, Math.abs(lumRgb(blend(bg, glowRgb, fx.flash[mode])) - lumRgb(bg)));
-    for (const ink of ["ink", "inkDim", "inkFaint"]) {
-      const base = contrastRgb(hexRgb(st.palette[ink]), bg);
-      if (base < AA) continue; // only layers we add may fail
+    const own = ["ink", "inkDim", "inkFaint"].map((name) => [name, st.palette[name], AA]);
+    for (const [ink, hex, need] of [...own, ...addedInks(st)]) {
+      const base = contrastRgb(hexRgb(hex), bg);
+      if (base < need) continue; // only layers we add may fail (GATE 9 holds the added inks' own floor)
       for (const [name, b] of Object.entries(fx.bands)) {
         // faint is checked outside the flash only, and on the night floor, where the even sheen (W7) is new.
         if (ink === "inkFaint" && !st.isDark) continue;
@@ -299,7 +314,7 @@ let nightWorst = {};
         const at = (flash, sheen) => {
           let px = flash ? blend(bg, glowRgb, flash) : bg;
           if (sheen) px = blend(px, glowRgb, sheen);
-          return contrastRgb(hexRgb(st.palette[ink]), blend(px, st.isDark ? glowRgb : dayStreak, streakA));
+          return contrastRgb(hexRgb(hex), blend(px, st.isDark ? glowRgb : dayStreak, streakA));
         };
         let c = at(flashOn ? fx.flash.dark : 0, 0);
         /* The night floor band, y/H 0.7 to 1: the sheen ramps 0 to full down it, and the lowest strike
@@ -317,7 +332,8 @@ let nightWorst = {};
           nightWorst[ink] = Math.min(nightWorst[ink] ?? Infinity, c);
         }
         if (!rainWorst || c < rainWorst.c) rainWorst = { c, label: `${label} ${ink} ${name}` };
-        if (c < AA) failures.push(`rain marks: ${label} wet ${ink} ${name} = ${c.toFixed(2)}`);
+        if (ink.includes("-")) noteAdded(`${ink} ${mode}`, c, need, `rain ${label} ${name}`);
+        if (c < need) failures.push(`rain marks: ${label} wet ${ink} ${name} = ${c.toFixed(2)}`);
       }
     }
   }
@@ -336,19 +352,22 @@ for (let i = 0; i < SUNROOM_STOPS.length; i++) {
     const st = sunroomStateAt(i + k, { cloud01: 1, rain01: 1 });
     const mode = st.isDark ? "dark" : "day";
     const bg = hexRgb(st.palette.bg);
-    for (const ink of ["ink", "inkDim"]) {
-      if (contrastRgb(hexRgb(st.palette[ink]), bg) < AA) continue;
+    const own = ["ink", "inkDim"].map((name) => [name, st.palette[name], AA]);
+    for (const [ink, hex, need] of [...own, ...addedInks(st)]) {
+      if (contrastRgb(hexRgb(hex), bg) < need) continue;
       for (const [name, b] of Object.entries(fx.bands)) {
         const [a, fl] = b.still[mode];
         const px = blend(bg, st.isDark ? glowRgb : dayStreak, a * fl);
-        const c = contrastRgb(hexRgb(st.palette[ink]), px);
+        const c = contrastRgb(hexRgb(hex), px);
+        if (ink.includes("-")) noteAdded(`${ink} ${mode === "day" ? "light" : mode}`, c, need, `still ${SUNROOM_STOPS[i].name}+${k} ${name}`);
         stillChecked++;
         if (!stillWorst || c < stillWorst.c) stillWorst = { c, label: `${SUNROOM_STOPS[i].name}+${k} ${ink} ${name}` };
-        if (c < AA) failures.push(`rain still: ${SUNROOM_STOPS[i].name}+${k} wet ${ink} ${name} = ${c.toFixed(2)}`);
+        if (c < need) failures.push(`rain still: ${SUNROOM_STOPS[i].name}+${k} wet ${ink} ${name} = ${c.toFixed(2)}`);
       }
     }
   }
 }
+for (const [name, w] of Object.entries(addedWorst)) console.log(`  T1 ${name.padEnd(24)} worst ${w.c.toFixed(2)} (${w.at})`);
 console.log(`  ${stillChecked} still cells checked, worst ${stillWorst.c.toFixed(2)} (${stillWorst.label})`);
 if (stillChecked < 6 * 2 * 5) failures.push(`rain still pass is vacuous: ${stillChecked} cells`);
 
@@ -664,14 +683,14 @@ ramp.cleanup();
 console.log("");
 /* GATE 8 — T1 glance type: the sky-tinted inks and the temperature hues on the three grounds, every weather, each 1 degree of
  * elevation from -20 to 60 (so all of 5..18), morning and evening. The date is under 24 px on a phone, so the inks need 4.5;
- * the hues and the 10 pm clock are only ever large text (3). */
+ * the hues and the 10 pm clock's figures are only ever large text (3). */
 console.log("\nGATE 9 — glance type inks and temperature hues\n");
 {
-  const NEED = { "clock-ink": 3, "key-ink": AA, "board-clock-ink": AA, "period-ink": AA, "night-clock-ink": 3, "temp-cold": 3, "temp-warm": 3, "temp-hot": 3 };
+  const NEED = { "clock-ink": 3, "key-ink": AA, "board-clock-ink": AA, "night-clock-ink": 3, "temp-cold": 3, "temp-warm": 3, "temp-hot": 3 };
   const worst = {};
   let n = 0;
   for (let elevationDeg = -20; elevationDeg <= 60; elevationDeg++)
-    for (const hourAngleDeg of [-90, 90])
+    for (const hourAngleDeg of [-150, -90, -30, 30, 90, 150])
       for (const cloud01 of [0, 0.25, 0.5, 0.75, 1])
         for (const rain01 of [0, 0.5, 1]) {
           const state = sunroomStateAt(sunroomT({ elevationDeg, hourAngleDeg }), { cloud01, rain01 });
