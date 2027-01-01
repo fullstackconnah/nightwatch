@@ -662,6 +662,35 @@ console.log(JSON.stringify(out));`], { cwd: process.cwd(), maxBuffer: 32 * 1024 
 ramp.cleanup();
 
 console.log("");
+/* GATE 8 — T1 glance type: the sky-tinted inks and the temperature hues on the three grounds, every weather, each 1 degree of
+ * elevation from -20 to 60 (so all of 5..18), morning and evening. The date is under 24 px on a phone, so the inks need 4.5;
+ * the hues and the 10 pm clock are only ever large text (3). */
+console.log("\nGATE 9 — glance type inks and temperature hues\n");
+{
+  const NEED = { "clock-ink": 3, "key-ink": AA, "board-clock-ink": AA, "period-ink": AA, "night-clock-ink": 3, "temp-cold": 3, "temp-warm": 3, "temp-hot": 3 };
+  const worst = {};
+  let n = 0;
+  for (let elevationDeg = -20; elevationDeg <= 60; elevationDeg++)
+    for (const hourAngleDeg of [-90, 90])
+      for (const cloud01 of [0, 0.25, 0.5, 0.75, 1])
+        for (const rain01 of [0, 0.5, 1]) {
+          const state = sunroomStateAt(sunroomT({ elevationDeg, hourAngleDeg }), { cloud01, rain01 });
+          const vars = sunroomCssVars(state, state.light, { elevationDeg, cloud01 });
+          n++;
+          for (const name of Object.keys(NEED))
+            for (const surface of SURFACES) {
+              const ratio = contrast(vars[`--sr-${name}`], state.palette[surface]);
+              const key = `${name} ${state.isDark ? "dark" : "light"}`;
+              if (!(ratio >= (worst[key]?.ratio ?? 99))) worst[key] = { name, ratio, at: `${surface} el ${elevationDeg} ha ${hourAngleDeg} cloud ${cloud01} rain ${rain01}` };
+            }
+        }
+  console.log(`  ${n} skies`);
+  for (const [key, w] of Object.entries(worst)) {
+    console.log(`  ${key.padEnd(24)} ${w.ratio.toFixed(2)} (need ${NEED[w.name]}) ${w.at}`);
+    if (w.ratio < NEED[w.name]) failures.push(`G9 ${key} = ${w.ratio.toFixed(2)} at ${w.at}`);
+  }
+}
+
 if (failures.length) {
   console.log(`${failures.length} FAILURE(S):\n`);
   for (const f of failures) console.log(`  - ${f}`);

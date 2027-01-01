@@ -3,14 +3,24 @@
   /* type */
   --sr-font-sans: var(--font-sans), 'Quicksand', ui-rounded, system-ui, sans-serif;
   --sr-font-mono: var(--font-mono), 'Nunito', ui-rounded, sans-serif;
-  --sr-type-clock: 500 120px/1 var(--sr-font-mono);
-  --sr-track-clock: -0.03em;
+  --sr-type-clock: 900 212px/1 var(--sr-font-mono);
+  --sr-track-clock: -0.02em;
+  --sr-type-clock-night: 900 132px/1 var(--sr-font-mono);
+  --sr-track-clock-night: -0.02em;
+  --sr-type-temp: 900 64px/1 var(--sr-font-mono);
+  --sr-track-temp: 0;
+  --sr-type-high: 900 34px/38px var(--sr-font-mono);
+  --sr-track-high: 0;
   --sr-type-reading: 800 56px/1 var(--sr-font-mono);
   --sr-track-reading: -0.02em;
   --sr-type-figure: 800 40px/1 var(--sr-font-mono);
   --sr-track-figure: -0.01em;
   --sr-type-meta: 700 16px/20px var(--sr-font-mono);
   --sr-track-meta: 0;
+  --sr-type-date: 700 36px/44px var(--sr-font-sans);
+  --sr-track-date: 0;
+  --sr-type-condition: 700 30px/36px var(--sr-font-sans);
+  --sr-track-condition: 0;
   --sr-type-title: 700 28px/34px var(--sr-font-sans);
   --sr-track-title: -0.01em;
   --sr-type-body: 600 22px/28px var(--sr-font-sans);
@@ -107,6 +117,14 @@
   --sr-shadow-float: 0px 0px 0px 1px rgba(163,177,198,0.17), 10.5px 10.5px 21px rgba(163,177,198,0.55);
   --sr-shadow-bevel: inset 1px 1px 0 0 rgba(255,255,255,0.77), inset -1px -1px 0 0 rgba(163,177,198,0.17);
   --sr-shadow-well: inset 1.4px 1.4px 4.9px rgba(163,177,198,0.3), inset -1px -1px 0 0 rgba(255,255,255,0.51);
+  --sr-clock-ink: #2c3542;
+  --sr-key-ink: #2c3542;
+  --sr-board-clock-ink: #2c3542;
+  --sr-period-ink: #3d4655;
+  --sr-night-clock-ink: #2c3542;
+  --sr-temp-cold: #0b6478;
+  --sr-temp-warm: #9c5300;
+  --sr-temp-hot: #bb3a08;
   /* aliases */
   --sr-stale: var(--sr-ink-faint);
   --sr-meter: var(--sr-accent);

@@ -510,7 +510,28 @@ export function lampLight(h: number, s: number, dark: boolean): string {
   return `#${mix(hi).map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
-export function sunroomCssVars(state: SunroomState, light: SunroomLight): Record<string, string> {
+/** Sunroom's glance type (T1). Light sky: umber at a low sun, navy at a high one, slate under cloud. After dark the clock,
+ *  the plain numbers, the board and the 10 pm clock each step to their own quieter ink. Without a sun the light ink is the slate. */
+const CLOCK_INK = { low: "#54230f", high: "#14315a", cloud: "#2c3542", dark: "#7f8ca5", night: "#717e97" };
+const TEMP_HUES = { light: { cold: "#0b6478", warm: "#9c5300", hot: "#bb3a08" }, dark: { cold: "#79bccd", warm: "#dba260", hot: "#ee8d66" } };
+export type SunroomSky = { elevationDeg: number; cloud01: number };
+
+function glanceInks({ palette, isDark }: SunroomState, sky?: SunroomSky): Record<string, string> {
+  const tint = sky
+    ? lerpHex(lerpHex(CLOCK_INK.low, CLOCK_INK.high, clamp01((sky.elevationDeg - 3) / 15)), CLOCK_INK.cloud, clamp01(sky.cloud01))
+    : CLOCK_INK.cloud;
+  const vars: Record<string, string> = {
+    "--sr-clock-ink": isDark ? CLOCK_INK.dark : tint,
+    "--sr-key-ink": isDark ? palette.inkDim : tint,
+    "--sr-board-clock-ink": isDark ? palette.ink : tint,
+    "--sr-period-ink": isDark ? CLOCK_INK.dark : palette.inkDim,
+    "--sr-night-clock-ink": isDark ? CLOCK_INK.night : palette.ink,
+  };
+  for (const [k, v] of Object.entries(TEMP_HUES[isDark ? "dark" : "light"])) vars[`--sr-temp-${k}`] = v;
+  return vars;
+}
+
+export function sunroomCssVars(state: SunroomState, light: SunroomLight, sky?: SunroomSky): Record<string, string> {
   const px = (n: number) => `${Math.round(n * 10) / 10}px`;
   const num = (n: number) => `${Math.round(n * 1000) / 1000}`;
   const vars: Record<string, string> = {};
@@ -536,6 +557,7 @@ export function sunroomCssVars(state: SunroomState, light: SunroomLight): Record
   vars["--sr-lamp-cap"] = state.isDark ? "0.9" : "0.8";
   vars["--sr-key"] = state.isDark ? mixHex(p.panel, hexChannels(p.lineBright), 0.28) : mixHex(p.panel, [255, 255, 255], 0.55);
   for (const [k, v] of Object.entries(sunroomShadows(light))) vars[`--sr-shadow-${k}`] = v;
+  Object.assign(vars, glanceInks(state, sky));
   return vars;
 }
 
