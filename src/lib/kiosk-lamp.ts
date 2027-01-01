@@ -9,14 +9,23 @@ import type { HaLight } from "@/lib/types/ha";
 const START_PX = 8;
 const RESTS = [25, 50, 75];
 const REST_WITHIN = 2;
+/** How long a finger rests on a key before its sheet opens. */
+export const PRESS_MS = 500;
+/** Returns the disarm. */
+export function pressTimer(fire: () => void): () => void {
+  const timer = setTimeout(fire, PRESS_MS);
+  return () => clearTimeout(timer);
+}
 
 export type GestureEvent =
-  | { type: "down"; id: number; x: number; y: number; width: number; level: number; dimmable: boolean }
+  | { type: "down"; id: number; x: number; y: number; width: number; level: number; dimmable: boolean; available?: boolean }
+  /** PRESS_MS after "down". */
+  | { type: "hold" }
   | { type: "move"; id: number; x: number; y: number }
   | { type: "up"; id: number }
   /** pointercancel, or (no id) the key unmounting. */
   | { type: "cancel"; id?: number }
-  | { type: "click"; keyboard: boolean }
+  | { type: "click"; keyboard: boolean; available?: boolean }
   /** An arrow key on the slider. */
   | { type: "key"; pct: number }
   /** 280 ms after the last movement. */
@@ -24,7 +33,7 @@ export type GestureEvent =
 
 export type GestureEffect =
   | { type: "ask" | "write"; pct: number }
-  | { type: "arm" | "disarm" | "toggle" | "revert" };
+  | { type: "arm" | "disarm" | "toggle" | "revert" | "open" };
 
 export interface Gesture {
   phase: "idle" | "down" | "dim" | "dead";
@@ -35,6 +44,8 @@ export interface Gesture {
   /** The level the key had when touched, 0 for off. */
   from: number;
   dimmable: boolean;
+  /** The finger has not moved 8 px: a hold can still open the sheet. */
+  still: boolean;
   /** Which way the slide started. */
   sign: number;
   /** The level asked for by this gesture, and the one still to be sent. */
@@ -45,7 +56,7 @@ export interface Gesture {
   rest: number | null;
 }
 
-const IDLE: Gesture = { phase: "idle", id: 0, x: 0, y: 0, width: 1, from: 0, dimmable: false, sign: 1, level: null, pending: null, swallow: false, rest: null };
+const IDLE: Gesture = { phase: "idle", id: 0, x: 0, y: 0, width: 1, from: 0, dimmable: false, still: false, sign: 1, level: null, pending: null, swallow: false, rest: null };
 
 export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, GestureEffect[]] {
   const ignore: [Gesture, GestureEffect[]] = [g, []];
@@ -53,7 +64,7 @@ export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, Gestu
     case "down":
       // A second finger. The write still waiting from the last touch stays waiting.
       if (g.phase !== "idle") return ignore;
-      return [{ ...IDLE, phase: "down", id: e.id, x: e.x, y: e.y, width: e.width, from: e.level, dimmable: e.dimmable, pending: g.pending }, []];
+      return [{ ...IDLE, phase: "down", id: e.id, x: e.x, y: e.y, width: e.width, from: e.level, dimmable: e.dimmable && e.available !== false, still: true, pending: g.pending }, []];
     case "move": {
       if (e.id !== g.id || (g.phase !== "down" && g.phase !== "dim")) return ignore;
       const dx = e.x - g.x;
@@ -61,7 +72,9 @@ export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, Gestu
       if (g.phase === "down") {
         const dy = Math.abs(e.y - g.y);
         if (dy >= START_PX && dy >= Math.abs(dx)) return [{ ...g, phase: "dead", swallow: true }, []];
-        if (!g.dimmable || Math.abs(dx) < START_PX) return ignore;
+        if (Math.abs(dx) < START_PX) return ignore;
+        // A light that cannot dim ignores the slide, but the hold is off.
+        if (!g.dimmable) return [{ ...g, still: false }, []];
         next = { ...g, phase: "dim", sign: Math.sign(dx), swallow: true };
       }
       const raw = next.from + ((dx - next.sign * START_PX) * 100) / next.width;
@@ -75,6 +88,9 @@ export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, Gestu
       if (pending !== null) effects.push({ type: "arm" });
       return [{ ...next, level, pending, rest }, effects];
     }
+    case "hold":
+      // "dim" and "dead" have moved; idle has let go.
+      return g.phase === "down" && g.still ? [{ ...g, phase: "dead", swallow: true }, [{ type: "open" }]] : ignore;
     case "up":
       return e.id === g.id && g.phase !== "idle" ? [{ ...g, phase: "idle", rest: null }, []] : ignore;
     case "cancel":
@@ -84,6 +100,7 @@ export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, Gestu
       return [{ ...g, phase: "idle", level: null, pending: null, swallow: true, rest: null }, [{ type: "disarm" }, { type: "revert" }]];
     case "click":
       if (g.swallow && !e.keyboard) return [{ ...g, swallow: false }, []];
+      if (e.available === false) return [{ ...g, swallow: false }, []];
       // The last touch wins: a level still waiting is not sent after a tap.
       return [{ ...g, pending: null }, [{ type: "disarm" }, { type: "toggle" }]];
     case "key":

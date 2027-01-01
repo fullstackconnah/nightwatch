@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { HOLD_MS, STUCK_MS, dropHold, gestureBusy, lampQueue, kelvinHs, lampColour, lampDelays, lampGesture, liveHolds, shownLight, type Gesture, type GestureEvent, type Hold } from "./kiosk-lamp.ts";
+import { HOLD_MS, PRESS_MS, STUCK_MS, dropHold, gestureBusy, pressTimer, lampQueue, kelvinHs, lampColour, lampDelays, lampGesture, liveHolds, shownLight, type Gesture, type GestureEvent, type Hold } from "./kiosk-lamp.ts";
 import { lampLight } from "./sunroom-light.ts";
 
 const W = 200; // key width: 2 px a point
@@ -262,5 +262,71 @@ describe("S3: a lamp drops out", () => {
     const after = run([...slide(62, 20), { type: "cancel" }, rest, down(), up, click]);
     assert.equal(after.of("write").length, 0);
     assert.equal(after.of("toggle").length, 1);
+  });
+});
+
+describe("A: hold", () => {
+  const hold: GestureEvent = { type: "hold" };
+  const dull = (): GestureEvent => ({ ...down(), dimmable: false }) as GestureEvent;
+  it("opens the sheet while the finger is down; the release and its click then do nothing", () => {
+    assert.deepEqual(run([down(), hold]).effects, ["open"]);
+    assert.deepEqual(run([down(), hold, up, click]).effects, ["open"]);
+  });
+  it("fires at 500 ms and not at 499", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    let fired = 0;
+    pressTimer(() => fired++);
+    mock.timers.tick(499);
+    assert.equal(fired, 0);
+    mock.timers.tick(1);
+    assert.equal(fired, 1);
+    pressTimer(() => fired++)();
+    mock.timers.tick(600);
+    assert.equal(fired, 1);
+    mock.timers.reset();
+    assert.equal(PRESS_MS, 500);
+  });
+  it("7 px in any direction still holds; 8 px cancels it", () => {
+    for (const [x, y] of [[107, 100], [93, 100], [100, 107], [100, 93]]) assert.deepEqual(run([down(), move(x, y), hold]).of("open"), ["open"], `${x},${y}`);
+    for (const [x, y] of [[108, 100], [92, 100], [100, 108], [100, 92]]) assert.deepEqual(run([down(), move(x, y), hold]).of("open"), [], `${x},${y}`);
+  });
+  it("8 px sideways cancels it on a light that cannot dim, and moving back does not restore it", () => {
+    assert.deepEqual(run([dull(), move(108), hold]).of("open"), []);
+    assert.deepEqual(run([dull(), move(160), move(100), hold]).of("open"), []);
+    assert.deepEqual(run([dull(), move(107), hold]).of("open"), ["open"]);
+  });
+  it("cannot fire once dimming, on an off light slid left too", () => {
+    assert.deepEqual(run([down(), move(120), move(120), hold]).of("open"), []);
+    assert.deepEqual(run([down(0), move(80), hold]).of("open"), []);
+  });
+  it("up, pointercancel and unmount cancel it", () => {
+    assert.deepEqual(run([down(), up, hold]).of("open"), []);
+    assert.deepEqual(run([down(), { type: "cancel", id: 1 }, hold]).of("open"), []);
+    assert.deepEqual(run([down(), { type: "cancel" }, hold]).of("open"), []);
+  });
+  it("ignores a second finger", () => {
+    assert.deepEqual(run([down(), down(62, 150, 100, 2), move(160, 100, 2), hold]).of("open"), ["open"]);
+  });
+  it("the next tap after a hold toggles", () => {
+    assert.equal(run([down(), hold, up, click, down(), up, click]).of("toggle").length, 1);
+    // A release that never produced a click.
+    assert.equal(run([down(), hold, up, down(), up, click]).of("toggle").length, 1);
+  });
+});
+
+describe("B and D: hold beside a waiting write, and an unavailable lamp", () => {
+  const hold: GestureEvent = { type: "hold" };
+  const gone = (): GestureEvent => ({ ...down(), available: false }) as GestureEvent;
+  it("slide, release, press again and hold: the level is sent once and the sheet opens", () => {
+    const r = run([...slide(62, 20), up, down(82), hold, rest, up, click, rest]);
+    assert.deepEqual(r.of("write"), ["write 82"]);
+    assert.deepEqual(r.of("open"), ["open"]);
+    assert.equal(r.of("disarm").length, 0);
+  });
+  it("a hold on an unavailable lamp opens; tap, slide and keyboard send nothing", () => {
+    assert.deepEqual(run([gone(), hold]).of("open"), ["open"]);
+    assert.deepEqual(run([gone(), up, { type: "click", keyboard: false, available: false }]).effects, []);
+    assert.deepEqual(run([gone(), move(160), up, { type: "click", keyboard: false, available: false }, rest]).effects, []);
+    assert.deepEqual(run([{ type: "click", keyboard: true, available: false }]).effects, []);
   });
 });
