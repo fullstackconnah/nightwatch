@@ -50,6 +50,7 @@ import { type SunAirAir, type SunAirInlineItem, type SunAirTone, type SunAirUv, 
 import { briefingRefreshMs, briefingTooOld, briefingView } from "@/lib/briefing-poll";
 import { type WeatherViewStatus, weatherViewStatus } from "@/lib/kiosk/view-status";
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
+import { ClockDigits } from "@/components/kiosk/kiosk-clock";
 
 // color-mix against the live --color-ink-faint token, not a literal rgb: the
 // old rgba(77,97,122,…) was exactly the *default* theme's ink-faint baked
@@ -576,16 +577,24 @@ export function KioskNightOverlay({
   const current = weather.ok?.current ?? null;
   const Icon = current ? currentGlyph(current.code, weather.ok?.sun) : null;
   const night = date ? formatWallClock(date) : null;
+  const sr = useKioskTheme() === "sunroom";
 
   return (
     <div
       className="relative flex min-h-[70vh] flex-1 flex-col items-center justify-center gap-4"
       onPointerDown={onWake}
     >
-      <span className="font-mono tabular-nums leading-none text-ink text-6xl md:text-8xl">
-        {night ? night.time : "--:--"}
-        {night && <span className="ml-2 text-[0.32em] text-ink-dim">{night.period}</span>}
-      </span>
+      {sr ? (
+        <span data-sr-night-clock className="font-mono tabular-nums leading-none text-6xl md:text-8xl">
+          {night ? <ClockDigits time={night.time} /> : "--:--"}
+          {night && <span data-sr-period className="ml-2 text-[0.32em] text-ink-dim">{night.period}</span>}
+        </span>
+      ) : (
+        <span className="font-mono tabular-nums leading-none text-ink text-6xl md:text-8xl">
+          {night ? night.time : "--:--"}
+          {night && <span className="ml-2 text-[0.32em] text-ink-dim">{night.period}</span>}
+        </span>
+      )}
 
       {current && Icon && (
         <div className="flex items-center gap-2">

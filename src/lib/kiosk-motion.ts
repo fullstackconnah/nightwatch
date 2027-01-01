@@ -11,6 +11,7 @@
    library, per PRODUCT.md's no-new-deps rule. */
 
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { fadeFlipMarker, flipScale } from "./flip-scale.ts";
 import { collapseStart } from "./sunroom-overlays.ts";
 
 /* These five are MIRRORED as custom properties by the KIOSK MOTION VOCABULARY
@@ -103,9 +104,16 @@ export interface KioskFlipGroup {
  * Skipping an in-flight node on a key change instead of reversing it would
  * strand it easing toward a target that layout has already abandoned.
  */
+/** The type size of a node's `data-flip-font` child, if it has one (see flip-scale.ts). */
+function flipFont(node: HTMLElement): number | undefined {
+  const el = node.querySelector("[data-flip-font]");
+  return el ? parseFloat(getComputedStyle(el).fontSize) : undefined;
+}
+
 export function useFlipGroup(key: string | number): KioskFlipGroup {
   const nodesRef = useRef(new Map<string, HTMLElement>());
   const rectsRef = useRef(new Map<string, DOMRect>());
+  const fontsRef = useRef(new Map<string, number | undefined>());
   const animsRef = useRef(new Map<string, Animation>());
   const callbacksRef = useRef(new Map<string, (node: HTMLElement | null) => void>());
   const prevKeyRef = useRef<string | number | null>(null);
@@ -121,6 +129,11 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
       callbacksRef.current.set(id, cb);
     }
     return cb;
+  }, []);
+
+  const remember = useCallback((id: string, node: HTMLElement, rect: DOMRect) => {
+    rectsRef.current.set(id, rect);
+    fontsRef.current.set(id, flipFont(node));
   }, []);
 
   // No dependency array — this must run after every commit, not just when
@@ -147,6 +160,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
         // reverses smoothly instead of jumping — the in-progress transform
         // is simply overwritten by the new one.
         inFlight?.cancel();
+        fadeFlipMarker(node);
 
         // After cancelling, the transform is gone — this is the clean,
         // untransformed layout rect, and the true destination for whatever
@@ -159,7 +173,13 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
           // Single uniform scale derived from width (per the contract —
           // never animate width/height directly, and never skew glyphs with
           // independent x/y scale).
-          const scale = newRect.width > 0 ? oldRect.width / newRect.width : 1;
+          const scale = flipScale({
+            oldWidth: oldRect.width,
+            newWidth: newRect.width,
+            oldFont: fontsRef.current.get(id),
+            newFont: flipFont(node),
+            inFlight: !!inFlight,
+          });
 
           if (dx !== 0 || dy !== 0 || scale !== 1) {
             const anim = node.animate(
@@ -170,6 +190,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
               { duration: KIOSK_MOVE_MS, easing: KIOSK_EASE_OUT },
             );
             animsRef.current.set(id, anim);
+            fadeFlipMarker(node, { duration: KIOSK_MOVE_MS });
             anim.finished.catch(() => {}).finally(() => {
               if (animsRef.current.get(id) === anim) {
                 animsRef.current.delete(id);
@@ -177,7 +198,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
                 // now that the animation is done — safe to store as next
                 // time's baseline, which the per-commit measurement couldn't
                 // do while this animation was in flight.
-                rectsRef.current.set(id, node.getBoundingClientRect());
+                remember(id, node, node.getBoundingClientRect());
               }
             });
           } else {
@@ -194,7 +215,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
           animsRef.current.delete(id);
         }
 
-        rectsRef.current.set(id, newRect);
+        remember(id, node, newRect);
         continue;
       }
 
@@ -205,7 +226,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
       // re-measures it once it's safe to.
       if (inFlight) continue;
 
-      rectsRef.current.set(id, node.getBoundingClientRect());
+      remember(id, node, node.getBoundingClientRect());
     }
 
     prevKeyRef.current = key;

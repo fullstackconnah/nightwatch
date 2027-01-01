@@ -64,6 +64,7 @@ import { KioskStatusStripExtras } from "@/components/kiosk/kiosk-status-strip";
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { runningHidden } from "@/lib/sunroom-controls";
+import { tempHue, type TempHue } from "@/lib/temp-hue";
 import { KioskRadarModal, useKioskRadar } from "@/components/kiosk/kiosk-radar";
 
 type KioskViewMode = "glance" | "full";
@@ -300,6 +301,9 @@ function TempNode({
   const current = weather.ok?.current ?? null;
   const sr = useKioskTheme() === "sunroom";
   const full = mode === "full";
+  const [held, setHeld] = useState<TempHue>(null);
+  const hue = tempHue(current?.tempC ?? null, weather.status === "ready-stale", held);
+  if (hue !== held) setHeld(hue); // the dead band needs the last hue; React re-renders at once
   // Kept mounted (empty) rather than conditionally rendered even with no
   // reading yet — a FLIP-registered node has to exist across the mode
   // change for the registry to have anything to measure.
@@ -313,6 +317,7 @@ function TempNode({
       <Icon size={full ? 18 : 28} className="shrink-0 text-ink-dim" aria-hidden />
       <span
         data-hero="temp"
+        data-temp-hue={(sr && hue) || undefined}
         className={cn(
           "shrink-0 font-mono tabular-nums",
           full ? "text-xl" : "text-4xl min-[420px]:text-5xl md:text-6xl",

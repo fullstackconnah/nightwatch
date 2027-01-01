@@ -167,7 +167,7 @@ export function KioskSunroomLight() {
     }
 
     // Shadows and the press vector derive from the EFFECTIVE (blended) light, so they follow the real sun.
-    const vars = sunroomCssVars(state, { ...light, lightX, lightY });
+    const vars = sunroomCssVars(state, { ...light, lightX, lightY }, { elevationDeg, cloud01 });
     const decls = Object.entries(vars).map(([k, v]) => `  ${k}: ${v};`).join("\n");
     const css = `${STYLE_SELECTOR} {\n  color-scheme: ${isDark ? "dark" : "light"};\n${decls}\n}`;
     return { css, vars, isDark };

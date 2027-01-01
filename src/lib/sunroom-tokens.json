@@ -413,12 +413,39 @@
         "styles": [
           {
             "name": "clock",
-            "fontSize": "120px",
+            "fontSize": "212px",
             "lineHeight": 1,
-            "fontWeight": 500,
-            "letterSpacing": "-0.03em",
+            "fontWeight": 900,
+            "letterSpacing": "-0.02em",
             "sample": "07:42",
             "usage": "The glance clock only (phase 2, Clock)."
+          },
+          {
+            "name": "clock-night",
+            "fontSize": "132px",
+            "lineHeight": 1,
+            "fontWeight": 900,
+            "letterSpacing": "-0.02em",
+            "sample": "23:40",
+            "usage": "The 10 pm to 5 am clock only."
+          },
+          {
+            "name": "temp",
+            "fontSize": "64px",
+            "lineHeight": 1,
+            "fontWeight": 900,
+            "letterSpacing": "0",
+            "sample": "18°",
+            "usage": "The glance outside temperature."
+          },
+          {
+            "name": "high",
+            "fontSize": "34px",
+            "lineHeight": "38px",
+            "fontWeight": 900,
+            "letterSpacing": "0",
+            "sample": "24°",
+            "usage": "A glance forecast high."
           },
           {
             "name": "reading",
@@ -453,6 +480,24 @@
         "name": "Text",
         "family": "sans",
         "styles": [
+          {
+            "name": "date",
+            "fontSize": "36px",
+            "lineHeight": "44px",
+            "fontWeight": 700,
+            "letterSpacing": "0",
+            "sample": "Saturday 2 January",
+            "usage": "The glance date."
+          },
+          {
+            "name": "condition",
+            "fontSize": "30px",
+            "lineHeight": "36px",
+            "fontWeight": 700,
+            "letterSpacing": "0",
+            "sample": "clear",
+            "usage": "The glance condition word."
+          },
           {
             "name": "title",
             "fontSize": "28px",
