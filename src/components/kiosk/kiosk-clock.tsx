@@ -103,7 +103,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
         )}
         style={face ? faceRowStyle(face, form) : undefined}
       >
-        {face && clock ? <KioskClockFace face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
+        {face && clock ? <KioskClockFace key={face} face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
         {/* Sized off the digits it trails rather than the ramp: the am/pm marker
             is a qualifier on the reading, and at the glance clock's scale it has
             to stay subordinate or it competes with the hour for the eye. `ml`

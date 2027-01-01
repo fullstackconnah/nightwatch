@@ -187,3 +187,29 @@ export function faceTailStyle(face: DrawnClockFaceId, form: FaceForm, time: stri
   if (form === "board" || pmX >= w) return null;
   return { display: "inline-block", width: `${((w - pmX) / EM) * ratio(face, form)}em` };
 }
+
+/* What a redraw does (CF2). */
+
+export type FaceDraw = { form: FaceForm; time: string };
+export type FaceChange = { kind: "forms"; old: FaceDraw } | null;
+
+/** Between the resting view and the board, Almanac, Sunbeam and Arc cross-fade two forms. */
+export function faceChange(face: DrawnClockFaceId, prev: FaceDraw, next: FaceDraw): FaceChange {
+  return prev.form === next.form || smallOnBoard(face) ? null : { kind: "forms", old: prev };
+}
+
+/** The old drawing, hung from a zero-size point on the baseline just after the new svg: on the new svg's left and baseline. */
+export function faceCopyStyle(face: DrawnClockFaceId, old: FaceDraw, next: FaceDraw): Style {
+  const was = faceLayout(face, old.form, old.time);
+  const now = faceLayout(face, next.form, next.time);
+  const board = next.form === "board";
+  const advance = board ? now.w : now.pmX;
+  return {
+    position: "absolute",
+    overflow: "visible",
+    left: em(-advance),
+    bottom: em(-10 - (board ? 0 : now.lift)),
+    width: em(was.w),
+    height: em(210),
+  };
+}

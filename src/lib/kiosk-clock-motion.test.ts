@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { flipTranslate, liveAnchor, type Point } from "./flip-scale.ts";
+import { faceChange, faceCopyStyle, faceLayout, type FaceForm } from "./kiosk-clock-face.ts";
 
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -69,5 +70,49 @@ describe("wiring of the travel", () => {
     assert.match(src("../components/kiosk/kiosk-surface.tsx"), /onRedraw=\{\(\) => flip\.remeasure\("clock"\)\}/);
     const clock = src("../components/kiosk/kiosk-clock.tsx");
     assert.match(clock, /if \(lastSize\.current === size\) onRedraw\?\.\(\);/);
+  });
+});
+
+const DRAWN = ["lean", "almanac", "sunbeam", "arc", "stairs"] as const;
+const at = (form: FaceForm, time: string) => ({ form, time });
+
+describe("what a redraw does (D, G)", () => {
+  it("only Almanac, Sunbeam and Arc cross-fade between forms", () => {
+    for (const face of DRAWN) {
+      const got = faceChange(face, at("glance", "10:08"), at("board", "10:08"));
+      if (face === "lean" || face === "stairs") assert.equal(got, null, face);
+      else assert.deepEqual(got, { kind: "forms", old: at("glance", "10:08") }, face);
+    }
+  });
+  it("the same drawing again copies nothing: the 1 s tick, and the first draw", () => {
+    assert.equal(faceChange("arc", at("glance", "10:08"), at("glance", "10:08")), null);
+  });
+});
+
+describe("where the old drawing sits (E, J)", () => {
+  const em = (v: unknown) => parseFloat(String(v)) * 212;
+  it("between forms: the new drawing's left and baseline, the old drawing's size", () => {
+    for (const face of ["almanac", "sunbeam", "arc"] as const) {
+      const toBoard = faceCopyStyle(face, at("glance", "10:08"), at("board", "10:08"));
+      near({ x: em(toBoard.left), y: em(toBoard.bottom) }, { x: -faceLayout(face, "board", "10:08").w, y: -10 });
+      assert.ok(Math.abs(em(toBoard.width) - faceLayout(face, "glance", "10:08").w) < 1e-9);
+      const toGlance = faceCopyStyle(face, at("board", "10:08"), at("glance", "10:08"));
+      assert.ok(Math.abs(em(toGlance.left) + faceLayout(face, "glance", "10:08").pmX) < 1e-9, face);
+      assert.equal(toGlance.position, "absolute");
+    }
+  });
+});
+
+describe("wiring of the drawing", () => {
+  const draw = src("../components/kiosk/kiosk-clock-face.tsx");
+  it("the copy comes after the real svg, says nothing, and carries no hook", () => {
+    const copy = draw.slice(draw.indexOf("{ghost && ("), draw.indexOf("export function KioskClockFaceTail"));
+    assert.match(copy, /aria-hidden/);
+    assert.doesNotMatch(copy, /data-clock-face|data-flip|sr-only/);
+  });
+  it("180 ms fades, 120 ms reduced; a new face is a new mount", () => {
+    assert.match(draw, /reduced \? KIOSK_REDUCED_MS : KIOSK_FADE_MS/);
+    assert.match(src("../components/kiosk/kiosk-clock.tsx"), /<KioskClockFace key=\{face\}/);
+    assert.match(draw, /position: "relative"/);
   });
 });
