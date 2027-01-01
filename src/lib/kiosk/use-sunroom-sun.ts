@@ -23,8 +23,11 @@ export function useSunroomClock(ok: KioskWeatherOk | null, { extrapolate, ease }
     if (ease) clock.setTargets(cloudTarget, rainTarget);
   }, [ease, cloudTarget, rainTarget]);
 
+  // Stamped on every theme, so a reading's age counts from when it arrived.
+  const age = ok?.sun ? clock.minutes(ok.sun) : 0;
+
   return {
-    minutes: extrapolate && ok?.sun ? clock.minutes(ok.sun) : 0,
+    minutes: extrapolate ? age : 0,
     cloud01: (ease ? clock.cloud() : null) ?? cloudTarget ?? 0,
     rain01: (ease ? clock.rain() : null) ?? rainTarget ?? 0,
   };

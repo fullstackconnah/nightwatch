@@ -137,3 +137,14 @@ test("a ?wx= preview pins the sun; a real feed does not", () => {
 test("rain key compares fields, not a built string", () => {
   assert.doesNotMatch(read("src/components/kiosk/kiosk-sunroom-particles.tsx"), /\$\{p\.band\}\|\$\{p\.windKmh\}/);
 });
+
+test("C: a reading that arrived on another theme is aged from arrival, not from theme entry", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 1_000_000 });
+  const clock = S.createSunroomClock();
+  const reading = { ...sun };
+  clock.minutes(reading); // seen with no subscriber
+  t.mock.timers.tick(600_000);
+  clock.subscribe(() => {});
+  assert.equal(clock.minutes(reading), 10);
+  assert.match(read("src/lib/kiosk/use-sunroom-sun.ts"), /const age = ok\?\.sun \? clock\.minutes\(ok\.sun\) : 0;/);
+});

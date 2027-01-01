@@ -112,23 +112,9 @@ for (let i = 0; i < SUNROOM_STOPS.length; i++) {
   const from = SUNROOM_STOPS[i];
   const to = SUNROOM_STOPS[(i + 1) % SUNROOM_STOPS.length];
   let spanWorst = null;
-  let exempt = 0;
   for (let s = 1; s <= STEPS_BETWEEN; s++) {
     const k = s / (STEPS_BETWEEN + 1);
     const state = sunroomStateAt(i + k);
-    /* THE ONE EXEMPTION IN THIS FILE, and it is deliberate rather than
-       convenient. Between a light stop and the dark one there is a band of
-       ground luminance where no ink colour clears 4.5:1 — dark ink needs the
-       ground above ~0.33, light ink needs it below ~0.18, and nothing lives
-       between. No palette choice fixes that; it is arithmetic. The design's
-       answer is to cross the band in a few hundred milliseconds instead of
-       ninety seconds (see `crossing` in sunroom-light.ts and the transition
-       the component emits for it), so what this gate must enforce is that
-       BOTH ENDS are legible and that the transit is genuinely brief — not
-       that an impossible midpoint passes. Asserting AA here would only be
-       satisfiable by never going dark at all. Exempted samples are counted
-       and printed so this can never quietly grow. */
-    if (state.crossing) { exempt++; continue; }
     const rows = auditPalette(state.palette);
     if (!spanWorst || rows[0].ratio < spanWorst.ratio) spanWorst = { ...rows[0], k };
     for (const r of rows.filter((r) => r.ratio < AA)) {
@@ -137,15 +123,10 @@ for (let i = 0; i < SUNROOM_STOPS.length; i++) {
       );
     }
   }
-  const note = exempt ? `${exempt}/${STEPS_BETWEEN} exempt (light↔dark transit)` : "";
-  if (!spanWorst) {
-    console.log(`  ${`${from.name}→${to.name}`.padEnd(17)}  ${"— entirely in transit —".padEnd(29)}  ····  ${note}`);
-  } else {
-    const mark = spanWorst.ratio < AA ? "FAIL" : "ok";
-    console.log(
-      `  ${`${from.name}→${to.name}`.padEnd(17)}  ${`${spanWorst.fg} on ${spanWorst.surface}`.padEnd(29)}  ${spanWorst.ratio.toFixed(2)}  ${mark}  ${note}`,
-    );
-  }
+  const mark = spanWorst.ratio < AA ? "FAIL" : "ok";
+  console.log(
+    `  ${`${from.name}→${to.name}`.padEnd(17)}  ${`${spanWorst.fg} on ${spanWorst.surface}`.padEnd(29)}  ${spanWorst.ratio.toFixed(2)}  ${mark}`,
+  );
 }
 
 /* GATE 3 — the weather cube.
@@ -161,14 +142,12 @@ console.log("  cloud  rain   worst pair                     ratio");
 console.log("  -----  -----  -----------------------------  -----");
 const T_SAMPLES = 48;
 let cubeChecked = 0;
-let cubeExempt = 0;
 for (const cloud01 of [0, 0.35, 0.7, 1]) {
   for (const rain01 of [0, 0.5, 1]) {
     let worst = null;
     for (let s = 0; s < T_SAMPLES; s++) {
       const t = (s / T_SAMPLES) * SUNROOM_STOPS.length;
       const state = sunroomStateAt(t, { cloud01, rain01 });
-      if (state.crossing) { cubeExempt++; continue; }
       cubeChecked++;
       const rows = auditPalette(state.palette);
       if (!worst || rows[0].ratio < worst.ratio) worst = { ...rows[0], t };
@@ -184,7 +163,7 @@ for (const cloud01 of [0, 0.35, 0.7, 1]) {
     );
   }
 }
-console.log(`\n  ${cubeChecked} samples checked, ${cubeExempt} exempt as light↔dark transit`);
+console.log(`\n  ${cubeChecked} samples checked`);
 
 /* GATE 6 — the accent swatches (src/lib/kiosk-accent.ts).
  *
@@ -192,8 +171,7 @@ console.log(`\n  ${cubeChecked} samples checked, ${cubeExempt} exempt as light�
  * picked by the same `nearer` vote as the ink. So gates 1, 2 and 3 run again once
  * per swatch, with only those two foregrounds, against the real grounds at every
  * stop, every interpolated point and the whole cloud x rain cube (rain darkens the
- * ground, which is what a light half must still read on). The light↔dark transit
- * is exempt exactly as in gate 2. Then the on-accent pass: the filled-control
+ * ground, which is what a light half must still read on). Then the on-accent pass: the filled-control
  * label is #f7f9fd on a light half and #0d1425 on a dark half. The numbers come
  * from the shipped kiosk-accent.ts, read in a child node with type stripping. */
 console.log("\nGATE 6 — accent swatches: gates 1, 2, 3 once per swatch, plus on-accent\n");
@@ -215,7 +193,6 @@ for (const sw of swatches) {
   let samples = 0;
   let worst = null;
   const check = (state, label) => {
-    if (state.crossing) return;
     samples++;
     for (const fg of ACCENT_FGS) {
       for (const surface of SURFACES) {
@@ -295,12 +272,12 @@ const dayStreak = hexRgb("#283448");
 let rainChecked = 0;
 let rainWorst = null;
 let maxFlashStep = 0;
-/* The wet night states all sit on a crossing, so the dark stop is added as its own palette: without it no dark cell is checked. */
+/* The dry dark stop is added as its own palette, beside the wet ones. */
 const rainGrounds = [{ label: "night stop", st: { palette: SUNROOM_STOPS[0].palette, isDark: true } }];
 for (let i = 0; i < SUNROOM_STOPS.length; i++) {
   for (const k of [0, 0.5]) {
     const st = sunroomStateAt(i + k, { cloud01: 1, rain01: 1 });
-    if (!st.crossing) rainGrounds.push({ label: `${SUNROOM_STOPS[i].name}+${k}`, st });
+    rainGrounds.push({ label: `${SUNROOM_STOPS[i].name}+${k}`, st });
   }
 }
 let darkChecked = 0;
@@ -357,7 +334,6 @@ let stillWorst = null;
 for (let i = 0; i < SUNROOM_STOPS.length; i++) {
   for (const k of [0, 0.5]) {
     const st = sunroomStateAt(i + k, { cloud01: 1, rain01: 1 });
-    if (st.crossing) continue;
     const mode = st.isDark ? "dark" : "day";
     const bg = hexRgb(st.palette.bg);
     for (const ink of ["ink", "inkDim"]) {
@@ -415,7 +391,7 @@ if (Math.abs(offsets["solar noon"]) > 2.5) {
  * src/lib/sunroom-tokens.json is the DS contract. Each colour token's usage note names the grounds it must
  * read on ("Reads on `bg`, `panel` ..." / "Holds 3:1 on ..."; "`a` over `b`" composites a over b), and its
  * prefix sets the floor: Text 4.5, Figure and Mark 3. They are swept at the six stops, the between-stop
- * steps and 48 t samples, light and dark crossing exempt as in gate 2 (ported from SR/checks.mjs:70-168).
+ * steps and 48 t samples, (ported from SR/checks.mjs:70-168).
  * Also: N2 the ink ramp steps down on panel, N3 the on face differs from the off face and `handle` holds 3:1,
  * N4 the pane edge and crease clear the per-stop floor (SR/checks.mjs:170-209, Gaussian model). */
 console.log("\nGATE 5 — DS pairs, ink ramp, on/off, pane edge\n");
@@ -479,21 +455,18 @@ const dsSample = (state, label) => {
     if (r.ratio < r.need) failures.push(`DS ${label}: ${r.token} on ${r.ground} = ${r.ratio.toFixed(2)} (need ${r.need})`);
   }
 };
-let dsExempt = 0;
 for (let i = 0; i < SUNROOM_STOPS.length; i++) dsSample(sunroomStateAt(i, { elev01: 0.5 }), `stop ${SUNROOM_STOPS[i].name}`);
 for (let i = 0; i < SUNROOM_STOPS.length; i++) {
   for (let s = 1; s <= STEPS_BETWEEN; s++) {
     const state = sunroomStateAt(i + s / (STEPS_BETWEEN + 1), { elev01: 0.5 });
-    if (state.crossing) { dsExempt++; continue; }
     dsSample(state, `${SUNROOM_STOPS[i].name}+${(s / (STEPS_BETWEEN + 1)).toFixed(2)}`);
   }
 }
 for (let s = 0; s < 48; s++) {
   const state = sunroomStateAt((s / 48) * SUNROOM_STOPS.length, { elev01: 0.5 });
-  if (state.crossing) { dsExempt++; continue; }
   dsSample(state, `t${((s / 48) * SUNROOM_STOPS.length).toFixed(2)}`);
 }
-console.log(`  N1  ${dsChecked} pairs checked (${pairs.length} tokens), ${dsExempt} samples exempt as transit; closest to its floor: ${dsWorst.token} on ${dsWorst.ground} ${dsWorst.ratio.toFixed(2)} vs ${dsWorst.need} at ${dsWorst.label}`);
+console.log(`  N1  ${dsChecked} pairs checked (${pairs.length} tokens); closest to its floor: ${dsWorst.token} on ${dsWorst.ground} ${dsWorst.ratio.toFixed(2)} vs ${dsWorst.need} at ${dsWorst.label}`);
 
 // N2 ink ramp on panel, N3 handle/on-off, at every stop, step and t sample
 let rampChecked = 0;
@@ -503,7 +476,6 @@ const rampSample = (state, label) => {
   const [a, b, c] = ["ink", "inkDim", "inkFaint"].map((n) => ratioC(hexRgba(state.palette[n]), panel));
   rampChecked++;
   if (!(a > b && b > c)) failures.push(`N2 ink ramp not ordered at ${label}: ${a.toFixed(2)} / ${b.toFixed(2)} / ${c.toFixed(2)}`);
-  if (state.crossing) return; // the ink is in transit: lightness of on/off is read at rest
   const onOff = ratioC(hexRgba(state.palette.sunlit), panel);
   onOffMin = Math.min(onOffMin, onOff);
   if (!(onOff > 1.02)) failures.push(`N3 on face (sunlit) is not distinct from off (panel) at ${label}: ${onOff.toFixed(3)}`);

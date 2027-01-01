@@ -72,8 +72,8 @@ export interface WeatherSun {
    *  field existed arrives without it), even though this server always
    *  computes it now. Unlike `hourAngleDeg`, azimuth's rate of change isn't
    *  constant (it depends on latitude, declination and hour angle together,
-   *  and swings fastest near solar noon), so callers should NOT extrapolate
-   *  it between fetches the way they do the hour angle. */
+   *  and swings fastest near solar noon), so callers must not extrapolate
+   *  it like the hour angle: interpolate toward `next`. */
   azimuthDeg?: number;
   /** The same position 15 min ahead, so the client can interpolate between fetches. */
   next?: { elevationDeg: number; azimuthDeg: number };
