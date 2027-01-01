@@ -1,0 +1,109 @@
+"use client";
+
+import localFont from "next/font/local";
+import { useEffect, useId, useSyncExternalStore } from "react";
+import {
+  drawnFace,
+  faceLayout,
+  faceLoads,
+  faceSvgStyle,
+  faceTailStyle,
+  readKioskClockFace,
+  subscribeKioskClockFace,
+  type DrawnClockFaceId,
+  type FaceForm,
+} from "@/lib/kiosk-clock-face";
+
+// Digits and the colon only. next/font reads these options at build time, so each call stays a literal.
+const lean = localFont({ src: "./fonts/lean.woff2", weight: "900", style: "italic", display: "block", preload: false, adjustFontFallback: false });
+const almanac = localFont({ src: "./fonts/almanac.woff2", weight: "900", style: "normal", display: "block", preload: false, adjustFontFallback: false });
+const sunbeam = localFont({ src: "./fonts/sunbeam.woff2", weight: "800", style: "normal", display: "block", preload: false, adjustFontFallback: false });
+const arc = localFont({ src: "./fonts/arc.woff2", weight: "800", style: "normal", display: "block", preload: false, adjustFontFallback: false });
+const stairs = localFont({ src: "./fonts/stairs.woff2", weight: "400", style: "normal", display: "block", preload: false, adjustFontFallback: false });
+
+const FONTS: Record<DrawnClockFaceId, { font: typeof lean; weight: number; style: "normal" | "italic" }> = {
+  lean: { font: lean, weight: 900, style: "italic" },
+  almanac: { font: almanac, weight: 900, style: "normal" },
+  sunbeam: { font: sunbeam, weight: 800, style: "normal" },
+  arc: { font: arc, weight: 800, style: "normal" },
+  stairs: { font: stairs, weight: 400, style: "normal" },
+};
+
+/* Module level, so a remount (or the 10 pm clock) does not flash Upright again, and a failure is not retried until reload. */
+const loaded = new Map<DrawnClockFaceId, boolean>();
+const pending = new Set<DrawnClockFaceId>();
+const listeners = new Set<() => void>();
+
+const subscribeLoaded = (onChange: () => void) => {
+  listeners.add(onChange);
+  return () => void listeners.delete(onChange);
+};
+
+function loadFace(face: DrawnClockFaceId) {
+  if (loaded.has(face) || pending.has(face)) return;
+  pending.add(face);
+  const { font, weight, style } = FONTS[face];
+  void faceLoads(() => document.fonts.load(`${style} ${weight} 100px ${font.style.fontFamily}`, "0123456789:")).then((ok) => {
+    loaded.set(face, ok);
+    listeners.forEach((l) => l());
+  });
+}
+
+/** The face to draw now, or null for Upright's own markup: another theme, nothing chosen, or the font not here yet. */
+export function useDrawnClockFace(sunroom: boolean): DrawnClockFaceId | null {
+  const stored = useSyncExternalStore(subscribeKioskClockFace, readKioskClockFace, () => "upright" as const);
+  const wanted = sunroom && stored !== "upright" ? stored : null;
+  const ready = useSyncExternalStore(subscribeLoaded, () => wanted !== null && loaded.get(wanted) === true, () => false);
+  useEffect(() => {
+    if (wanted) loadFace(wanted);
+  }, [wanted]);
+  return drawnFace(sunroom, stored, ready);
+}
+
+export function KioskClockFace({ face, form, time }: { face: DrawnClockFaceId; form: FaceForm; time: string }) {
+  const maskId = `face-cut-${useId().replace(/\W/g, "")}`;
+  const { w, glyphs, skew, cut } = faceLayout(face, form, time);
+  const { font, weight, style } = FONTS[face];
+  const digits = glyphs.map((g, i) => (
+    <text key={i} x={g.x} y={g.y} fontSize={g.fs} transform={g.transform}>
+      {g.ch}
+    </text>
+  ));
+
+  return (
+    <>
+      <span className="sr-only">{time}</span>
+      <svg
+        aria-hidden
+        data-clock-face={face}
+        viewBox={`0 -200 ${w} 210`}
+        fill="currentColor"
+        stroke="none"
+        textAnchor="middle"
+        style={{ ...faceSvgStyle(face, form, time), fontFamily: font.style.fontFamily, fontWeight: weight, fontStyle: style }}
+      >
+        {cut ? (
+          // A mask, so the real sky shows through the cut.
+          <>
+            <mask id={maskId} maskUnits="userSpaceOnUse" x="-50" y="-260" width="1000" height="330">
+              <rect x="-50" y="-260" width="1000" height="330" fill="#fff" />
+              <path d="M-50 -32L950 -112" stroke="#000" strokeWidth="9" />
+            </mask>
+            <g mask={`url(#${maskId})`}>{digits}</g>
+          </>
+        ) : skew ? (
+          // A skew climbs without standing the italic back up, which a rotation does.
+          <g transform="skewY(-5) skewX(-4)">{digits}</g>
+        ) : (
+          digits
+        )}
+      </svg>
+    </>
+  );
+}
+
+/** Goes after the am/pm (Almanac only). */
+export function KioskClockFaceTail({ face, form, time }: { face: DrawnClockFaceId; form: FaceForm; time: string }) {
+  const style = faceTailStyle(face, form, time);
+  return style && <span aria-hidden style={style} />;
+}

@@ -5,6 +5,8 @@ import { formatWallClock } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
+import { KioskClockFace, KioskClockFaceTail, useDrawnClockFace } from "@/components/kiosk/kiosk-clock-face";
+import { facePeriodStyle, faceRowStyle } from "@/lib/kiosk-clock-face";
 
 const dateFormatter = new Intl.DateTimeFormat("en-AU", {
   weekday: "long",
@@ -65,6 +67,10 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
   const full = size === "full";
   const sr = useKioskTheme() === "sunroom";
   const clock = date ? formatWallClock(date) : null;
+  // "--:--" is always Upright's own markup.
+  const drawn = useDrawnClockFace(sr);
+  const face = clock ? drawn : null;
+  const form = full ? "board" : "glance";
 
   return (
     <div ref={ref} data-rain-zone="clock" className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")}>
@@ -87,17 +93,22 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
           // Sunroom sets this one in surface.css, where the large playing layout can outrank it.
           !full && !sr && "group-data-[np]/col:[@media(max-height:800px)]:!text-[4.5rem]",
         )}
+        style={face ? faceRowStyle(face, form) : undefined}
       >
-        {clock ? <ClockDigits time={clock.time} /> : "--:--"}
+        {face && clock ? <KioskClockFace face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
         {/* Sized off the digits it trails rather than the ramp: the am/pm marker
             is a qualifier on the reading, and at the glance clock's scale it has
             to stay subordinate or it competes with the hour for the eye. `ml`
             replaces the locale's own space so the gap does not scale with it. */}
         {clock && (
-          <span data-flip-marker={sr || undefined} className={cn("text-ink-dim", full ? "ml-1 text-[0.7em]" : "ml-2 text-[0.32em]")}>
+          <span data-flip-marker={sr || undefined}
+            className={cn("text-ink-dim", full ? "ml-1 text-[0.7em]" : "ml-2 text-[0.32em]")}
+            style={face ? facePeriodStyle(face, form, clock.time) : undefined}
+          >
             {clock.period}
           </span>
         )}
+        {face && clock && <KioskClockFaceTail face={face} form={form} time={clock.time} />}
       </div>
       <div
         data-hero="date"

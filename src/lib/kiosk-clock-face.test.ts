@@ -143,3 +143,26 @@ describe("board and night sizes (H, I)", () => {
   });
 });
 
+const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+describe("wiring (C, E, K)", () => {
+  it("the drawing is hidden from screen readers and the time is said once", () => {
+    const c = src("../components/kiosk/kiosk-clock-face.tsx");
+    assert.equal(c.match(/className="sr-only">\{time\}/g)?.length, 1);
+    assert.match(c, /<svg\s+aria-hidden/);
+    assert.doesNotMatch(c, /role="img"|aria-label/);
+  });
+  it("local digit fonts, not preloaded, no fallback face", () => {
+    const c = src("../components/kiosk/kiosk-clock-face.tsx");
+    for (const f of DRAWN) assert.match(c, new RegExp(`src: "\\./fonts/${f}\\.woff2"`));
+    assert.equal(c.match(/preload: false/g)?.length, 5);
+    assert.equal(c.match(/adjustFontFallback: false/g)?.length, 5);
+    assert.equal(c.match(/display: "block"/g)?.length, 5);
+  });
+  it("the time node and the night clock change only when a face is drawn", () => {
+    const clock = src("../components/kiosk/kiosk-clock.tsx");
+    assert.match(clock, /style=\{face \? faceRowStyle\(face, form\) : undefined\}/);
+    assert.match(clock, /face && clock \?/);
+    assert.match(clock, /<ClockDigits time=\{clock\.time\} \/>/);
+  });
+});
