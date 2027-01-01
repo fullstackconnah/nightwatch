@@ -11,7 +11,7 @@
    library, per PRODUCT.md's no-new-deps rule. */
 
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { fadeFlipMarker, flipScale } from "./flip-scale.ts";
+import { fadeFlipMarker, flipScale, flipTranslate, liveAnchor, type Point } from "./flip-scale.ts";
 import { collapseStart } from "./sunroom-overlays.ts";
 
 /* These five are MIRRORED as custom properties by the KIOSK MOTION VOCABULARY
@@ -60,6 +60,8 @@ export interface KioskFlipGroup {
    *  Stable across re-renders (memoized per id) so it never churns React's
    *  ref-attach/detach cycle on its own. */
   register: (id: string) => (node: HTMLElement | null) => void;
+  /** Re-reads a node's resting rect after it redrew on its own, without this group committing. */
+  remeasure: (id: string) => void;
 }
 
 /**
@@ -110,10 +112,22 @@ function flipFont(node: HTMLElement): number | undefined {
   return el ? parseFloat(getComputedStyle(el).fontSize) : undefined;
 }
 
+/** The left edge and vertical middle of a clock's first digit (the face's svg, or Upright's first digit cell), so its
+ *  travel starts on the digits and not on the node's corner, which text-centring puts elsewhere. Only for a node that names
+ *  its type size; with no digit box (`--:--`) the corner itself. */
+function flipAnchor(node: HTMLElement, rect: DOMRect): Point | undefined {
+  if (!node.querySelector("[data-flip-font]")) return undefined;
+  const digit = node.querySelector("[data-flip-font] > svg[data-clock-face], [data-flip-font] > [aria-hidden] > .inline-grid");
+  if (!digit) return { x: rect.left, y: rect.top };
+  const box = digit.getBoundingClientRect();
+  return { x: box.left, y: box.top + box.height / 2 };
+}
+
 export function useFlipGroup(key: string | number): KioskFlipGroup {
   const nodesRef = useRef(new Map<string, HTMLElement>());
   const rectsRef = useRef(new Map<string, DOMRect>());
   const fontsRef = useRef(new Map<string, number | undefined>());
+  const anchorsRef = useRef(new Map<string, Point | undefined>());
   const animsRef = useRef(new Map<string, Animation>());
   const callbacksRef = useRef(new Map<string, (node: HTMLElement | null) => void>());
   const prevKeyRef = useRef<string | number | null>(null);
@@ -131,10 +145,20 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
     return cb;
   }, []);
 
-  const remember = useCallback((id: string, node: HTMLElement, rect: DOMRect) => {
+  // `anchor` is passed in where the node may already be under a new transform.
+  const remember = useCallback((id: string, node: HTMLElement, rect: DOMRect, anchor = flipAnchor(node, rect)) => {
     rectsRef.current.set(id, rect);
     fontsRef.current.set(id, flipFont(node));
+    anchorsRef.current.set(id, anchor);
   }, []);
+
+  const remeasure = useCallback(
+    (id: string) => {
+      const node = nodesRef.current.get(id);
+      if (node && !animsRef.current.has(id)) remember(id, node, node.getBoundingClientRect());
+    },
+    [remember],
+  );
 
   // No dependency array — this must run after every commit, not just when
   // `key` changes, to keep `rectsRef` fresh (see the comment above). Whether
@@ -156,6 +180,10 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
         const visualRect = node.getBoundingClientRect();
         const oldRect = inFlight ? visualRect : rectsRef.current.get(id);
 
+        // The live matrix, for an anchored node: after this commit the DOM holds the new layout, so `visualRect` is not
+        // where the old drawing was.
+        const live = inFlight ? new DOMMatrix(getComputedStyle(node).transform) : null;
+
         // Cancel any in-flight animation now so a rapid re-flip mid-travel
         // reverses smoothly instead of jumping — the in-progress transform
         // is simply overwritten by the new one.
@@ -167,19 +195,32 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
         // FLIP plays next.
         const newRect = node.getBoundingClientRect();
 
+        const newAnchor = flipAnchor(node, newRect);
+
         if (oldRect) {
-          const dx = oldRect.left - newRect.left;
-          const dy = oldRect.top - newRect.top;
           // Single uniform scale derived from width (per the contract —
           // never animate width/height directly, and never skew glyphs with
           // independent x/y scale).
-          const scale = flipScale({
+          let scale = flipScale({
             oldWidth: oldRect.width,
             newWidth: newRect.width,
             oldFont: fontsRef.current.get(id),
             newFont: flipFont(node),
             inFlight: !!inFlight,
           });
+          let dx = oldRect.left - newRect.left;
+          let dy = oldRect.top - newRect.top;
+
+          const rest = rectsRef.current.get(id);
+          const restAnchor = anchorsRef.current.get(id);
+          const oldFont = fontsRef.current.get(id);
+          const newFont = flipFont(node);
+          if (rest && restAnchor && newAnchor && oldFont && newFont) {
+            const m = live && { k: live.a, x: live.e, y: live.f };
+            scale = ((m ? m.k : 1) * oldFont) / newFont;
+            const from = m ? liveAnchor({ x: rest.left, y: rest.top }, restAnchor, m) : restAnchor;
+            ({ x: dx, y: dy } = flipTranslate(from, newAnchor, { x: newRect.left, y: newRect.top }, scale));
+          }
 
           if (dx !== 0 || dy !== 0 || scale !== 1) {
             const anim = node.animate(
@@ -215,7 +256,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
           animsRef.current.delete(id);
         }
 
-        remember(id, node, newRect);
+        remember(id, node, newRect, newAnchor);
         continue;
       }
 
@@ -233,7 +274,7 @@ export function useFlipGroup(key: string | number): KioskFlipGroup {
     firstRunRef.current = false;
   });
 
-  return { register };
+  return { register, remeasure };
 }
 
 /**

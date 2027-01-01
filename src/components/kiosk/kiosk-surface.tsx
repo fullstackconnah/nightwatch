@@ -697,7 +697,7 @@ export function KioskSurface({
               "flex flex-col items-center gap-5 [@media(max-height:700px)]:gap-2.5 group-data-[np]/col:[@media(max-height:800px)]:gap-2.5",
         )}
       >
-        <KioskClock ref={flip.register("clock")} size={full ? "full" : "glance"} />
+        <KioskClock ref={flip.register("clock")} size={full ? "full" : "glance"} onRedraw={() => flip.remeasure("clock")} />
         <TempNode mode={mode} weather={weather} registerRef={flip.register("temp")} />
         {/* Full mode puts the rail at the RIGHT end of the clock row
             (`ml-auto`) rather than on a line of its own: the clock and the

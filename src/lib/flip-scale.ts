@@ -14,3 +14,19 @@ export function fadeFlipMarker(node: HTMLElement, timing?: KeyframeAnimationOpti
   marker?.getAnimations().forEach((a) => a.cancel());
   if (timing) marker?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], timing);
 }
+
+export type Point = { x: number; y: number };
+
+/** The start `translate` of a travel whose transform origin is the node's top left: at scale `s` it puts `newAnchor` (a
+ *  point of the new layout) on `oldAnchor`. With both anchors on their corners this is `oldAnchor - newCorner`. */
+export function flipTranslate(oldAnchor: Point, newAnchor: Point, newCorner: Point, s: number): Point {
+  return {
+    x: oldAnchor.x - newCorner.x - s * (newAnchor.x - newCorner.x),
+    y: oldAnchor.y - newCorner.y - s * (newAnchor.y - newCorner.y),
+  };
+}
+
+/** Where a resting anchor is on screen while its node is under the live matrix (`k`, then `x`, `y`). */
+export function liveAnchor(corner: Point, anchor: Point, m: { k: number; x: number; y: number }): Point {
+  return { x: corner.x + m.x + m.k * (anchor.x - corner.x), y: corner.y + m.y + m.k * (anchor.y - corner.y) };
+}

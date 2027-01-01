@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef } from "react";
+import { forwardRef, useLayoutEffect, useRef } from "react";
 import { formatWallClock } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -58,8 +58,8 @@ export function ClockDigits({ time }: { time: string }) {
  *  across (see kiosk-surface.tsx). "full" mirrors the old status strip's
  *  compact inline baseline (time + date on one line); "glance" is the
  *  original huge stacked wall-clock reading, unchanged. */
-export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }>(function KioskClock(
-  { size },
+export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; onRedraw?: () => void }>(function KioskClock(
+  { size, onRedraw },
   ref,
 ) {
   const now = useNow(true);
@@ -71,6 +71,14 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
   const drawn = useDrawnClockFace(sr);
   const face = clock ? drawn : null;
   const form = full ? "board" : "glance";
+  // The tick re-renders only this component, so the travel's stored rect is refreshed from here. Not on a size change:
+  // child effects run first, and the stored rect is then the "from" of the travel about to start.
+  const lastSize = useRef(size);
+  useLayoutEffect(() => {
+    if (lastSize.current === size) onRedraw?.();
+    lastSize.current = size;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onRedraw is a new function every parent render
+  }, [size, clock?.time, face]);
 
   return (
     <div ref={ref} data-rain-zone="clock" className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")}>
