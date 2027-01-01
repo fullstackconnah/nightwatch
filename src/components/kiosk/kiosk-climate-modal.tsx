@@ -568,7 +568,7 @@ export function KioskClimateModal({
         <div
           // Two grid rows (labels, then values) with items-baseline: the 4xl and 3xl
           // numbers share one text baseline instead of one line-box edge (they sat 2 px apart).
-          className="kiosk-defocus grid grid-cols-[auto_auto] items-baseline justify-center gap-x-8 gap-y-1 text-center"
+          className="sr-climate-readout kiosk-defocus grid grid-cols-[auto_auto] items-baseline justify-center gap-x-8 gap-y-1 text-center"
           data-kiosk-focused={targetControl.interacting ? "true" : undefined}
         >
           <div className="microlabel">Current</div>

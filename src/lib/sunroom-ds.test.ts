@@ -242,3 +242,19 @@ describe("number face (Nunito)", () => {
     assert.match(css("board.css"), /\.kiosk-reel-window \{[^}]*text-align: center;/);
   });
 });
+
+describe("climate numbers are bold under Sunroom only", () => {
+  const src = (f: string) => readFileSync(join(process.cwd(), "src/components/kiosk", f), "utf8");
+  it("one Sunroom rule gives the tile's and the modal's readings 800 without faking bold", () => {
+    const board = read("board.css").replace(/\r\n/g, "\n");
+    const scope = '[data-kiosk-theme="sunroom"] ';
+    const selectors = [".sr-climate-now", ".sr-climate-target", ".sr-climate-readout > .font-mono"].map((s) => scope + s).join(",\n");
+    assert.ok(board.includes(`${selectors} {\n  font-weight: 800;\n  font-synthesis-weight: none;\n}`));
+  });
+  it("the markup carries those hooks", () => {
+    const tile = src("kiosk-climate.tsx"), modal = src("kiosk-climate-modal.tsx");
+    assert.match(tile, /"sr-climate-now font-mono/);
+    assert.match(tile, /"sr-climate-target mt-0\.5 truncate font-mono/);
+    assert.match(modal, /"sr-climate-readout kiosk-defocus grid/);
+  });
+});
