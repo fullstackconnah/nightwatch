@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { contentLengthError } from "@/lib/upload-limit";
 import { getHaStates, getHiddenSettingsIds, performHaAction } from "@/lib/ha";
 import { kioskVoiceEntities } from "@/lib/ha-settings-entities";
+import { applyLightSettings } from "@/lib/kiosk-lights";
+import { kioskToggle, readKioskLights } from "@/lib/kiosk-lights-store";
 import { matchIntent, type KioskIntent } from "@/lib/kiosk-intent";
 import type { HaActionRequest } from "@/lib/types/ha";
 
@@ -78,14 +80,15 @@ export async function POST(req: NextRequest) {
     // Fresh, server-side truth about what exists. If HA is unreachable the
     // matcher still runs — it just can't resolve devices, so device phrasings
     // fall through to `unresolved` and open questions still work.
-    const [states, hidden] = await Promise.all([
+    const [states, settings, hidden] = await Promise.all([
       getHaStates(),
+      readKioskLights(),
       getHiddenSettingsIds().catch((err: unknown) => {
         console.error("[kiosk assistant] hidden settings read failed", err instanceof Error ? err.message : err);
         return null;
       }),
     ]);
-    const entities = states.status === "ok" && states.entities ? kioskVoiceEntities(states.entities, hidden) : null;
+    const entities = states.status === "ok" && states.entities ? applyLightSettings(kioskVoiceEntities(states.entities, hidden), settings) : null;
 
     const intent = matchIntent(utterance, { entities });
 
@@ -100,7 +103,7 @@ export async function POST(req: NextRequest) {
         if (light.on === wantOn) {
           return reply({ ok: true, say: `${light.name} is already ${wantOn ? "on" : "off"}.`, kind: intent.kind });
         }
-        const r = await runHaAction({ entityId: intent.entityId, action: "toggle" });
+        const r = await kioskToggle(intent.entityId);
         return reply({ ok: r.ok, say: r.ok ? intent.say : "That didn't work.", kind: intent.kind });
       }
 

@@ -84,6 +84,14 @@ describe("kiosk lights store", () => {
     assert.equal((await name("light.a", "x")).status, 503);
     assert.equal(await readKioskLights(), null);
   });
+  it("an unreadable registry refuses a save and a mood", async () => {
+    assert.equal((await send("mood-put", { create: true, id: id(1), name: "Calm", set: { "light.a": {} } })).status, 200);
+    const before = fs.readFileSync(file(), "utf8");
+    hidden = null;
+    assert.equal((await name("light.a", "x")).status, 503);
+    assert.equal((await send("mood-apply", { id: id(1) })).status, 503);
+    assert.equal(fs.readFileSync(file(), "utf8"), before);
+  });
   it("refuses an unknown action, an over-cap body, bad JSON and the 41st write in a minute", async () => {
     assert.equal((await send("schedule-put", {})).status, 404);
     assert.deepEqual((await handleLightsAction("light", { body: "x".repeat(2049), contentLength: 0, hidden: async () => hidden, now })).json, { error: "too_large" });
