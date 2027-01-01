@@ -5,7 +5,7 @@ import { isPublicPath } from "./public-paths.ts";
 describe("isPublicPath (PR B, segment match)", () => {
   const publicOnes = [
     "/login", "/api/auth/login", "/api/auth/kiosk", "/api/auth/kiosk/refresh", "/api/auth/kiosk/lock",
-    "/api/auth/oidc/login", "/api/auth/oidc/callback", "/kiosk", "/kiosk/api/vitals", "/kiosk/api/list/add",
+    "/api/auth/oidc/login", "/api/auth/oidc/callback", "/kiosk", "/kiosk/api/vitals", "/kiosk/api/list/add", "/kiosk/api/lights", "/kiosk/api/lights/light",
     "/api/mcp", "/api/mcp/sse", "/dashboard.webmanifest", "/kiosk.webmanifest",
     "/kiosk-icon-180.png", "/kiosk-icon-192.png", "/kiosk-icon-512.png",
   ];

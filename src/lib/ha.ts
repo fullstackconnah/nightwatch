@@ -567,23 +567,38 @@ async function setLight({ entityId, on, brightnessPct, kelvin, hs }: HaActionReq
   }
   if (has(kelvin) && has(hs)) return refuse("Set kelvin or hs, not both.");
 
-  const probe = await ha.getJson<HaRawEntity | null>(`/api/states/${encodeURIComponent(entityId)}`);
-  if (probe.status !== "ok") return toActionFailure(probe, entityId);
-  const state = probe.data?.state;
-  if (typeof state !== "string" || isUnavailable(state)) {
-    return refuse(`${entityId} is not answering, so it can't be set.`);
-  }
-  const light = mapLight({ entity_id: entityId, state, attributes: probe.data?.attributes ?? {} });
-  if (has(brightnessPct) && !light.dimmable) return refuse(`${entityId} can't be dimmed.`);
-  if (has(hs) && !light.colour) return refuse(`${entityId} has no colour.`);
-  if (kelvin !== undefined) {
-    if (!light.kelvin) return refuse(`${entityId} has no white temperature.`);
-    const { min, max } = light.kelvin;
-    if (kelvin < min || kelvin > max) return refuse(`Set a temperature between ${min} K and ${max} K.`);
-  }
+  const read = await readLight(entityId);
+  if ("failure" in read) return read.failure;
+  const detail = lightRefusal(read.light, { brightnessPct, kelvin, hs });
+  if (detail) return refuse(detail);
+  return writeLight(entityId, on, on ? { brightness_pct: brightnessPct, color_temp_kelvin: kelvin, hs_color: hs } : undefined);
+}
 
-  if (!on) return callService("light", "turn_off", entityId);
-  return callService("light", "turn_on", entityId, { brightness_pct: brightnessPct, color_temp_kelvin: kelvin, hs_color: hs });
+/** One light's live state and capabilities. */
+export async function readLight(entityId: string): Promise<{ light: HaLight; state: string } | { failure: HaActionResult }> {
+  const probe = await ha.getJson<HaRawEntity | null>(`/api/states/${encodeURIComponent(entityId)}`);
+  if (probe.status !== "ok") return { failure: toActionFailure(probe, entityId) };
+  const state = typeof probe.data?.state === "string" ? probe.data.state : "unavailable";
+  return { light: mapLight({ entity_id: entityId, state, attributes: probe.data?.attributes ?? {} }), state };
+}
+
+/** Why this light can't take these values now, or null when it can. */
+export function lightRefusal(light: HaLight, { brightnessPct, kelvin, hs }: Pick<HaActionRequest, "brightnessPct" | "kelvin" | "hs">): string | null {
+  const { entityId } = light;
+  if (!light.available) return `${entityId} is not answering, so it can't be set.`;
+  if (brightnessPct !== undefined && !light.dimmable) return `${entityId} can't be dimmed.`;
+  if (hs !== undefined && !light.colour) return `${entityId} has no colour.`;
+  if (kelvin !== undefined) {
+    if (!light.kelvin) return `${entityId} has no white temperature.`;
+    const { min, max } = light.kelvin;
+    if (kelvin < min || kelvin > max) return `Set a temperature between ${min} K and ${max} K.`;
+  }
+  return null;
+}
+
+/** The one light write; callers validate first. */
+export function writeLight(entityId: string, on: boolean, data?: Record<string, unknown>): Promise<HaActionResult> {
+  return callService("light", on ? "turn_on" : "turn_off", entityId, data);
 }
 
 /**

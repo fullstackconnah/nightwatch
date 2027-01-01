@@ -69,7 +69,7 @@ describe("kioskMayCall (what an elevated kiosk may reach)", () => {
   });
 
   it("keeps the public kiosk routes reachable without elevation", () => {
-    for (const path of ["/kiosk/api/assistant", "/kiosk/api/briefing", "/kiosk/api/ha/action"]) assert.ok(isPublicPath(path), path);
+    for (const path of ["/kiosk/api/assistant", "/kiosk/api/briefing", "/kiosk/api/ha/action", "/kiosk/api/lights", "/kiosk/api/lights/mood-apply"]) assert.ok(isPublicPath(path), path);
   });
 
   it("refuses everything else, including wrong methods on allowed paths", () => {

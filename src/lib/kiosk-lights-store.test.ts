@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { register } from "node:module";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
+// ha.ts imports "@/lib/..." which plain node cannot resolve; map it for this process only.
+const SRC = new URL("../", import.meta.url).href;
+register("data:text/javascript," + encodeURIComponent(`
+const SRC = ${JSON.stringify(SRC)};
+export async function resolve(s, c, next) {
+  if (s.startsWith("@/")) return next(SRC + s.slice(2) + ".ts", c);
+  if (s.startsWith(".") && !/\\.[a-z]+$/.test(s)) {
+    try { return await next(s, c); } catch { return next(s + ".ts", c); }
+  }
+  return next(s, c);
+}`));
+const { handleLightsAction, handleLightsGet, readKioskLights, resetKioskLightsState } = await import("./kiosk-lights-store.ts");
+
+const realFetch = globalThis.fetch;
+const savedDataDir = process.env.DATA_DIR;
+let dir = "";
+let hidden: Set<string> | null;
+const file = () => path.join(dir, "kiosk-lights.json");
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const now = 1_000_000_000_000;
+
+const send = (action: string, body: unknown, at = now) => {
+  const text = JSON.stringify(body);
+  return handleLightsAction(action, { body: text, contentLength: 0, hidden: async () => hidden, now: at });
+};
+const name = (entityId: string, value: string) => send("light", { entityId, name: value });
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "kiosk-lights-"));
+  process.env.DATA_DIR = dir;
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ homeassistant: { url: "http://ha.invalid:8123", token: "test-token" } }));
+  hidden = new Set(["light.hidden"]);
+  resetKioskLightsState();
+  const attributes = { supported_color_modes: ["color_temp"], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 5000 };
+  globalThis.fetch = (async () =>
+    Response.json(["light.a", "light.b", "light.hidden"].map((entity_id) => ({ entity_id, state: "on", attributes })))) as typeof fetch;
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  if (savedDataDir === undefined) delete process.env.DATA_DIR;
+  else process.env.DATA_DIR = savedDataDir;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe("kiosk lights store", () => {
+  it("saves, answers with the whole document, and reads it back from disk", async () => {
+    const r = await name("light.a", "Desk");
+    assert.equal(r.status, 200);
+    const doc = { v: 1, lights: { "light.a": { name: "Desk" } }, order: [], moods: [] };
+    assert.deepEqual(r.json, doc);
+    resetKioskLightsState();
+    assert.deepEqual((await handleLightsGet()).json, doc);
+  });
+  it("a corrupt file is kept aside (last 3) and reported", async () => {
+    for (let i = 0; i < 4; i++) {
+      fs.writeFileSync(file(), "{nope");
+      resetKioskLightsState();
+      assert.deepEqual((await handleLightsGet()).json, { v: 1, lights: {}, order: [], moods: [], recovered: true });
+      await new Promise((r) => setTimeout(r, 5)); // the kept name is a timestamp
+    }
+    assert.equal(fs.readdirSync(dir).filter((n) => n.includes(".corrupt.")).length, 3);
+  });
+  it("two writes at once both land", async () => {
+    await Promise.all([name("light.a", "One"), name("light.b", "Two")]);
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file(), "utf8")).lights).sort(), ["light.a", "light.b"]);
+  });
+  it("writes unknown top-level keys back unchanged and does not serve them", async () => {
+    const schedules = [{ id: "s1", days: [1] }];
+    fs.writeFileSync(file(), JSON.stringify({ v: 1, lights: {}, order: [], moods: [], schedules }));
+    const r = await name("light.a", "Desk");
+    assert.equal("schedules" in (r.json as object), false);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file(), "utf8")).schedules, schedules);
+  });
+  it("an unreadable file answers 503 and reads as no settings", async () => {
+    fs.mkdirSync(file());
+    assert.equal((await handleLightsGet()).status, 503);
+    assert.equal((await name("light.a", "x")).status, 503);
+    assert.equal(await readKioskLights(), null);
+  });
+  it("an unreadable registry refuses a save and a mood", async () => {
+    assert.equal((await send("mood-put", { create: true, id: id(1), name: "Calm", set: { "light.a": {} } })).status, 200);
+    const before = fs.readFileSync(file(), "utf8");
+    hidden = null;
+    assert.equal((await name("light.a", "x")).status, 503);
+    assert.equal((await send("mood-apply", { id: id(1) })).status, 503);
+    assert.equal(fs.readFileSync(file(), "utf8"), before);
+  });
+  it("refuses an unknown action, an over-cap body, bad JSON and the 41st write in a minute", async () => {
+    assert.equal((await send("schedule-put", {})).status, 404);
+    assert.deepEqual((await handleLightsAction("light", { body: "x".repeat(2049), contentLength: 0, hidden: async () => hidden, now })).json, { error: "too_large" });
+    assert.deepEqual((await handleLightsAction("light", { body: "{", contentLength: 0, hidden: async () => hidden, now })).json, { error: "bad_json" });
+    for (let i = 0; i < 40; i++) assert.equal((await name("light.a", "x")).status, 200);
+    assert.equal((await name("light.a", "x")).status, 429);
+    assert.equal((await send("light", { entityId: "light.a", name: "y" }, now + 61_000)).status, 200);
+  });
+});
+
+describe("the recovered notice", () => {
+  const corrupt = async () => {
+    fs.writeFileSync(file(), "{nope");
+    assert.equal(((await handleLightsGet()).json as { recovered?: boolean }).recovered, true);
+  };
+  it("clears after a successful write", async () => {
+    await corrupt();
+    const r = await name("light.a", "Desk");
+    assert.equal(r.status, 200);
+    assert.equal("recovered" in (r.json as object), false);
+    assert.equal("recovered" in ((await handleLightsGet()).json as object), false);
+  });
+  it("stays set when the write fails", async () => {
+    await corrupt();
+    fs.mkdirSync(file()); // the rename over a directory fails
+    assert.equal((await name("light.a", "Desk")).status, 503);
+    assert.equal(((await handleLightsGet()).json as { recovered?: boolean }).recovered, true);
+  });
+});

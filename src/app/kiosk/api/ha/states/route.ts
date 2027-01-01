@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getHaStates, getHiddenSettingsIds } from "@/lib/ha";
 import { readHiddenFailOpen, kioskEntities } from "@/lib/ha-settings-entities";
+import { applyLightSettings } from "@/lib/kiosk-lights";
+import { readKioskLights } from "@/lib/kiosk-lights-store";
 import type { HaStatesResponse } from "@/lib/types/ha";
 
 export const dynamic = "force-dynamic";
@@ -17,14 +19,15 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   // Parallel: the registry read must not add its latency to the states fetch.
-  const [result, hidden] = await Promise.all([getHaStates(), readHiddenFailOpen(getHiddenSettingsIds)]);
+  const [result, hidden, settings] = await Promise.all([getHaStates(), readHiddenFailOpen(getHiddenSettingsIds), readKioskLights()]);
   if (!result.entities) return NextResponse.json(result);
 
   // Wall kiosk shows daily controls only: HA config/diagnostic entities (camera
   // "Email on event", "FTP upload"...) are hidden. /smarthome is unfiltered.
   const sanitized: HaStatesResponse = {
     ...result,
-    entities: kioskEntities(result.entities, hidden),
+    // Saved names, icons and order; untouched when the settings file can't be read.
+    entities: applyLightSettings(kioskEntities(result.entities, hidden), settings),
   };
   return NextResponse.json(sanitized);
 }

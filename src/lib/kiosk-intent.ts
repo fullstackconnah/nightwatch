@@ -54,13 +54,15 @@ function norm(s: string): string {
  *  filler words that appear in nearly every HA name ("the", "front", …only as
  *  a whole-name fallback) so "office" still matches "Office AC" without
  *  "front" matching every entity in the house. */
-function nameTokens(name: string): string[] {
+function nameTokens(name: string, isScene: boolean): string[] {
   return norm(name)
     .split(" ")
-    .filter((t) => t.length > 2 && !STOP_TOKENS.has(t));
+    .filter((t) => t.length > 2 && (!STOP_TOKENS.has(t) || (isScene && COMMAND_TOKENS.has(t))));
 }
 
-const STOP_TOKENS = new Set(["the", "and", "ac", "unit", "room", "light", "lights", "switch"]);
+/** Command words: filler in a light's name, but part of a scene's ("TV off"). */
+const COMMAND_TOKENS = new Set(["turn", "off"]);
+const STOP_TOKENS = new Set(["the", "and", "ac", "unit", "room", "light", "lights", "switch", ...COMMAND_TOKENS]);
 
 /* Words a person uses for the outdoor floodlight that appear nowhere in its
    HA friendly name ("Front door Floodlight"). Without these, "turn on the
@@ -79,7 +81,10 @@ interface Candidate<T> {
 /** Scores an entity against the utterance by counting how many of its
  *  distinctive name tokens appear. Returns the best match ONLY when it is a
  *  strict winner — a tie means genuine ambiguity and the caller must ask. */
-function bestMatch<T extends { name: string; entityId: string }>(
+/** A light renamed in the kiosk answers to that name and to Home Assistant's. */
+const namesOf = (item: { name: string; haName?: string }): string[] => (item.haName ? [item.name, item.haName] : [item.name]);
+
+function bestMatch<T extends { name: string; haName?: string; entityId: string }>(
   text: string,
   items: readonly T[],
   breakTie?: (tied: T[]) => T | undefined,
@@ -87,11 +92,9 @@ function bestMatch<T extends { name: string; entityId: string }>(
   const scored: Candidate<T>[] = [];
   const words = new Set(text.split(" "));
   for (const item of items) {
-    const tokens = nameTokens(item.name);
-    if (tokens.length === 0) continue;
-    let score = 0;
     // whole words: "garden" must not match a light named Den (tokens hold no spaces)
-    for (const t of tokens) if (words.has(t) || words.has(t + "s")) score += 1;
+    const isScene = item.entityId.startsWith("scene.");
+    const score = Math.max(...namesOf(item).map((n) => nameTokens(n, isScene).filter((t) => words.has(t) || words.has(t + "s")).length));
     if (score > 0) scored.push({ item, score });
   }
   if (scored.length === 0) return { match: null, ambiguous: false };
@@ -109,10 +112,17 @@ function coveringGroup(tied: HaLight[], text: string): HaLight | undefined {
   const covering = tied.filter((g) => tied.every((l) => l === g || g.members?.some((m) => m.entityId === l.entityId)));
   if (covering.length !== 1) return undefined;
   const said = text.split(" ");
-  const shared = norm(covering[0].name).split(" ");
+  const wordsOf = (l: HaLight) => namesOf(l).flatMap((n) => norm(n).split(" "));
+  const shared = wordsOf(covering[0]);
   const memberNamed = tied.some((l) =>
-    norm(l.name).split(" ").some((w) => said.includes(w) && !shared.includes(w) && !STOP_TOKENS.has(w)));
-  return memberNamed ? undefined : covering[0];
+    wordsOf(l).some((w) => said.includes(w) && !shared.includes(w) && !STOP_TOKENS.has(w)));
+  // With two names in play a member's word can be one of the group's: a member named in full is never read as the group.
+  const namedInFull = tied.some((l) => l.haName || covering[0].haName) && tied.some((l) => l !== covering[0] &&
+    namesOf(l).some((n) => {
+      const words = norm(n).split(" ").filter((w) => !STOP_TOKENS.has(w));
+      return words.length > 0 && words.every((w) => said.includes(w)); // a name of filler words names nothing
+    }));
+  return memberNamed || namedInFull ? undefined : covering[0];
 }
 
 /** The single-candidate shortcut: with exactly one light in the house, "turn
@@ -226,7 +236,7 @@ export function matchIntent(utterance: string, ctx: IntentContext): KioskIntent 
     mentionsClimate &&
     !mentionsLight &&
     // A light named for a climate word stays a light, but only when the utterance names no climate entity.
-    (!!climateTarget.match || !/\b(heater|heating|thermostat|climate|temp)\b/i.test(lightTarget.match?.name ?? ""));
+    (!!climateTarget.match || !/\b(heater|heating|thermostat|climate|temp)\b/i.test(lightTarget.match ? namesOf(lightTarget.match).join(" ") : ""));
   if (verb && !climateOnly && (mentionsLight || lightTarget.match)) {
     if (lightTarget.ambiguous) return { kind: "unresolved", say: "Which light did you mean?" };
     const target = soleOr(lights, lightTarget.match);
