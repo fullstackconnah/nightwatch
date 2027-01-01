@@ -291,6 +291,14 @@ describe("a group and its members", () => {
     assert.equal(picks("turn off the corner light top"), "light.top");
     assert.equal(picks("turn off the corner light lower"), "light.lower");
   });
+  it("a numbered member is never taken for its group", () => {
+    const one = lamp("light.one", "Kitchen 1");
+    const two = lamp("light.two", "Kitchen 2");
+    const kitchen = { ...lamp("light.kitchen", "Kitchen"), members: [one, two] };
+    assert.equal(ask("turn off the kitchen light 1", kitchen, one, two).say, "Which light did you mean?");
+    const group = ask("turn off the kitchen light", kitchen, one, two);
+    assert.equal(group.kind === "light" && group.entityId, "light.kitchen");
+  });
   it("two unrelated lights that tie still ask", () => {
     assert.equal(ask("turn off the lamp", lamp("light.r", "Reading lamp"), lamp("light.f", "Floor lamp")).say, "Which light did you mean?");
   });
