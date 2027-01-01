@@ -20,3 +20,13 @@ export function chipWord(s: { on: boolean; error?: boolean; busy?: boolean; scen
 export function showSub(sub: string, word: string): boolean {
   return word === "Error" || sub.trim().toLowerCase() !== word.toLowerCase();
 }
+
+/* S4, Sunroom board: what a cell is made of and what it draws. */
+export const sideMaterial = (scenes: number): "tray" | "slab" => (scenes > 0 ? "tray" : "slab");
+/** The count is not drawn in Sunroom (it moves to the group label); the stale note is. */
+export const headNote = (sr: boolean, stale: boolean, note: string): string | undefined => (sr && !stale ? undefined : note);
+export const groupLabel = (label: string, count: string): string => `${label}, ${count}`;
+export const todayOneLine = (s: { nothingOn: boolean; playing: boolean; stale: boolean }): boolean => s.nothingOn && !s.playing && !s.stale;
+export const runningHidden = (sr: boolean, mode: "full" | "glance", hideRunning: boolean): boolean => hideRunning || (sr && mode === "full");
+export const autoOffDrawn = (sr: boolean, enabled: boolean, view: { text: string; tone: string }): string =>
+  sr && enabled && view.tone === "accent" ? `Off at ${view.text}` : view.text;

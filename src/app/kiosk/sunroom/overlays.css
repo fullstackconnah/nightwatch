@@ -124,6 +124,17 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Pulled above its top, the sheet carries its own background down: no dimmed board under it. The body scrolls itself, so the face need not clip. */
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] [data-sr-face] {
+  overflow: visible;
+}
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] [data-sr-face]::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 100vh;
+  background: inherit;
+}
 @keyframes sr-sheet-in {
   from { transform: translateY(100%); }
   to { transform: none; }

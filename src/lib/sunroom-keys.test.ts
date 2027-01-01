@@ -17,7 +17,7 @@ describe("B: which cell is a tray and which a slab", () => {
     assert.equal(C.sideMaterial(0), "slab");
   });
   it("each section says its own material", () => {
-    for (const label of ["Climate", "Lights", "Switches"]) assert.match(hub, new RegExp(`<Cell material="tray"[^>]*>\\s*(<div[^>]*>\\s*)?<SectionHeader icon=\\{\\w+\\} label="${label}"`), label);
+    for (const label of ["Climate", "Lights", "Switches"]) assert.match(hub, new RegExp(`<Cell material="tray"[^>]*>[\\s\\S]{0,700}?<SectionHeader icon=\\{\\w+\\} label="${label}"`), label);
     assert.match(hub, /<Cell material=\{sideMaterial\(scenes\.length\)\}/);
     assert.equal(hub.match(/role="status" data-sr-cell=/g)?.length, 4, "the four status cells are slabs");
   });

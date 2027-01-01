@@ -63,6 +63,7 @@ import { KioskListButton } from "@/components/kiosk/kiosk-list";
 import { KioskStatusStripExtras } from "@/components/kiosk/kiosk-status-strip";
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
+import { runningHidden } from "@/lib/sunroom-controls";
 import { KioskRadarModal, useKioskRadar } from "@/components/kiosk/kiosk-radar";
 
 type KioskViewMode = "glance" | "full";
@@ -380,11 +381,15 @@ function ServerLine({ mode, registerRef, hideRunning }: { mode: KioskViewMode; r
   const breathing = health.status === "ready";
   return full ? (
     <div ref={registerRef} className="flex items-center gap-1.5 font-mono text-xs text-ink-dim">
-      <span className="dot dot-running" aria-hidden />
-      <span data-sr-live>{health.data.running}</span>
-      <span className={cn("microlabel", breathing && "kiosk-breathe")} data-sr-tone={breathing ? "ok" : undefined}>
-        running
-      </span>
+      {!hideRunning && (
+        <>
+          <span className="dot dot-running" aria-hidden />
+          <span data-sr-live>{health.data.running}</span>
+          <span className={cn("microlabel", breathing && "kiosk-breathe")} data-sr-tone={breathing ? "ok" : undefined}>
+            running
+          </span>
+        </>
+      )}
       {health.status === "ready-stale" && <StaleTag />}
     </div>
   ) : (
@@ -544,6 +549,7 @@ export function KioskSurface({
   const [alertOverlayOpen, setAlertOverlayOpen] = useState(false);
   // The floating now-playing pill is on screen: it takes the bottom row, so the corner clusters and the Glance column sit above it.
   const [npOn, setNpOn] = useState(false);
+  const sr = useKioskTheme() === "sunroom";
   const modalOpenDom = useDomModalOpen();
   // Elevation is handled as a pin (forces "full" outright, below) rather
   // than folded into `suspended`: the mode musn't just pause its return
@@ -747,7 +753,7 @@ export function KioskSurface({
                 />
               )}
         </div>
-        <ServerLine mode={mode} registerRef={flip.register("server-line")} hideRunning={mode === "glance" && bandPageId === "containers"} />
+        <ServerLine mode={mode} registerRef={flip.register("server-line")} hideRunning={runningHidden(sr, mode, mode === "glance" && bandPageId === "containers")} />
 
         {/* Child 5, full only: the feels / UV / air line under the temperature (globals.css .kiosk-hdr-grid keeps the child list in sync). */}
         {full && <WeatherBand period={period} weather={weather} />}

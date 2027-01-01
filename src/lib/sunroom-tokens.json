@@ -562,6 +562,16 @@
         "usage": "Panes and floats."
       },
       {
+        "name": "radius-key",
+        "value": "12px",
+        "usage": "Board keys."
+      },
+      {
+        "name": "radius-tray",
+        "value": "24px",
+        "usage": "Board trays and slabs."
+      },
+      {
         "name": "radius-full",
         "value": "999px",
         "usage": "Chips, the Switch, pips and status dots."

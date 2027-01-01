@@ -20,6 +20,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
+import { todayOneLine } from "@/lib/sunroom-controls";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import {
@@ -289,10 +290,10 @@ export function useKioskBriefing(active: boolean) {
 
 /* ── shared bits ─────────────────────────────────────────────────────────── */
 
-function SectionLabel({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+function SectionLabel({ icon: Icon, label, bare }: { icon: LucideIcon; label: string; bare?: boolean }) {
   return (
     <div className="flex items-center gap-2">
-      <Icon size={13} className="text-ink-faint" aria-hidden />
+      {!bare && <Icon size={13} className="text-ink-faint" aria-hidden />}
       {/* Real heading, not a styled span — same promotion kiosk-hub.tsx's
           SectionHeader made for Lights/Switches/Scenes/Climate/Sensors, so a
           screen-reader user navigating by heading also lands on the weather
@@ -535,18 +536,23 @@ export function KioskDisplay({ period }: { period: KioskPeriod }) {
   // The cell stays so the board keeps its shape. A morning briefing card (placeholder, headlines or unavailable) counts as content; with none the cell can read "nothing".
   const nothingOn = (period !== "morning" || briefingView(briefing.data) === "none") && !bins && !agenda.view && !agenda.failed;
 
+  // S4: a quiet Sunroom day is one line. The pill reports itself, so there is no second poll.
+  const sr = useKioskTheme() === "sunroom";
+  const [playing, setPlaying] = useState(false);
+  const oneLine = sr && todayOneLine({ nothingOn, playing, stale: !!agenda.stale });
+
   return (
     <>
-      <div className="flex items-center gap-2">
-        <SectionLabel icon={CalendarDays} label="Today" />
+      <div className={oneLine ? "sr-only" : "flex items-center gap-2"}>
+        <SectionLabel icon={CalendarDays} label="Today" bare={sr} />
         {/* -my-1: the 24 px sunroom pill overflows the label's line evenly, so nothing below it moves */}
         {agenda.stale && <span className="-my-1 flex"><StaleTag /></span>}
       </div>
       {period === "morning" && <BriefingCard briefing={briefing} />}
       <BinNightRow period={period} />
       <CalendarSection agenda={agenda} />
-      {nothingOn && <p data-today-empty="" className="text-sm text-ink-dim">Nothing on today or tomorrow</p>}
-      <KioskNowPlaying docked />
+      {nothingOn && <p data-today-empty="" data-today-line={oneLine ? "" : undefined} className="text-sm text-ink-dim">Nothing on today or tomorrow</p>}
+      <KioskNowPlaying docked onVisibleChange={sr ? setPlaying : undefined} />
     </>
   );
 }

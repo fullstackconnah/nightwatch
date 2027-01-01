@@ -1,0 +1,157 @@
+/* Sunroom board (S4): trays for what you touch, slabs for what you read, raised keys. Sunroom only.
+   Every .grid-cols-12 rule excludes dialogs: the climate modal and the auto-off sheet mount inside a cell. */
+
+/* ---------- Cells ---------- */
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-cell]:not([role="dialog"] *) {
+  border-width: 0;
+  border-radius: var(--sr-radius-tray);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-cell="tray"]:not([role="dialog"] *) {
+  background: var(--sr-tray);
+  box-shadow: var(--sr-shadow-well);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-cell="slab"]:not([role="dialog"] *) {
+  background: var(--sr-panel);
+  box-shadow: none;
+  padding-inline: 18px;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-cell="tray"] [data-sr-head]:not([role="dialog"] *) {
+  padding-left: 6px;
+}
+[data-kiosk-theme="sunroom"] [data-mode="full"].kiosk-hdr-grid {
+  border-width: 0;
+  box-shadow: none;
+  padding-left: 18px;
+}
+
+/* ---------- Headings: ink, sentence case ---------- */
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel h2.microlabel:not([role="dialog"] *) {
+  color: var(--sr-ink);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel .microlabel:not([role="dialog"] *) {
+  text-transform: none;
+  letter-spacing: 0;
+  word-spacing: normal;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 .panel h2 + .microlabel:not([role="dialog"] *) {
+  opacity: 1;
+}
+
+/* ---------- Keys in the board ---------- */
+[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):not(:disabled),
+[data-kiosk-theme="sunroom"] .grid-cols-12 button:not(:disabled) > .sr-face:not([role="dialog"] *) {
+  background: var(--sr-key);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn, .sr-face):not([role="dialog"] *) {
+  border-radius: var(--sr-radius-key);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):active:not(:disabled) {
+  transform: translate(var(--sr-press-x), max(2px, var(--sr-press-y)));
+}
+
+/* Chips: switches are full keys, a dot only when on (a scene never has one), unavailable has none. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[role="switch"]:not([role="dialog"] *) {
+  min-height: var(--sr-hit);
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip:not([aria-checked="true"], [aria-busy="true"]) .sr-pip:not([role="dialog"] *),
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip:disabled .sr-pip:not([role="dialog"] *),
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[data-sr-scene]:not([aria-busy="true"]) .sr-pip:not([role="dialog"] *) {
+  display: none;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-chip[data-sr-scene]:not([role="dialog"] *) {
+  padding-inline: var(--sr-space-3);
+  text-align: center;
+}
+
+/* ---------- Auto-off: a true 44 px key, 6 px from the top, the row no taller ---------- */
+@media (min-width: 641px) {
+  [data-kiosk-theme="sunroom"] .grid-cols-12 button.sr-autooff:not([role="dialog"] *) {
+    margin-block: -6px -14px;
+  }
+}
+
+/* ---------- Today as one line; the spare height goes to the Scenes keys under it ---------- */
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]):has(+ section):not([role="dialog"] *) {
+  flex: none;
+  min-height: 54px;
+  justify-content: center;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]) + section:not([role="dialog"] *) {
+  flex: 1;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]) + section > .grid:not([role="dialog"] *) {
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+[data-kiosk-theme="sunroom"] .grid-cols-12 section:has([data-today-line]) + section button.sr-chip:not([role="dialog"] *) {
+  height: 100%;
+}
+/* Now playing is the last line of Today: no pill. */
+[data-kiosk-theme="sunroom"] .grid-cols-12 [data-sr-np]:not([role="dialog"] *) {
+  background: none;
+  border-radius: 0;
+  padding-inline: 0;
+}
+
+/* The digit reel's baseline is its first digit's, not its bottom edge (an overflow-hidden inline-block sits low). */
+[data-kiosk-theme="sunroom"] .kiosk-reel-window {
+  display: inline-grid;
+  overflow: visible;
+  clip-path: inset(0);
+  vertical-align: baseline;
+}
+
+/* ---------- Keys outside the board: radar, dock, downloads and alerts ---------- */
+[data-kiosk-theme="sunroom"] [data-sr-radar],
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button,
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *) {
+  background: var(--sr-key);
+  border-color: transparent;
+  border-radius: var(--sr-radius-md);
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
+}
+[data-kiosk-theme="sunroom"] [data-sr-radar] {
+  border-radius: var(--sr-radius-key);
+}
+/* Flat buttons in sheets and the timer presets are raised too; disabled ones are flat and legible, never faded. */
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press.border:not(.sr-btn, .sr-chip) {
+  background: var(--sr-key);
+  border-color: transparent;
+  border-radius: var(--sr-radius-md);
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
+}
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press:not(.sr-chip):disabled {
+  background: var(--sr-panel-2);
+  color: var(--sr-ink-faint);
+  box-shadow: none;
+  opacity: 1;
+}
+[data-kiosk-theme="sunroom"] [data-sr-radar]:active:not(:disabled),
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button:active:not(:disabled),
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *):active:not(:disabled),
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press:active:not(:disabled) {
+  transform: translate(var(--sr-press-x), max(2px, var(--sr-press-y)));
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-contact);
+}
+@media (min-width: 1024px) {
+  [data-kiosk-theme="sunroom"] [data-rain-zone="dock"] {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: calc(16px + env(safe-area-inset-left));
+  }
+  [data-kiosk-theme="sunroom"] [data-rain-zone="corner"]:not([data-lifted]) {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    right: calc(16px + env(safe-area-inset-right));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):active:not(:disabled) {
+    transform: none;
+  }
+  [data-kiosk-theme="sunroom"] [data-sr-radar]:active:not(:disabled),
+  [data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button:active:not(:disabled),
+  [data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *):active:not(:disabled),
+  [data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press:active:not(:disabled) {
+    transform: none;
+  }
+}
