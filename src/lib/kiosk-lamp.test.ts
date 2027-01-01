@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { HOLD_MS, dropHold, kelvinHs, lampColour, lampDelays, lampGesture, liveHolds, shownLight, type Gesture, type GestureEvent, type Hold } from "./kiosk-lamp.ts";
+import { describe, it, mock } from "node:test";
+import { HOLD_MS, STUCK_MS, dropHold, gestureBusy, lampQueue, kelvinHs, lampColour, lampDelays, lampGesture, liveHolds, shownLight, type Gesture, type GestureEvent, type Hold } from "./kiosk-lamp.ts";
 import { lampLight } from "./sunroom-light.ts";
 
 const W = 200; // key width: 2 px a point
@@ -180,5 +180,87 @@ describe("N: lamp colour", () => {
     assert.equal(lampColour(light()), null);
     const members = [{ entityId: "light.x", name: "x", available: false, ...white }, { entityId: "light.y", name: "y", available: true, ...hue }];
     assert.deepEqual(lampColour(light({ ...white, members })), [200, 80]);
+  });
+});
+
+describe("S1: one send at a time per light", () => {
+  const flush = () => new Promise((r) => setImmediate(r));
+  const setup = () => {
+    const push = lampQueue();
+    const started: string[] = [];
+    const ends: Record<string, { ok: () => void; fail: () => void }> = {};
+    const send = (id: string, name: string) =>
+      push(id, () => {
+        started.push(name);
+        return new Promise<void>((ok, fail) => (ends[name] = { ok: () => ok(), fail: () => fail(new Error(name)) }));
+      });
+    return { send, started, ends };
+  };
+  it("the second waits for the first", async () => {
+    const q = setup();
+    q.send("a", "1");
+    q.send("a", "2");
+    await flush();
+    assert.deepEqual(q.started, ["1"]);
+    q.ends["1"].ok();
+    await flush();
+    assert.deepEqual(q.started, ["1", "2"]);
+  });
+  it("of three quick sends the middle one is dropped", async () => {
+    const q = setup();
+    for (const n of ["1", "2", "3"]) q.send("a", n);
+    q.ends["1"].ok();
+    await flush();
+    assert.deepEqual(q.started, ["1", "3"]);
+  });
+  it("a failed first does not block the next", async () => {
+    const q = setup();
+    q.send("a", "1");
+    q.send("a", "2");
+    q.ends["1"].fail();
+    await flush();
+    assert.deepEqual(q.started, ["1", "2"]);
+  });
+  it("a hung first stops blocking after 5 s, and its late end starts nothing twice", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const q = setup();
+      q.send("a", "1");
+      q.send("a", "2");
+      mock.timers.tick(STUCK_MS - 1);
+      assert.deepEqual(q.started, ["1"]);
+      mock.timers.tick(1);
+      assert.deepEqual(q.started, ["1", "2"]);
+      q.send("a", "3");
+      q.ends["1"].ok();
+      await flush();
+      assert.deepEqual(q.started, ["1", "2"]);
+      q.ends["2"].ok();
+      await flush();
+      assert.deepEqual(q.started, ["1", "2", "3"]);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+  it("two lights do not wait for each other", () => {
+    const q = setup();
+    q.send("a", "1");
+    q.send("b", "2");
+    assert.deepEqual(q.started, ["1", "2"]);
+  });
+});
+
+describe("S3: a lamp drops out", () => {
+  it("is busy mid-slide or with a write waiting; cancel sends nothing and the next touch works", () => {
+    const sliding = run(slide(62, 20)).g;
+    assert.ok(gestureBusy(sliding));
+    assert.ok(gestureBusy(run([...slide(62, 20), up]).g));
+    assert.ok(!gestureBusy(undefined));
+    assert.ok(!gestureBusy(run([down(), up, click]).g));
+    const dropped = run([...slide(62, 20), { type: "cancel" }]);
+    assert.ok(!gestureBusy(dropped.g));
+    const after = run([...slide(62, 20), { type: "cancel" }, rest, down(), up, click]);
+    assert.equal(after.of("write").length, 0);
+    assert.equal(after.of("toggle").length, 1);
   });
 });

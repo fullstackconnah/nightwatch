@@ -5,7 +5,7 @@
    kiosk/sunroom/board.css (`.sr-lamp`). Other themes keep LightTile in kiosk-hub.tsx. */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { HOLD_MS, dropHold, lampColour, lampDelays, lampGesture, liveHolds, shownLight, type Gesture, type GestureEvent, type Holds } from "@/lib/kiosk-lamp";
+import { HOLD_MS, dropHold, gestureBusy, lampColour, lampDelays, lampGesture, lampQueue, liveHolds, shownLight, type Gesture, type GestureEvent, type Holds } from "@/lib/kiosk-lamp";
 import { lampLight } from "@/lib/sunroom-light";
 import type { HaActionRequest, HaLight } from "@/lib/types/ha";
 
@@ -29,10 +29,24 @@ export function useLampHolds(ha: LampHa, lights: HaLight[]) {
   // The 280 ms timer outlives renders: it must call the runAction of the moment.
   const haRef = useRef(ha);
   haRef.current = ha;
+  const [queue] = useState(lampQueue);
+  const holdsRef = useRef(holds);
+  holdsRef.current = holds;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const live = liveHolds(holds, lights, held.current, Date.now());
-    if (live !== holds) return setHolds(live);
+    if (live !== holds) {
+      // A released hold is not something a cancelled slide may bring back.
+      for (const id of Object.keys(holds)) if (!live[id]) delete sent.current[id];
+      return setHolds(live);
+    }
     const ends = Object.entries(holds).filter(([id]) => !held.current.has(id)).map(([, h]) => h.at + HOLD_MS);
     if (!ends.length) return;
     const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, Math.min(...ends) - Date.now()));
@@ -50,14 +64,19 @@ export function useLampHolds(ha: LampHa, lights: HaLight[]) {
       const id = req.entityId;
       const hold = ask(id, req.on, req.brightnessPct);
       sent.current[id] = hold;
-      void haRef.current.runAction(req).then((ok) => {
-        if (ok) return;
-        if (sent.current[id] === hold) delete sent.current[id];
-        setHolds((all) => dropHold(all, id, hold.seq));
-      });
-      for (const ms of REREAD_MS) setTimeout(() => haRef.current.revalidate(), ms);
+      queue(id, () =>
+        haRef.current.runAction(req).then((ok) => {
+          if (ok) return;
+          if (sent.current[id] === hold) delete sent.current[id];
+          setHolds((all) => dropHold(all, id, hold.seq));
+        }),
+      );
+      for (const ms of REREAD_MS)
+        setTimeout(() => {
+          if (mounted.current && holdsRef.current[id]) haRef.current.revalidate();
+        }, ms);
     },
-    [ask],
+    [ask, queue],
   );
 
   /** A cancelled slide: back to the last thing actually sent, if it still stands, else the feed. */
@@ -162,7 +181,7 @@ export function KioskLampGrid({ lamps, columns, errors }: { lamps: Lamps; column
           />
         ))}
       </div>
-      {/* Over the cell's bottom padding, so nothing moves. */}
+      {/* Over the heading row (board.css), so nothing moves. */}
       {failed && (
         <p role="alert" title={failed} className="sr-lamp-error text-bad" data-sr-tone="bad">
           {FAILED}
@@ -232,14 +251,15 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag }: LampKeyProps)
   const feedRef = useRef(feed);
   feedRef.current = feed;
 
-  // The key going away sends nothing and gives the real value back.
-  useEffect(
-    () => () => {
-      const g = gesture.current;
-      if (g && (g.phase !== "idle" || g.pending !== null)) feedRef.current({ type: "cancel" });
-    },
-    [],
-  );
+  // The key going away, or the lamp dropping out, sends nothing and gives the real value back.
+  // A disabled button may get no pointerup, which would leave the gesture stuck.
+  const stop = useCallback(() => {
+    if (gestureBusy(gesture.current)) feedRef.current({ type: "cancel" });
+  }, []);
+  useEffect(() => stop, [stop]);
+  useEffect(() => {
+    if (!light.available) stop();
+  }, [light.available, stop]);
 
   const pointer = (type: "move" | "up" | "cancel") => (e: PointerEvent<HTMLButtonElement>) => {
     if (type !== "move") return feed({ type, id: e.pointerId });

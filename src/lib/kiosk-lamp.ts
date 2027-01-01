@@ -1,5 +1,6 @@
 /* The Sunroom lamp key: what a finger on it means, what the key shows while it waits for Home Assistant,
-   when the tray light goes dark, and which colour a lamp is. No DOM and no clock: events and times come in. */
+   when the tray light goes dark, which colour a lamp is and the order writes leave in. No DOM; events and
+   times come in, and the one timer is the queue's stuck-send limit. */
 
 import type { HaLight } from "@/lib/types/ha";
 
@@ -90,6 +91,45 @@ export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, Gestu
     case "rest":
       return g.pending === null ? ignore : [{ ...g, pending: null }, [{ type: "write", pct: g.pending }]];
   }
+}
+
+/** A finger is on the key, or a slid level has not been sent: what a cancel has to undo. */
+export const gestureBusy = (g: Gesture | undefined) => !!g && (g.phase !== "idle" || g.pending !== null);
+
+/* ── one send at a time per light ───────────────────────────────────────── */
+
+/** A send that has not settled by now stops holding back the next one. */
+export const STUCK_MS = 5000;
+
+type Send = () => Promise<unknown>;
+
+/** Sends for one light leave in order, so a tap cannot overtake a slide. Only the newest waiting send is kept. */
+export function lampQueue() {
+  const lanes = new Map<string, { next?: Send }>();
+  return (id: string, send: Send) => {
+    const busy = lanes.get(id);
+    if (busy) {
+      busy.next = send;
+      return;
+    }
+    const lane: { next?: Send } = {};
+    lanes.set(id, lane);
+    const run = (job: Send) => {
+      let done = false;
+      const release = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(stuck);
+        const next = lane.next;
+        lane.next = undefined;
+        if (next) run(next);
+        else lanes.delete(id);
+      };
+      const stuck = setTimeout(release, STUCK_MS);
+      job().then(release, release);
+    };
+    run(send);
+  };
 }
 
 /* ── showing what was asked ─────────────────────────────────────────────── */

@@ -237,7 +237,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: inherit;
+  border-radius: var(--sr-radius-tray); /* its DOM parent is the bare group, so inherit is 0 */
   pointer-events: none;
   background: radial-gradient(25% 88% at var(--x) 62%, var(--lamp), color-mix(in srgb, var(--lamp) 55%, transparent) 48%, transparent);
   transition: opacity 240ms var(--sr-m-ease-out) var(--delay);
@@ -247,6 +247,12 @@
 }
 [data-kiosk-theme="sunroom"] .sr-lamp-glow[data-held] {
   transition: none;
+}
+/* One column: the fill already shows what is lit. */
+@media (max-width: 640px) {
+  [data-kiosk-theme="sunroom"] .sr-lamp-glow {
+    display: none;
+  }
 }
 [data-kiosk-theme="sunroom"] .sr-lamp {
   position: relative;
@@ -336,7 +342,7 @@
   margin-left: -1px;
   background: var(--sr-ink-dim);
   opacity: 0;
-  transition: transform 60ms var(--sr-m-ease-out), opacity 120ms;
+  transition: opacity 120ms;
 }
 [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] :is(.sr-lamp-fill, .sr-lamp-gripline) {
   transition: none;
@@ -349,9 +355,9 @@
 [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-tick {
   opacity: 0.5;
 }
+/* The grip rides 8 px behind the fill edge, so a resting tick reads as a second grip. */
 [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-tick[data-hit] {
-  transform: scaleY(2);
-  opacity: 1;
+  opacity: 0;
 }
 [data-kiosk-theme="sunroom"] .sr-lamp-text {
   position: relative;
@@ -367,6 +373,7 @@
 }
 [data-kiosk-theme="sunroom"] .sr-lamp[data-small] .sr-lamp-grip {
   bottom: 4px;
+  height: 12px; /* under the digits, never across them */
 }
 [data-kiosk-theme="sunroom"] .sr-lamp-level {
   font-size: 22px;
@@ -384,6 +391,7 @@
   background: var(--sr-key);
   box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
   font-size: 28px;
+  font-weight: 700;
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms var(--sr-m-ease-out);
@@ -392,15 +400,17 @@
   opacity: 1;
   transition-duration: 120ms;
 }
-/* One line in the cell's own bottom padding (12 px): an overlay, so nothing moves. */
+/* On the heading row, right of "Lights" (ends about 72 px in): an overlay, so nothing moves. */
 [data-kiosk-theme="sunroom"] .sr-lamp-error {
   position: absolute;
-  inset-inline: 18px;
-  bottom: 0;
+  top: 12px;
+  right: 12px;
+  max-width: calc(100% - 96px);
   overflow: hidden;
   background: var(--sr-tray); /* a lamp's light may run under it: keep the words on the checked ground */
-  font-size: 12px;
-  line-height: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -415,8 +425,7 @@
   [data-kiosk-theme="sunroom"] .sr-lamp-card[data-show] {
     transition: none;
   }
-  [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-grip,
-  [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-tick[data-hit] {
+  [data-kiosk-theme="sunroom"] .sr-lamp[data-drag] .sr-lamp-grip {
     transform: none;
   }
   /* One short fade, every lamp together. */
