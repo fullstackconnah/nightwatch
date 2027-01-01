@@ -228,8 +228,9 @@ describe("number face (Nunito)", () => {
     const got = Object.fromEntries([...css("tokens.css").matchAll(/--sr-type-(clock|reading|figure|meta): (\d+) /g)].map((m) => [m[1], m[2]]));
     assert.deepEqual(got, { clock: "900", reading: "800", figure: "800", meta: "700" });
   });
-  it("the board clock keeps weight 500 although it wears the reading style", () => {
-    assert.match(css("surface.css"), /\[data-hero="time"\] \{[^}]*font: var\(--sr-type-reading\);[^}]*font-weight: 500;/);
+  it("the board clock wears the reading style whole, 800 (T1)", () => {
+    assert.match(css("surface.css"), /\[data-hero="time"\] \{[^}]*font: var\(--sr-type-reading\);/);
+    assert.doesNotMatch(css("surface.css"), /\[data-mode="full"\] \[data-hero="time"\] \{[^}]*font-weight:/);
   });
   it("a face with no bold (Fragment Mono) is never faked bold: every number style site opts out of synthesis", () => {
     for (const f of ["surface.css", "overlays.css"]) {

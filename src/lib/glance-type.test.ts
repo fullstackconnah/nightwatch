@@ -105,3 +105,15 @@ describe("glance type is Sunroom only (C, D, H)", () => {
     assert.match(src("../components/kiosk/kiosk-surface.tsx"), /data-temp-hue=\{\(sr && hue\) \|\| undefined\}/);
   });
 });
+
+describe("board and night clocks (F, G)", () => {
+  it("the 10 pm clock wears fixed digit cells on Sunroom only; other themes keep their markup", () => {
+    const d = src("../components/kiosk/kiosk-display.tsx");
+    assert.match(d, /sr \? \(\s*<span data-sr-night-clock[^>]*>\s*\{night \? <ClockDigits time=\{night\.time\} \/>/);
+    assert.match(d, /<span className="font-mono tabular-nums leading-none text-ink text-6xl md:text-8xl">/);
+  });
+  it("132 px 900 on a large screen, in the night ink", () => {
+    assert.match(section(), /\[data-sr-night-clock\] \{[^}]*color: var\(--sr-night-clock-ink\);[^}]*font-weight: 900;[^}]*font-synthesis-weight: none;/);
+    assert.match(section(), /\[data-sr-night-clock\] \{[^}]*font: var\(--sr-type-clock-night\);/);
+  });
+});

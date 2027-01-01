@@ -124,11 +124,9 @@
   gap: var(--sr-space-1);
 }
 [data-kiosk-theme="sunroom"] [data-mode="full"] [data-hero="time"] {
-  /* The board clock wears the reading style; its own weight waits for the clock PR. */
   font: var(--sr-type-reading);
   font-synthesis-weight: none;
   letter-spacing: var(--sr-track-reading);
-  font-weight: 500;
 }
 [data-kiosk-theme="sunroom"] [data-mode="full"] [data-hero="date"] {
   display: block;
@@ -258,5 +256,19 @@
     font-size: 22px;
     line-height: 28px;
     font-weight: 700;
+  }
+}
+
+/* The 10 pm to 5 am clock. The weight holds at every size; 132 px where there is room. */
+[data-kiosk-theme="sunroom"] [data-sr-night-clock] {
+  color: var(--sr-night-clock-ink);
+  font-weight: 900;
+  font-synthesis-weight: none;
+}
+@media (min-width: 768px) and (min-height: 500px) {
+  [data-kiosk-theme="sunroom"] [data-sr-night-clock] {
+    font: var(--sr-type-clock-night);
+    font-synthesis-weight: none;
+    letter-spacing: var(--sr-track-clock-night);
   }
 }
