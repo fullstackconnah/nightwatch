@@ -54,3 +54,47 @@ test("an unknown stored font id is dropped on read, so the slot falls back to th
   assert.match(src, /isKioskFontId\(/);
   assert.match(src, /KIOSK_FONT_IDS\.has\(v as KioskFontId\)/);
 });
+
+// kiosk-fonts.ts imports through "@/", which node can't resolve, so the registry is read as text.
+const registry = () => {
+  const src = read("./kiosk-fonts.ts");
+  const table = src.slice(src.indexOf("export const DEFAULT_THEME_FONTS"), src.indexOf("const STORAGE_KEY"));
+  return {
+    fonts: [...src.matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)", kind: "(\w+)", cssVar: (['"])(.+?)\4 \},/g)].map((m) => ({ id: m[1], label: m[2], kind: m[3] as "sans" | "serif" | "mono", cssVar: m[5] })),
+    defaults: Object.fromEntries([...table.matchAll(/^ {2}(\w+): \{ sans: "([a-z-]+)", mono: "([a-z-]+)" \},/gm)].map((m) => [m[1], `${m[2]} ${m[3]}`])),
+  };
+};
+
+test("Sunroom's default number face is nunito, and no other theme's default changed", () => {
+  assert.deepEqual(registry().defaults, {
+    default: "system-sans system-mono",
+    terminal: "terminal terminal",
+    journal: "system-sans journal",
+    lounge: "system-sans lounge",
+    folio: "folio-sans folio-mono",
+    slate: "slate-serif slate-mono",
+    sunroom: "sunroom-sans nunito",
+    aerogel: "aerogel-sans aerogel-mono",
+    bulletin: "bulletin-sans bulletin-serif",
+    understory: "understory-sans understory-serif",
+    duotone: "system-sans duotone-serif",
+    cinderblock: "cinder-sans cinder-mono",
+    aurora: "aurora-sans aurora-mono",
+    chrome: "chrome-sans aerogel-mono",
+    neon: "system-sans neon-mono",
+    pixel: "system-sans pixel-mono",
+  });
+});
+
+test("Sunroom's number row leads with Nunito, its default, and still offers Red Hat Mono", () => {
+  const { fonts, defaults } = registry();
+  const [row] = fontRows(fonts, "mono", defaults.sunroom.split(" ")[1]);
+  assert.equal(row.options[0].id, "nunito");
+  assert.ok(row.options.some((o) => o.id === "sunroom-mono"));
+});
+
+test("Sunroom's CSS number fallback is the Nunito entry's own stack", () => {
+  const css = read("../app/globals.css");
+  const block = css.slice(css.indexOf("--font-sans: var(--font-t-sunroom-sans)")).slice(0, 200);
+  assert.equal(block.match(/--font-mono: ([^;]+);/)?.[1], registry().fonts.find((f) => f.id === "nunito")?.cssVar);
+});

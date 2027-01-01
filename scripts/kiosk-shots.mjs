@@ -3826,7 +3826,7 @@ function tfRecord(check, state, rows, need) {
 }
 for (const [check, init, sansVar, monoVar, tag] of [
   ["check1", TF_OVERRIDE, "--font-t-lexend", "--font-t-roboto-mono", "override"],
-  ["check2", null, "--font-t-sunroom-sans", "--font-t-sunroom-mono", "default"],
+  ["check2", null, "--font-t-sunroom-sans", "--font-t-nunito", "default"],
 ]) {
   const probes = [...TF_SANS.split(", ").map((sel) => ({ sel, cssVar: sel.includes("clock") ? monoVar : sansVar, alsoVar: sel === ".microlabel" ? monoVar : null })), ...TF_MONO.split(", ").filter((s) => !s.includes("clock")).map((sel) => ({ sel, cssVar: monoVar }))];
   const shoot = (page, name) => (tag === "override" ? page.screenshot({ path: join(OUT_DIR, `typeface-sunroom-${name}-1024x768.png`) }) : null);

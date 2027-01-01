@@ -404,7 +404,7 @@
     "fonts": [],
     "families": {
       "sans": "'Quicksand', ui-rounded, system-ui, sans-serif",
-      "mono": "'Red Hat Mono', ui-monospace, monospace"
+      "mono": "'Nunito', ui-rounded, sans-serif"
     },
     "groups": [
       {
@@ -424,7 +424,7 @@
             "name": "reading",
             "fontSize": "56px",
             "lineHeight": 1,
-            "fontWeight": 500,
+            "fontWeight": 800,
             "letterSpacing": "-0.02em",
             "sample": "23.5°",
             "usage": "A live reading the room reports: current temperature, outside temperature. Never rolls."
@@ -433,7 +433,7 @@
             "name": "figure",
             "fontSize": "40px",
             "lineHeight": 1,
-            "fontWeight": 600,
+            "fontWeight": 800,
             "letterSpacing": "-0.01em",
             "sample": "22.5",
             "usage": "A value the person sets: the climate target in its odometer reel, in `accent`."
@@ -442,7 +442,7 @@
             "name": "meta",
             "fontSize": "16px",
             "lineHeight": "20px",
-            "fontWeight": 500,
+            "fontWeight": 700,
             "letterSpacing": "0",
             "sample": "cpu 14%  ·  up 12d",
             "usage": "Measurements in small type: the server line, units, timer remainders."

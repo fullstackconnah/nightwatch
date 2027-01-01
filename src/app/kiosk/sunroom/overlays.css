@@ -40,6 +40,7 @@
 /* Mono meta (percent, time, state word). */
 [data-kiosk-theme="sunroom"] :where([data-sr-face]) .font-mono:is(.text-xs, .text-2xs) {
   font: var(--sr-type-meta);
+  font-synthesis-weight: none;
   letter-spacing: var(--sr-track-meta);
 }
 /* Dialogs share one inner padding (F7). */

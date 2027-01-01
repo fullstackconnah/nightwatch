@@ -153,7 +153,7 @@ export const KIOSK_FONT_MAP: Record<KioskFontId, KioskFontOption> = Object.fromE
  *   lounge      → globals.css:489-491 (sans unset), :492 (mono = var(--font-t-lounge)).
  *   folio       → globals.css:522 (sans), :523 (mono).
  *   slate       → globals.css:551 (sans), :552 (mono).
- *   sunroom     → globals.css:633 (sans), :634 (mono).
+ *   sunroom     → globals.css:986 (sans), :987 (mono = var(--font-t-nunito), a rounded sans in the number slot).
  *   aerogel     → globals.css:910 (sans), :911 (mono).
  *   bulletin    → globals.css:953 (sans), :954 (mono = var(--font-t-bulletin-serif) —
  *                 Instrument Serif in the mono slot, by design; see :935-936).
@@ -175,7 +175,7 @@ export const DEFAULT_THEME_FONTS: Record<KioskTheme, { sans: KioskFontId; mono: 
   lounge: { sans: "system-sans", mono: "lounge" },
   folio: { sans: "folio-sans", mono: "folio-mono" },
   slate: { sans: "slate-serif", mono: "slate-mono" },
-  sunroom: { sans: "sunroom-sans", mono: "sunroom-mono" },
+  sunroom: { sans: "sunroom-sans", mono: "nunito" },
   aerogel: { sans: "aerogel-sans", mono: "aerogel-mono" },
   bulletin: { sans: "bulletin-sans", mono: "bulletin-serif" },
   understory: { sans: "understory-sans", mono: "understory-serif" },

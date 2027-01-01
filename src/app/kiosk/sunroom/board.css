@@ -141,6 +141,7 @@
   display: inline-grid;
   overflow: clip;
   vertical-align: baseline;
+  text-align: center;
 }
 
 /* ---------- Keys outside the board: radar, dock, downloads and alerts ---------- */
