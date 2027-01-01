@@ -628,7 +628,7 @@ console.log(JSON.stringify(out));`], { cwd: process.cwd(), maxBuffer: 32 * 1024 
     const pairs = [];
     for (const [g, bg] of Object.entries(grounds)) for (const fg of ["ink", "inkDim", "inkFaint", "accent", "ok", "warn", "bad"]) pairs.push([`${fg} on ${g}`, p[fg], bg, AA]);
     const lit = over(p.sunlit, grounds.key, Number(p.onRest));
-    pairs.push(["ink on lit key", p.ink, lit, AA], ["dot on lit key", p.ink, lit, 3]);
+    pairs.push(["ink on lit key", p.ink, lit, AA], ["dot on lit key", p.ink, lit, 3], ["bad on lit key", p.bad, lit, AA]);
     for (const [name, fg, bg, need] of pairs) {
       const ratio = contrast(fg, bg);
       if (!worst[name] || ratio < worst[name].ratio) worst[name] = { ratio, need, label };

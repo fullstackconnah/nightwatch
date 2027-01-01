@@ -381,15 +381,14 @@ function ServerLine({ mode, registerRef, hideRunning }: { mode: KioskViewMode; r
   const breathing = health.status === "ready";
   return full ? (
     <div ref={registerRef} className="flex items-center gap-1.5 font-mono text-xs text-ink-dim">
-      {!hideRunning && (
-        <>
+      {/* Hidden, not removed: the node keeps its size for the view change. */}
+      <span className={hideRunning ? (health.status === "ready-stale" ? "hidden" : "invisible flex items-center gap-1.5") : "contents"}>
           <span className="dot dot-running" aria-hidden />
           <span data-sr-live>{health.data.running}</span>
           <span className={cn("microlabel", breathing && "kiosk-breathe")} data-sr-tone={breathing ? "ok" : undefined}>
             running
           </span>
-        </>
-      )}
+      </span>
       {health.status === "ready-stale" && <StaleTag />}
     </div>
   ) : (

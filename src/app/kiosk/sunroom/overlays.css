@@ -126,6 +126,7 @@
 }
 /* Pulled above its top, the sheet carries its own background down: no dimmed board under it. The body scrolls itself, so the face need not clip. */
 [data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] [data-sr-face] {
+  position: relative;
   overflow: visible;
 }
 [data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] [data-sr-face]::after {

@@ -24,6 +24,10 @@
   padding-left: 18px;
 }
 
+[data-kiosk-theme="sunroom"] [data-mode="full"].kiosk-hdr-grid {
+  border-radius: var(--sr-radius-tray);
+}
+
 /* ---------- Headings: ink, sentence case ---------- */
 [data-kiosk-theme="sunroom"] .grid-cols-12 .panel h2.microlabel:not([role="dialog"] *) {
   color: var(--sr-ink);
@@ -45,7 +49,8 @@
 [data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn, .sr-face):not([role="dialog"] *) {
   border-radius: var(--sr-radius-key);
 }
-[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):active:not(:disabled) {
+[data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):active:not(:disabled),
+[data-kiosk-theme="sunroom"] .grid-cols-12 button:active:not(:disabled) > .sr-face:not([role="dialog"] *) {
   transform: translate(var(--sr-press-x), max(2px, var(--sr-press-y)));
 }
 
@@ -96,8 +101,7 @@
 /* The digit reel's baseline is its first digit's, not its bottom edge (an overflow-hidden inline-block sits low). */
 [data-kiosk-theme="sunroom"] .kiosk-reel-window {
   display: inline-grid;
-  overflow: visible;
-  clip-path: inset(0);
+  overflow: clip;
   vertical-align: baseline;
 }
 
@@ -105,17 +109,34 @@
 [data-kiosk-theme="sunroom"] [data-sr-radar],
 [data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button,
 [data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *) {
-  background: var(--sr-key);
-  border-color: transparent;
   border-radius: var(--sr-radius-md);
   box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
+}
+/* background-color only: a running timer's tint is a gradient on top, and an alert's severity colour is left alone. */
+[data-kiosk-theme="sunroom"] [data-sr-radar],
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button:not([class*="bg-bad"], [class*="bg-warn"]),
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *):not([class*="bg-bad"], [class*="bg-warn"]) {
+  background-color: var(--sr-key);
+}
+[data-kiosk-theme="sunroom"] [data-sr-radar],
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button.border-line,
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *).border-line {
+  border-color: transparent;
+}
+/* The keys' own shadow replaces the utility focus ring, so they take the DS outline. */
+[data-kiosk-theme="sunroom"] [data-sr-radar]:focus-visible,
+[data-kiosk-theme="sunroom"] [data-rain-zone="dock"] button:focus-visible,
+[data-kiosk-theme="sunroom"] [data-rain-zone="corner"] button:not([data-sr-face] *):focus-visible,
+[data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press:focus-visible {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 3px;
 }
 [data-kiosk-theme="sunroom"] [data-sr-radar] {
   border-radius: var(--sr-radius-key);
 }
 /* Flat buttons in sheets and the timer presets are raised too; disabled ones are flat and legible, never faded. */
 [data-kiosk-theme="sunroom"] [data-sr-overlay="sheet"] button.kiosk-press.border:not(.sr-btn, .sr-chip) {
-  background: var(--sr-key);
+  background-color: var(--sr-key);
   border-color: transparent;
   border-radius: var(--sr-radius-md);
   box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
@@ -146,7 +167,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):active:not(:disabled) {
+  [data-kiosk-theme="sunroom"] .grid-cols-12 :is(button.sr-chip, button.sr-btn):not([role="dialog"] *):active:not(:disabled),
+  [data-kiosk-theme="sunroom"] .grid-cols-12 button:active:not(:disabled) > .sr-face:not([role="dialog"] *) {
     transform: none;
   }
   [data-kiosk-theme="sunroom"] [data-sr-radar]:active:not(:disabled),
