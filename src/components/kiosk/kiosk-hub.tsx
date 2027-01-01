@@ -888,7 +888,7 @@ export function KioskHub({ today }: { today: ReactNode }) {
           id={open.id}
           from={open.from}
           down={data?.status !== "ok"}
-          failed={!!ha.actionErrors[open.id]}
+          errors={ha.actionErrors}
           onPick={pick}
           onClose={closeSheet}
         />

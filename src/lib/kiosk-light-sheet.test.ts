@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LAMP_LEVELS, lampGesture, lampStatus, levelLit, type Gesture, type GestureEvent } from "./kiosk-lamp.ts";
+import * as lamp from "./kiosk-lamp.ts";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
 const noComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -75,11 +76,12 @@ describe("G to L: the sheet in the source", () => {
   it("L: one failure is announced once, whether the sheet opens or closes during it", () => {
     // Board: the role is fixed when a lamp's line first appears; a different lamp's line is a new one.
     assert.match(noComments(read("src/components/kiosk/kiosk-light-tile.tsx")), /<LampFailed key=\{failed\.entityId\}/);
-    // Sheet: quiet for a failure already showing when this lamp's view opened, until it clears.
+    // Sheet: quiet for a failure the board or the sheet has already announced, until it clears.
     const sheet = noComments(read("src/components/kiosk/kiosk-light-sheet.tsx"));
-    assert.match(sheet, /<SheetStatus key=\{id\}/);
-    assert.match(sheet, /const \[old, setOld\] = useState\(failed\);\s*if \(old && !failed\) setOld\(false\);/);
-    assert.match(sheet, /quiet=\{old\}/);
+    assert.match(sheet, /<LampFailed key=\{failedId\}/);
+    assert.match(sheet, /useState\(\(\) => ids\.filter\(\(i\) => errors\[i\]\)\.slice\(0, 1\)\)/);
+    assert.match(sheet, /if \(heard\.some\(\(i\) => !errors\[i\]\)\) setHeard/);
+    assert.match(sheet, /quiet=\{heard\.includes\(failedId\)\}/);
   });
   it("D: the key of an unavailable lamp stays a live button", () => {
     const tile = noComments(read("src/components/kiosk/kiosk-light-tile.tsx"));
@@ -91,5 +93,52 @@ describe("G to L: the sheet in the source", () => {
     assert.match(hub, /aria-label="Adjust lights"/);
     assert.match(hub, /<KioskBoard[\s\S]*?\/>\s*\{[\s\S]*?<KioskLightSheet/);
     assert.match(hub, /useLampHolds\(ha, known\.current\)/);
+  });
+});
+
+describe("fix round 1", () => {
+  const sheet = () => noComments(read("src/components/kiosk/kiosk-light-sheet.tsx"));
+  const tile = () => noComments(read("src/components/kiosk/kiosk-light-tile.tsx"));
+  it("S1: a drop-out drops the waiting write and lets go of the grab and the hold", () => {
+    assert.match(sheet(), /if \(disabled\) \{\s*drop\(\);\s*release\(\);/);
+  });
+  it("S2: the open lamp's failure first, otherwise the first lamp with one", () => {
+    const err = { "light.b": "x", "light.c": "y" };
+    const ids = ["light.a", "light.b", "light.c"];
+    assert.equal(lamp.sheetFailure(ids, err, "light.c"), "light.c");
+    assert.equal(lamp.sheetFailure(ids, err, "light.a"), "light.b");
+    assert.equal(lamp.sheetFailure(ids, {}, "light.a"), undefined);
+  });
+  it("S2: the board is quiet under any open sheet", () => {
+    assert.match(tile(), /quiet=\{openId !== undefined\}/);
+  });
+  it("S3: the finger's place on the bar, the thumb's centre under it", () => {
+    // Bar from 100 to 312: the 12 px thumb's centre runs 106 to 306.
+    assert.equal(lamp.barPct(106, 100, 212), 1);
+    assert.equal(lamp.barPct(306, 100, 212), 100);
+    assert.equal(lamp.barPct(0, 100, 212), 1);
+    assert.equal(lamp.barPct(900, 100, 212), 100);
+    assert.equal(lamp.barPct(206, 100, 212), 51);
+    assert.equal(lamp.barPct(100, 100, 0), null);
+  });
+  it("S3: the bar takes the pointer, the input does not", () => {
+    for (const part of [/className="sr-dimmer-bar"/, /setPointerCapture/, /e\.button !== 0/, /onLostPointerCapture/, /barPct\(/]) assert.match(sheet(), part);
+    const css = noComments(read("src/app/kiosk/sunroom/controls.css"));
+    assert.match(css, /\.sr-dimmer-bar \{[^}]*touch-action: none/);
+    assert.match(css, /input\.sr-dimmer \{[^}]*pointer-events: none/);
+  });
+  it("6: a mousedown on the backdrop takes no focus", () => {
+    assert.match(sheet(), /onMouseDown=\{\(e\) => \{\s*if \(e\.target === e\.currentTarget\) e\.preventDefault\(\);/);
+  });
+  it("N3 and N4: focus falls back to Adjust, and leaves a disabled control", () => {
+    assert.match(sheet(), /querySelector<HTMLElement>\(from\) \?\? document\.querySelector<HTMLElement>\("\[data-lamp-adjust\]"\)/);
+    assert.match(sheet(), /matches\(":disabled"\)/);
+  });
+  it("N1: no sheet over another overlay", () => {
+    assert.match(tile(), /querySelector\('\[data-sr-overlay\]'\)\) onOpen/);
+  });
+  it("N2: only the trouble text is announced", () => {
+    assert.match(sheet(), /<span role="status">\{trouble\}<\/span>/);
+    assert.doesNotMatch(sheet(), /<p role="status"/);
   });
 });

@@ -143,7 +143,7 @@ interface GridProps {
   columns: string;
   errors: Record<string, string>;
   onOpen: (id: string) => void;
-  /** The lamp whose sheet is open: its failure is announced there, not here. */
+  /** The lamp whose sheet is open. While one is, failures are announced there, not here. */
   openId?: string;
 }
 
@@ -213,7 +213,7 @@ export function KioskLampGrid({ lamps, columns, errors, onOpen, openId }: GridPr
         ))}
       </div>
       {/* Over the heading row (board.css), so nothing moves. */}
-      {failed && <LampFailed key={failed.entityId} name={failed.name} quiet={failed.entityId === openId} className="sr-lamp-error" />}
+      {failed && <LampFailed key={failed.entityId} name={failed.name} quiet={openId !== undefined} className="sr-lamp-error" />}
     </>
   );
 }
@@ -252,8 +252,8 @@ function LampKey({ light, height, paint, lastPct, lamps, onDrag, onOpen }: LampK
     if (next.phase !== "down" || !next.still) press.current?.();
     for (const effect of effects) {
       if (effect.type === "open") {
-        // A takeover that arrived during the hold cancels it.
-        if (!document.querySelector('[data-sr-overlay="takeover"]')) onOpen(id);
+        // Another overlay that arrived during the hold cancels it.
+        if (!document.querySelector('[data-sr-overlay]')) onOpen(id);
       } else if (effect.type === "ask") {
         setTouched(null);
         lamps.ask(id, true, effect.pct);

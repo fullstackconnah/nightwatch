@@ -112,6 +112,15 @@ export function lampGesture(g: Gesture = IDLE, e: GestureEvent): [Gesture, Gestu
 }
 
 /** A finger is on the key, or a slid level has not been sent: what a cancel has to undo. */
+/** The level under the finger on the sheet's bar. The 12 px thumb's centre runs from 6 px in to 6 px short. */
+export function barPct(x: number, left: number, width: number): number | null {
+  if (width <= 12) return null;
+  return 1 + Math.round(Math.max(0, Math.min(1, (x - left - 6) / (width - 12))) * 99);
+}
+
+/** The failure the sheet shows: the open lamp's, otherwise the first lamp with one. */
+export const sheetFailure = (ids: string[], errors: Record<string, string>, openId: string) => (errors[openId] ? openId : ids.find((id) => errors[id]));
+
 export const gestureBusy = (g: Gesture | undefined) => !!g && (g.phase !== "idle" || g.pending !== null);
 
 /* ── one send at a time per light ───────────────────────────────────────── */

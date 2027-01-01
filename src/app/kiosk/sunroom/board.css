@@ -419,6 +419,8 @@
 [data-kiosk-theme="sunroom"] .sr-lamp-adjust > .sr-face {
   position: absolute;
   inset: 5px 0;
+  width: auto; /* .sr-face is a 40 px disc (controls.css); here the plate spans the target */
+  height: auto;
   display: grid;
   place-items: center;
   font: var(--sr-type-micro);

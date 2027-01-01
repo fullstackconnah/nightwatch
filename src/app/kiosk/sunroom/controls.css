@@ -452,8 +452,19 @@
   height: var(--sr-hit);
   margin: 0;
   background: transparent;
-  touch-action: pan-y;
+  pointer-events: none; /* the bar takes the finger; the input is for the keyboard and VoiceOver */
   outline: none;
+}
+[data-kiosk-theme="sunroom"] .sr-dimmer-bar {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: var(--sr-radius-key);
+}
+[data-kiosk-theme="sunroom"] .sr-dimmer-bar:has(:focus-visible) {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 3px;
 }
 [data-kiosk-theme="sunroom"] input.sr-dimmer:disabled {
   opacity: 1;
@@ -490,14 +501,6 @@
   border: 0;
   border-radius: var(--sr-radius-full);
   background: var(--sr-ink);
-}
-[data-kiosk-theme="sunroom"] input.sr-dimmer:focus-visible::-webkit-slider-thumb {
-  outline: 3px solid var(--sr-focus);
-  outline-offset: 3px;
-}
-[data-kiosk-theme="sunroom"] input.sr-dimmer:focus-visible::-moz-range-thumb {
-  outline: 3px solid var(--sr-focus);
-  outline-offset: 3px;
 }
 
 /* ---------- ClimateTile: a pane with a static wash; heating and cooling add the working glow ---------- */

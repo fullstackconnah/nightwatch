@@ -4,13 +4,13 @@
    a lamp key or by "Adjust"; KioskHub owns it, so it stays up while Home Assistant is away. The shell is the timers and
    auto-off sheet; the write rules are the key's own (lampGesture) through the same useLampHolds. */
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { X } from "lucide-react";
 import { KioskPortal } from "@/components/kiosk/kiosk-overlay-host";
 import { SunSheetGrabber, slideSheetOut } from "@/components/kiosk/kiosk-sheet-grabber";
 import { SunCatch, SunSwitchTrack, aimCatch } from "@/components/kiosk/kiosk-sun-catch";
 import { LampFailed, UNKNOWN_PAINT, WRITE_AFTER_MS, paintVars, type Lamps } from "@/components/kiosk/kiosk-light-tile";
-import { LAMP_LEVELS, gestureBusy, lampGesture, lampStatus, levelLit, type Gesture, type GestureEvent } from "@/lib/kiosk-lamp";
+import { LAMP_LEVELS, barPct, gestureBusy, lampGesture, lampStatus, levelLit, sheetFailure, type Gesture, type GestureEvent } from "@/lib/kiosk-lamp";
 import type { HaLight } from "@/lib/types/ha";
 
 const CHIP = "sr-chip sr-chip-sm kiosk-press flex h-11 min-w-11 max-w-full items-center justify-center rounded-md border border-line px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-accent";
@@ -23,12 +23,12 @@ interface Props {
   from: string;
   /** Home Assistant is not answering: the last known state stays, nothing can be sent. */
   down: boolean;
-  failed: boolean;
+  errors: Record<string, string>;
   onPick: (id: string) => void;
   onClose: () => void;
 }
 
-export function KioskLightSheet({ lamps, id, from, down, failed, onPick, onClose }: Props) {
+export function KioskLightSheet({ lamps, id, from, down, errors, onPick, onClose }: Props) {
   const { shown } = lamps;
   const light = shown.find((l) => l.entityId === id)!;
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -39,12 +39,13 @@ export function KioskLightSheet({ lamps, id, from, down, failed, onPick, onClose
 
   useEffect(() => {
     dialogRef.current?.focus();
-    return () => document.querySelector<HTMLElement>(from)?.focus();
+    // The opener can be gone (its lamp dropped out): the Adjust key stands in.
+    return () => (document.querySelector<HTMLElement>(from) ?? document.querySelector<HTMLElement>("[data-lamp-adjust]"))?.focus();
   }, [from]);
   // A control that goes disabled drops focus to <body>, where Escape and the Tab trap no longer hear it.
   useEffect(() => {
     const box = dialogRef.current;
-    if (box && !box.contains(document.activeElement)) box.focus();
+    if (box && (!box.contains(document.activeElement) || document.activeElement?.matches(":disabled"))) box.focus();
   }, [down, light.available, id]);
 
   function requestClose(v?: number) {
@@ -85,6 +86,10 @@ export function KioskLightSheet({ lamps, id, from, down, failed, onPick, onClose
         onPointerDown={(e) => {
           fromBackdrop.current = e.target === e.currentTarget;
           if (fromBackdrop.current) e.preventDefault();
+        }}
+        // After a hold, the release sends a mousedown here with no pointerdown: it would move focus to <body>.
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) e.preventDefault();
         }}
         onClick={(e) => {
           if (fromBackdrop.current && e.target === e.currentTarget) requestClose();
@@ -127,7 +132,7 @@ export function KioskLightSheet({ lamps, id, from, down, failed, onPick, onClose
                 ))}
               </div>
             )}
-            <SheetStatus key={id} failed={failed} name={light.name} status={trouble ?? lampStatus(light)} />
+            <SheetStatus lamps={shown} errors={errors} id={id} trouble={trouble} status={lampStatus(light)} />
             <LampControls key={id} lamps={lamps} light={light} disabled={trouble !== null} flush={flush} />
           </div>
         </div>
@@ -136,15 +141,22 @@ export function KioskLightSheet({ lamps, id, from, down, failed, onPick, onClose
   );
 }
 
-/** Keyed by lamp. A failure already showing when its view opened was announced by the board. */
-function SheetStatus({ failed, name, status }: { failed: boolean; name: string; status: string }) {
-  const [old, setOld] = useState(failed);
-  if (old && !failed) setOld(false);
-  return failed ? (
-    <LampFailed name={name} quiet={old} className="sr-lamp-line" />
+/** One failure line at a time, and each failure is announced once. */
+function SheetStatus({ lamps, errors, id, trouble, status }: { lamps: HaLight[]; errors: Record<string, string>; id: string; trouble: string | null; status: string }) {
+  const ids = lamps.map((l) => l.entityId);
+  const failedId = sheetFailure(ids, errors, id);
+  // Already announced: at first the one the board's line was showing, then each one shown here, until it clears.
+  const [heard, setHeard] = useState(() => ids.filter((i) => errors[i]).slice(0, 1));
+  if (heard.some((i) => !errors[i])) setHeard(heard.filter((i) => errors[i]));
+  useEffect(() => {
+    if (failedId && !heard.includes(failedId)) setHeard([...heard, failedId]);
+  }, [failedId, heard]);
+  return failedId ? (
+    <LampFailed key={failedId} name={lamps.find((l) => l.entityId === failedId)!.name} quiet={heard.includes(failedId)} className="sr-lamp-line" />
   ) : (
-    <p role="status" className="text-ink">
-      {status}
+    <p className="text-ink">
+      <span role="status">{trouble}</span>
+      {trouble === null && status}
     </p>
   );
 }
@@ -181,7 +193,10 @@ function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: 
   const drop = () => {
     if (gestureBusy(gesture.current)) feedRef.current({ type: "cancel" });
   };
+  /** The pointer dragging the bar and the level it last showed: moves can outrun a render. */
+  const finger = useRef<{ id: number; pct: number | null } | null>(null);
   const release = () => {
+    finger.current = null;
     setGrab(null);
     lamps.setHeld(id, false);
   };
@@ -195,13 +210,31 @@ function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (disabled) drop();
+    if (disabled) {
+      drop();
+      release();
+    }
   }, [disabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const seen = lamps.seen.get(id);
   const level = light.on ? (light.brightnessPct ?? seen?.pct ?? 100) : null;
   const pct = grab ? grab.pct : level;
   const word = pct === null ? "Off" : `${pct}%`;
+
+  // The bar, not the input, takes the finger: iPadOS may start a native range drag only from the thumb.
+  const slide = (e: PointerEvent<HTMLDivElement>) => {
+    const last = finger.current;
+    if (e.pointerId !== last?.id) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const next = barPct(e.clientX, box.left, box.width);
+    if (next === null) return;
+    setGrab({ pct: next });
+    if (next !== last.pct) feed({ type: "key", pct: next });
+    last.pct = next;
+  };
+  const letGo = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId === finger.current?.id) release();
+  };
 
   return (
     <>
@@ -229,40 +262,45 @@ function LampControls({ lamps, light, disabled, flush }: { lamps: Lamps; light: 
             </h3>
             <span className="text-sm tabular-nums text-ink">{word}</span>
           </div>
-          <input
-            type="range"
-            className="sr-dimmer"
-            min={1}
-            max={100}
-            step={1}
-            value={pct ?? 1}
-            disabled={disabled}
-            aria-label="Brightness"
-            aria-valuetext={pct === null ? "Off" : `${pct} percent`}
-            style={
-              {
-                ...paintVars(seen?.paint ?? UNKNOWN_PAINT),
-                // Ends under the middle of the 12 px thumb; off is empty.
-                "--dim-fill": pct === null ? "0%" : `calc(6px + (100% - 12px) * ${((pct - 1) / 99).toFixed(4)})`,
-              } as CSSProperties
-            }
-            onPointerDown={() => {
-              setGrab({ pct: level });
+          <div
+            className="sr-dimmer-bar"
+            onPointerDown={(e) => {
+              if (disabled || e.button !== 0 || finger.current !== null) return;
+              finger.current = { id: e.pointerId, pct: level };
+              e.currentTarget.setPointerCapture(e.pointerId);
               lamps.setHeld(id, true);
+              slide(e);
             }}
-            onPointerUp={release}
-            onPointerCancel={() => {
-              // The sheet took the swipe for scrolling.
-              drop();
-              release();
-            }}
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              if (grab) setGrab({ pct: next });
-              feed({ type: "key", pct: next });
-            }}
-          />
-          <div className="flex flex-wrap gap-2">
+            onPointerMove={slide}
+            onPointerUp={letGo}
+            onPointerCancel={letGo}
+            onLostPointerCapture={letGo}
+          >
+            <input
+              type="range"
+              className="sr-dimmer"
+              min={1}
+              max={100}
+              step={1}
+              value={pct ?? 1}
+              disabled={disabled}
+              aria-label="Brightness"
+              aria-valuetext={pct === null ? "Off" : `${pct} percent`}
+              style={
+                {
+                  ...paintVars(seen?.paint ?? UNKNOWN_PAINT),
+                  // Ends under the middle of the 12 px thumb; off is empty.
+                  "--dim-fill": pct === null ? "0%" : `calc(6px + (100% - 12px) * ${((pct - 1) / 99).toFixed(4)})`,
+                } as CSSProperties
+              }
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                if (grab) setGrab({ pct: next });
+                feed({ type: "key", pct: next });
+              }}
+            />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
             {LAMP_LEVELS.map(([name, to]) => (
               <button
                 key={name}
