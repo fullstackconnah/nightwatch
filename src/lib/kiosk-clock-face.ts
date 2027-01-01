@@ -145,6 +145,8 @@ const em = (units: number) => `${units / EM}em`;
 
 export function faceRowStyle(face: DrawnClockFaceId, form: FaceForm): Style {
   const box: Style = { display: "flow-root", whiteSpace: "nowrap", letterSpacing: 0 };
+  // Upright's line is taller than 1em at the smaller resting sizes; surface.css holds the difference.
+  if (form === "glance") Object.assign(box, { boxSizing: "content-box", paddingBlock: "var(--sr-face-pad)" });
   if (form !== "board") return { ...box, lineHeight: 0, height: `${ratio(face, form)}em` };
   const row = `${BOARD_ROW}px`;
   return { ...box, lineHeight: row, height: row, ...(smallOnBoard(face) && { fontSize: `${BOARD_SMALL_FONT}px` }) };
