@@ -75,6 +75,8 @@ export interface WeatherSun {
    *  and swings fastest near solar noon), so callers should NOT extrapolate
    *  it between fetches the way they do the hour angle. */
   azimuthDeg?: number;
+  /** The same position 15 min ahead, so the client can interpolate between fetches. */
+  next?: { elevationDeg: number; azimuthDeg: number };
 }
 
 /** 15-minute precipitation nowcast (next ~90 min) plus a 12-hour probability
@@ -352,6 +354,7 @@ function solarPosition(
  *  keeps `progress01` correct without a timezone library. */
 function buildSun(cfg: DisplayConfig, currentIso: string | null, sunriseIso: string | null, sunsetIso: string | null, now = new Date(clock()), elapsedMs = 0): WeatherSun {
   const { elevationDeg, hourAngleDeg, azimuthDeg } = solarPosition(now, cfg.lat, cfg.lon);
+  const ahead = solarPosition(new Date(now.getTime() + 15 * 60_000), cfg.lat, cfg.lon);
   const rising = hourAngleDeg < 0;
 
   let phase: WeatherSun["phase"];
@@ -371,7 +374,7 @@ function buildSun(cfg: DisplayConfig, currentIso: string | null, sunriseIso: str
     }
   }
 
-  return { elevationDeg, phase, progress01, hourAngleDeg, azimuthDeg };
+  return { elevationDeg, phase, progress01, hourAngleDeg, azimuthDeg, next: { elevationDeg: ahead.elevationDeg, azimuthDeg: ahead.azimuthDeg } };
 }
 
 // --- rain nowcast + summary microcopy ----------------------------------------
@@ -544,21 +547,28 @@ export async function getWeather(): Promise<WeatherResponse> {
     else if (lastForecast && lastForecast.key === key && clock() - lastForecast.at < AIR_STALE_MS) return staleForecast(cfg, lastForecast);
     return f;
   }), good ?? airP]);
-  return w.status === "ok" ? { ...w, air } : w;
+  if (w.status !== "ok") return w;
+  // A cached forecast can be 10 min old; the sun is cheap, so every reply carries the sun for now.
+  const sun = lastForecast && lastForecast.key === key ? sunNow(cfg, lastForecast) : w.sun;
+  return { ...w, sun, air };
+}
+
+/** The sun for now over a forecast fetched earlier: today's sunrise and sunset, and the feed's clock moved on by the elapsed time. */
+function sunNow(cfg: DisplayConfig, last: NonNullable<typeof lastForecast>): WeatherSun {
+  const today = localDateString(cfg.timezone, new Date(clock()));
+  const day = last.w.days.find((d) => d.date === today) ?? last.w.days[0]; // days[0] is yesterday after midnight
+  return buildSun(cfg, last.nowIso, day?.sunrise ?? null, day?.sunset ?? null, new Date(clock()), clock() - last.at);
 }
 
 /** The cached forecast for a failed refresh: sun for now, and only the nowcast buckets still ahead (minutesFromNow re-based, summary rebuilt). */
 function staleForecast(cfg: DisplayConfig, last: NonNullable<typeof lastForecast>): WeatherOk {
-  const elapsedMs = clock() - last.at;
-  const elapsedMin = elapsedMs / 60000;
+  const elapsedMin = (clock() - last.at) / 60000;
   // A 15-min bucket stays while it still covers now; it re-bases to 0 like the fresh path's current bucket.
   const points = last.points.filter((p) => p.minutesFromNow + 15 > elapsedMin).map((p) => ({ ...p, minutesFromNow: Math.max(0, Math.round(p.minutesFromNow - elapsedMin)) }));
   const { w } = last;
-  const today = localDateString(cfg.timezone, new Date(clock()));
-  const day = w.days.find((d) => d.date === today) ?? w.days[0]; // days[0] is yesterday after midnight
   return {
     ...w,
-    sun: buildSun(cfg, last.nowIso, day?.sunrise ?? null, day?.sunset ?? null, new Date(clock()), elapsedMs),
+    sun: sunNow(cfg, last),
     rain: { ...w.rain, nowcast: points.map(({ minutesFromNow, precipMmHr }) => ({ minutesFromNow, precipMmHr })), summary: buildRainSummary(points) },
     stale: true,
   };
