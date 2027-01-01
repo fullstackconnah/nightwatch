@@ -1,0 +1,98 @@
+/* SUNROOM-S4: trays and keys. The pure choices, plus static checks for the wiring and the CSS that need a browser otherwise. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import * as C from "./sunroom-controls.ts";
+import * as S from "./kiosk/sunroom-sun.ts";
+import { SUNROOM_STOPS, sunroomCssVars, sunroomStateAt } from "./sunroom-light.ts";
+
+const read = (p: string) => (existsSync(join(process.cwd(), p)) ? readFileSync(join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n") : "");
+const hub = read("src/components/kiosk/kiosk-hub.tsx");
+const board = read("src/app/kiosk/sunroom/board.css").replace(/\/\*[\s\S]*?\*\//g, "");
+
+describe("B: which cell is a tray and which a slab", () => {
+  it("the side panel is a tray only when it has scenes", () => {
+    assert.equal(C.sideMaterial(3), "tray");
+    assert.equal(C.sideMaterial(0), "slab");
+  });
+  it("each section says its own material", () => {
+    for (const label of ["Climate", "Lights", "Switches"]) assert.match(hub, new RegExp(`<Cell material="tray"[^>]*>\\s*(<div[^>]*>\\s*)?<SectionHeader icon=\\{\\w+\\} label="${label}"`), label);
+    assert.match(hub, /<Cell material=\{sideMaterial\(scenes\.length\)\}/);
+    assert.equal(hub.match(/role="status" data-sr-cell=/g)?.length, 4, "the four status cells are slabs");
+  });
+});
+
+describe("G: the count is a label, not text", () => {
+  it("not drawn in Sunroom unless stale", () => {
+    assert.equal(C.headNote(true, false, "2 of 3 on"), undefined);
+    assert.equal(C.headNote(true, true, "last confirmed"), "last confirmed");
+    assert.equal(C.headNote(false, false, "2 of 3 on"), "2 of 3 on");
+  });
+  it("the group label carries the count", () => {
+    assert.equal(C.groupLabel("Lights", "2 of 3 on"), "Lights, 2 of 3 on");
+  });
+});
+
+describe("H: a dot only when on", () => {
+  it("off chips draw no pip unless busy; scene chips never", () => {
+    assert.match(board, /button\.sr-chip:not\(\[aria-checked="true"\], \[aria-busy="true"\]\) \.sr-pip[^{]*\{\s*display: none/);
+  });
+});
+
+describe("J: when Today is one line", () => {
+  const quiet = { nothingOn: true, playing: false, stale: false };
+  it("nothing on, nothing playing, agenda fresh", () => assert.equal(C.todayOneLine(quiet), true));
+  it("something on", () => assert.equal(C.todayOneLine({ ...quiet, nothingOn: false }), false));
+  it("something playing", () => assert.equal(C.todayOneLine({ ...quiet, playing: true }), false));
+  it("a stale agenda", () => assert.equal(C.todayOneLine({ ...quiet, stale: true }), false));
+});
+
+describe("L: the running count", () => {
+  it("is hidden only in Sunroom's full view, or where the caller already hides it", () => {
+    assert.equal(C.runningHidden(true, "full", false), true);
+    assert.equal(C.runningHidden(true, "glance", false), false);
+    assert.equal(C.runningHidden(false, "full", false), false);
+    assert.equal(C.runningHidden(false, "glance", true), true);
+  });
+});
+
+describe("M: the auto-off key's text", () => {
+  it("lit says when; off and warn keep their words; other themes are untouched", () => {
+    assert.equal(C.autoOffDrawn(true, true, { text: "23:00", tone: "accent" }), "Off at 23:00");
+    assert.equal(C.autoOffDrawn(true, false, { text: "off", tone: "dim" }), "off");
+    assert.equal(C.autoOffDrawn(true, true, { text: "unread", tone: "warn" }), "unread");
+    assert.equal(C.autoOffDrawn(false, true, { text: "23:00", tone: "accent" }), "23:00");
+  });
+});
+
+describe("Q: a clock that steps backwards", () => {
+  it("does not push the value away from its target", () => assert.equal(S.easeToward(0.5, 0.6, -3_600_000), 0.5));
+});
+
+describe("S: the number face", () => {
+  it("defaults to Nunito, and a picked face still wins", () => {
+    const fonts = read("src/lib/kiosk-fonts.ts");
+    assert.match(fonts, /sunroom: \{ sans: "sunroom-sans", mono: "nunito" \}/);
+    assert.match(fonts, /mono: overrides\?\.mono \?\? fallback\.mono/);
+  });
+});
+
+describe("C: tray and key colours come from the tick", () => {
+  it("every stop emits them", () => {
+    for (let i = 0; i < SUNROOM_STOPS.length; i++) {
+      const st = sunroomStateAt(i, { elev01: 0.5 });
+      const v = sunroomCssVars(st, st.light);
+      assert.match(v["--sr-tray"] ?? "", /^#[0-9a-f]{6}$/);
+      assert.match(v["--sr-key"] ?? "", /^#[0-9a-f]{6}$/);
+    }
+  });
+});
+
+describe("E: dialogs mounted inside a cell stay out", () => {
+  it("every board rule for trays, keys and headings excludes them", () => {
+    const selectors = [...board.matchAll(/(?:^|[{}])\s*([^{}@]+?)\s*\{/g)].map((m) => m[1]).filter((s) => s.includes(".grid-cols-12"));
+    assert.ok(selectors.length > 5);
+    for (const s of selectors.flatMap((x) => x.split(/,\n/))) assert.match(s, /:not\(\[role="dialog"\] \*\)/, s);
+  });
+});
