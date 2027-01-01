@@ -306,3 +306,29 @@ describe("a group and its members", () => {
     assert.equal(ask("turn off the corner light", corner, top, lamp("light.shelf", "Corner shelf")).say, "Which light did you mean?");
   });
 });
+
+describe("filler and command words as light names", () => {
+  const lamp = (entityId: string, name: string, haName?: string) => ({ entityId, name, ...(haName && { haName }), on: false, brightnessPct: null, available: true });
+  const ask = (said: string, ...lights: ReturnType<typeof lamp>[]) => matchIntent(said, { entities: { ...house.entities!, lights } });
+
+  it("a member renamed to filler words doesn't block its group", () => {
+    const left = lamp("light.left", "Light", "Lounge left");
+    const right = lamp("light.right", "Lounge right");
+    const lounge = { ...lamp("light.lounge", "Lounge"), members: [left, right] };
+    for (const said of ["turn on lounge lights", "turn on the lounge"]) {
+      const got = ask(said, lounge, left, right);
+      assert.equal(got.kind === "light" ? got.entityId : got.say, "light.lounge", said);
+    }
+  });
+  it("a light renamed 'Off' or 'Turn' doesn't take over commands", () => {
+    const den = lamp("light.den", "Den");
+    const porch = lamp("light.porch", "Porch");
+    const all = ask("turn off all the lights", den, porch);
+    for (const word of ["Off", "Turn"]) {
+      const renamed = lamp("light.porch", word, "Porch");
+      const got = ask("turn off the den", den, renamed);
+      assert.equal(got.kind === "light" ? got.entityId : got.say, "light.den", word);
+      assert.deepEqual(ask("turn off all the lights", den, renamed), all, word);
+    }
+  });
+});

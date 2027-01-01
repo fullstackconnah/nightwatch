@@ -165,11 +165,11 @@ async function elevated(session?: string, elevation?: string): Promise<boolean> 
   return (await a.verifySessionToken(session, sessionEpoch())) || (await a.verifyKioskElevationToken(elevation, sessionEpoch(), await a.kioskPinTag(kioskPin())));
 }
 
-/** Reads a request body capped at MAX_BODY bytes whatever content-length says (chunked or bogus headers included). */
-export async function readListBody(req: { headers: Headers; body: ReadableStream<Uint8Array> | null }): Promise<{ body: string; tooLarge: boolean }> {
-  // cap + 4 so a multi-byte char cut at the cap still decodes to more than MAX_BODY bytes
-  const text = await readCapped(req, MAX_BODY + 4);
-  if (text === null || Buffer.byteLength(text, "utf8") > MAX_BODY) return { body: "", tooLarge: true };
+/** Reads a request body capped at `cap` bytes whatever content-length says (chunked or bogus headers included). */
+export async function readListBody(req: { headers: Headers; body: ReadableStream<Uint8Array> | null }, cap = MAX_BODY): Promise<{ body: string; tooLarge: boolean }> {
+  // cap + 4 so a multi-byte char cut at the cap still decodes to more than cap bytes
+  const text = await readCapped(req, cap + 4);
+  if (text === null || Buffer.byteLength(text, "utf8") > cap) return { body: "", tooLarge: true };
   return { body: text, tooLarge: false };
 }
 

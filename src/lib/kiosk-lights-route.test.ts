@@ -252,3 +252,33 @@ describe("names, icons and order", () => {
     assert.deepEqual(writes.map((w) => w[0]), ["light/toggle light.top", "light/toggle light.top", "light/toggle light.corner", "light/toggle light.corner"]);
   });
 });
+
+describe("mood limits", () => {
+  const put = (set: unknown) => save("mood-put", { create: true, id, name: "Big", set });
+  const result = async (res: Response) => [res.status, await res.json()];
+
+  it("a 32-light colour mood over 2048 bytes saves", async () => {
+    const set: Record<string, unknown> = {};
+    for (let i = 0; i < 32; i++) {
+      const entityId = `light.upstairs_living_room_ceiling_lamp_${i}`;
+      entities[entityId] = { state: "off", attributes: { ...full, friendly_name: `Lamp ${i}` } };
+      set[entityId] = { on: true, pct: 50, hs: [200, 60] };
+    }
+    assert.ok(Buffer.byteLength(JSON.stringify(set)) > 2048);
+    const res = await put(set);
+    assert.equal(res.status, 200, await res.clone().text());
+  });
+  it("a mood over 8192 bytes and any other action over 2048 are too large", async () => {
+    assert.deepEqual(await result(await put({ "light.full": { pct: 5 }, pad: "x".repeat(8200) })), [400, { error: "too_large" }]);
+    assert.deepEqual(await result(await save("mood-apply", { id, pad: "x".repeat(2100) })), [400, { error: "too_large" }]);
+  });
+  it("refuses a group and one of its members set separately, in either order", async () => {
+    const group = { pct: 60 };
+    const member = { pct: 10 };
+    for (const set of [{ "light.corner": group, "light.top": member }, { "light.top": member, "light.corner": group }]) {
+      assert.deepEqual(await result(await put(set)), [400, { error: "light.top is already part of light.corner." }]);
+    }
+    assert.equal(fs.existsSync(path.join(dir, "kiosk-lights.json")), false);
+    assert.equal((await put({ "light.corner": { pct: 60, members: { "light.top": { kelvin: 3000 } } } })).status, 200);
+  });
+});

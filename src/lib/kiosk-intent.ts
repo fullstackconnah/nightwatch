@@ -60,7 +60,7 @@ function nameTokens(name: string): string[] {
     .filter((t) => t.length > 2 && !STOP_TOKENS.has(t));
 }
 
-const STOP_TOKENS = new Set(["the", "and", "ac", "unit", "room", "light", "lights", "switch"]);
+const STOP_TOKENS = new Set(["the", "and", "ac", "unit", "room", "light", "lights", "switch", "turn", "off"]);
 
 /* Words a person uses for the outdoor floodlight that appear nowhere in its
    HA friendly name ("Front door Floodlight"). Without these, "turn on the
@@ -115,7 +115,10 @@ function coveringGroup(tied: HaLight[], text: string): HaLight | undefined {
     wordsOf(l).some((w) => said.includes(w) && !shared.includes(w) && !STOP_TOKENS.has(w)));
   // With two names in play a member's word can be one of the group's: a member named in full is never read as the group.
   const namedInFull = tied.some((l) => l.haName || covering[0].haName) && tied.some((l) => l !== covering[0] &&
-    namesOf(l).some((n) => norm(n).split(" ").filter((w) => !STOP_TOKENS.has(w)).every((w) => said.includes(w))));
+    namesOf(l).some((n) => {
+      const words = norm(n).split(" ").filter((w) => !STOP_TOKENS.has(w));
+      return words.length > 0 && words.every((w) => said.includes(w)); // a name of filler words names nothing
+    }));
   return memberNamed || namedInFull ? undefined : covering[0];
 }
 

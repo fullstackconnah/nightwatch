@@ -27,6 +27,9 @@ const st = (): State => (g.__kioskLights ??= { doc: null, chain: Promise.resolve
 /** Test hook: forget the memory copy and limiter. */
 export function resetKioskLightsState(): void { g.__kioskLights = undefined; }
 
+/** A mood of 32 lights with colours doesn't fit the list's cap. */
+export const lightsBodyCap = (action: string): number => (action === "mood-put" ? 8192 : MAX_BODY_BYTES);
+
 const lightsPath = (): string => path.join(dataDir(), "kiosk-lights.json");
 const fail = (status: number, error: string): ListReply => ({ status, json: { error } });
 /** Only what this build knows; keys a later build stored stay in the file. */
@@ -111,6 +114,13 @@ async function guard(cmd: Exclude<LightsCommand, { action: "mood-apply" }>, hidd
     if (refusal === "hidden") return fail(400, "entityId is not exposed on the kiosk.");
     if (!lights.has(id)) return fail(400, "unknown_light");
   }
+  // A group and its member set side by side would be written in no fixed order.
+  if (cmd.action === "mood-put") {
+    for (const [id] of values) {
+      const member = values.find(([other]) => isMember(lights.get(id) as HaLight, other));
+      if (member) return fail(400, `${member[0]} is already part of ${id}.`);
+    }
+  }
   for (const [id, value] of values) {
     const detail = valueRefusal(lights.get(id) as HaLight, value, lights);
     if (detail) return fail(400, detail);
@@ -152,7 +162,8 @@ async function applyMood(id: string, hiddenIds: LightsActionInput["hidden"]): Pr
 
 export async function handleLightsAction(action: string, input: LightsActionInput): Promise<ListReply> {
   if (!isLightsAction(action)) return fail(404, "unknown_action");
-  if (input.contentLength > MAX_BODY_BYTES || Buffer.byteLength(input.body, "utf8") > MAX_BODY_BYTES) return fail(400, "too_large");
+  const cap = lightsBodyCap(action);
+  if (input.contentLength > cap || Buffer.byteLength(input.body, "utf8") > cap) return fail(400, "too_large");
   let body: unknown;
   try { body = JSON.parse(input.body); } catch { return fail(400, "bad_json"); }
   const cmd = parseRequest(action, body);
@@ -169,6 +180,7 @@ export async function handleLightsAction(action: string, input: LightsActionInpu
       if (!("doc" in r)) return fail(r.status, r.error);
       await writeJsonAtomic(lightsPath(), r.doc, st().seq++);
       st().doc = r.doc; // swapped only after the rename, so memory and file always agree
+      st().recovered = false;
       return { status: 200, json: view(r.doc) };
     });
   } catch {

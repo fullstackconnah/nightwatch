@@ -215,7 +215,8 @@ export function editDoc(doc: LightsDoc, cmd: Exclude<LightsCommand, { action: "m
   }
 }
 
-/** The stored file, tolerant of unknown keys; null when its shape is wrong. Values are checked again where they are used. */
+/** The stored file, tolerant of unknown keys; null when its shape is wrong. mood-apply rechecks each light is still there, shown,
+ *  answering and able to take its values (kelvin range and group membership too), but not the pct or hs ranges. */
 export function parseLightsFile(raw: string): LightsDoc | null {
   let f: unknown;
   try { f = JSON.parse(raw); } catch { return null; }

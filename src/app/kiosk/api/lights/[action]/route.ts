@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { handleLightsAction } from "@/lib/kiosk-lights-store";
-import { readListBody, MAX_BODY_BYTES } from "@/lib/kiosk-list-store";
+import { handleLightsAction, lightsBodyCap } from "@/lib/kiosk-lights-store";
+import { readListBody } from "@/lib/kiosk-list-store";
 import { getHiddenSettingsIds } from "@/lib/ha";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +11,11 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ action: string }> }) {
   const { action } = await params;
-  const { body, tooLarge } = await readListBody(req);
+  const cap = lightsBodyCap(action);
+  const { body, tooLarge } = await readListBody(req, cap);
   const r = await handleLightsAction(action, {
     body,
-    contentLength: tooLarge ? MAX_BODY_BYTES + 1 : 0, // the store refuses an over-cap body before parsing
+    contentLength: tooLarge ? cap + 1 : 0, // the store refuses an over-cap body before parsing
     hidden: () => getHiddenSettingsIds().catch((err: unknown) => {
       console.error("kiosk lights: hidden-id read failed", err);
       return null;

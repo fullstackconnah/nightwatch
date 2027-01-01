@@ -101,3 +101,23 @@ describe("kiosk lights store", () => {
     assert.equal((await send("light", { entityId: "light.a", name: "y" }, now + 61_000)).status, 200);
   });
 });
+
+describe("the recovered notice", () => {
+  const corrupt = async () => {
+    fs.writeFileSync(file(), "{nope");
+    assert.equal(((await handleLightsGet()).json as { recovered?: boolean }).recovered, true);
+  };
+  it("clears after a successful write", async () => {
+    await corrupt();
+    const r = await name("light.a", "Desk");
+    assert.equal(r.status, 200);
+    assert.equal("recovered" in (r.json as object), false);
+    assert.equal("recovered" in ((await handleLightsGet()).json as object), false);
+  });
+  it("stays set when the write fails", async () => {
+    await corrupt();
+    fs.mkdirSync(file()); // the rename over a directory fails
+    assert.equal((await name("light.a", "Desk")).status, 503);
+    assert.equal(((await handleLightsGet()).json as { recovered?: boolean }).recovered, true);
+  });
+});
