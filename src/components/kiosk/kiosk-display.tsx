@@ -51,6 +51,8 @@ import { briefingRefreshMs, briefingTooOld, briefingView } from "@/lib/briefing-
 import { type WeatherViewStatus, weatherViewStatus } from "@/lib/kiosk/view-status";
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
 import { ClockDigits } from "@/components/kiosk/kiosk-clock";
+import { KioskClockFace, KioskClockFaceTail, useDrawnClockFace } from "@/components/kiosk/kiosk-clock-face";
+import { facePeriodStyle, faceRowStyle } from "@/lib/kiosk-clock-face";
 
 // color-mix against the live --color-ink-faint token, not a literal rgb: the
 // old rgba(77,97,122,…) was exactly the *default* theme's ink-faint baked
@@ -578,13 +580,22 @@ export function KioskNightOverlay({
   const Icon = current ? currentGlyph(current.code, weather.ok?.sun) : null;
   const night = date ? formatWallClock(date) : null;
   const sr = useKioskTheme() === "sunroom";
+  const face = useDrawnClockFace(sr);
 
   return (
     <div
       className="relative flex min-h-[70vh] flex-1 flex-col items-center justify-center gap-4"
       onPointerDown={onWake}
     >
-      {sr ? (
+      {face && night ? (
+        <span data-sr-night-clock className="font-mono tabular-nums leading-none text-6xl md:text-8xl" style={faceRowStyle(face, "night")}>
+          <KioskClockFace face={face} form="night" time={night.time} />
+          <span data-sr-period className="ml-2 text-[0.32em] text-ink-dim" style={facePeriodStyle(face, "night", night.time)}>
+            {night.period}
+          </span>
+          <KioskClockFaceTail face={face} form="night" time={night.time} />
+        </span>
+      ) : sr ? (
         <span data-sr-night-clock className="font-mono tabular-nums leading-none text-6xl md:text-8xl">
           {night ? <ClockDigits time={night.time} /> : "--:--"}
           {night && <span data-sr-period className="ml-2 text-[0.32em] text-ink-dim">{night.period}</span>}

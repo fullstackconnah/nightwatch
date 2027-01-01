@@ -164,5 +164,7 @@ describe("wiring (C, E, K)", () => {
     assert.match(clock, /style=\{face \? faceRowStyle\(face, form\) : undefined\}/);
     assert.match(clock, /face && clock \?/);
     assert.match(clock, /<ClockDigits time=\{clock\.time\} \/>/);
+    const night = src("../components/kiosk/kiosk-display.tsx");
+    assert.match(night, /face && night \? \(/);
   });
 });
