@@ -51,7 +51,7 @@ function rainIntensity01(mmPerHour: number | undefined): number {
 }
 
 /** Clones the themed scope onto a fixed layer carrying the OLD stop's variables inline, then fades its opacity. */
-function fadeFromOldStop(oldVars: Record<string, string>, oldDark: boolean) {
+export function fadeFromOldStop(oldVars: Record<string, string>, oldDark: boolean) {
   const scope = document.querySelector<HTMLElement>("[data-kiosk-theme=\"sunroom\"]");
   if (!scope) return;
   document.querySelectorAll(`.${FADE_CLASS}`).forEach((n) => n.remove()); // a change mid-fade drops the older snapshot

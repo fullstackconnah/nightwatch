@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { KioskSurface } from "@/components/kiosk/kiosk-surface";
 import { KioskNightOverlay, useKioskPeriod } from "@/components/kiosk/kiosk-display";
@@ -10,6 +11,12 @@ import { doorLinkDecision, hasDoorParam, withoutDoorParam } from "@/lib/kiosk-do
 import { lockKiosk, refreshKioskElevation } from "@/lib/kiosk-client";
 import { useNow } from "@/lib/use-now";
 import { useKioskAutoUpdate } from "@/lib/use-kiosk-auto-update";
+
+// The ?perf=1 smoothness check; a normal visit never loads it.
+const KioskPerfReadout = dynamic(
+  () => import("@/components/kiosk/kiosk-perf-readout").then((m) => m.KioskPerfReadout),
+  { ssr: false },
+);
 
 // Interactions slide the elevation window, but there's no need to hit the
 // network on every single tap inside a fast run of clicks — this floor keeps
@@ -82,8 +89,10 @@ function KioskPageInner() {
   // doesn't exist during SSR, hence the effect at all — same hydration-safety
   // shape as useKioskPeriod.
   const [layout, setLayout] = useState<KioskLayout>("glance");
+  const [perf, setPerf] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    setPerf(params.get("perf") === "1");
     const override = params.get("layout");
     if (isKioskLayout(override)) {
       setLayout(override);
@@ -283,6 +292,8 @@ function KioskPageInner() {
           onListClick={(rect) => setListSheet({ originRect: rect ?? null })}
         />
       )}
+
+      {perf && !showNightOverlay && <KioskPerfReadout />}
 
       {/* Last in the tree on purpose: it must sit above the night overlay and
           the PIN pad both, since a ring is the one event that outranks
