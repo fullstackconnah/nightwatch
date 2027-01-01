@@ -29,12 +29,35 @@ export function withoutSettingsEntities<T extends Record<string, { entityId: str
   return out as T;
 }
 
-/** The kiosk route body: locks emptied (physical-security boundary), settings switches and lights hidden. */
+type Light = { entityId: string; available?: boolean; members?: { entityId: string }[] };
+
+/** A plain light in an available group is shown by that group only. Groups always stay, so nesting or a cycle loses nothing. */
+function foldMembers(lights: Light[]): Light[] {
+  const folded = new Set(lights.flatMap((l) => (l.available !== false && l.members?.map((m) => m.entityId)) || []));
+  return lights.filter((l) => l.members || !folded.has(l.entityId));
+}
+
+/** A hidden member is not named, and a group with none left has no `members`. */
+function withoutHiddenMembers(light: Light, hidden: ReadonlySet<string>): Light {
+  if (!light.members) return light;
+  const { members, ...rest } = light;
+  const left = members.filter((m) => !hidden.has(m.entityId));
+  return left.length ? { ...rest, members: left } : rest;
+}
+
+function kioskView<T extends { locks: { entityId: string }[] }>(entities: T, hidden: ReadonlySet<string>, fold: boolean): T {
+  const out = withoutSettingsEntities({ ...entities, locks: [] } as T & Record<string, { entityId: string }[]>, hidden);
+  const lights = (out as Record<string, Light[]>).lights;
+  if (!lights) return out;
+  return { ...out, lights: (fold ? foldMembers(lights) : lights).map((l) => withoutHiddenMembers(l, hidden)) };
+}
+
+/** The kiosk route body: locks emptied (physical-security boundary), settings switches and lights hidden, groups folded. */
 export function kioskEntities<T extends { locks: { entityId: string }[] }>(
   entities: T,
   hidden: ReadonlySet<string>,
 ): T {
-  return withoutSettingsEntities({ ...entities, locks: [] } as T & Record<string, { entityId: string }[]>, hidden);
+  return kioskView(entities, hidden, true);
 }
 
 /** Any failure shows everything, as before this filter existed. */
@@ -53,13 +76,13 @@ export function kioskActionRefusal(entityId: string, hidden: ReadonlySet<string>
   return hidden.has(entityId.toLowerCase()) ? "hidden" : null; // HA lowercases ids
 }
 
-/** Entities the voice route may match: the kiosk view, and with no hidden set (read failed) no lights or switches. */
+/** Entities the voice route may match: the kiosk view with groups unfolded (a lamp can be named), and with no hidden set (read failed) no lights or switches. */
 export function kioskVoiceEntities<T extends { locks: { entityId: string }[] }>(
   entities: T,
   hidden: ReadonlySet<string> | null,
 ): T {
-  if (hidden) return kioskEntities(entities, hidden);
-  return { ...kioskEntities(entities, new Set()), lights: [], switches: [] };
+  if (hidden) return kioskView(entities, hidden, false);
+  return { ...kioskView(entities, new Set(), false), lights: [], switches: [] };
 }
 
 /** Opens the HA websocket once and lists the registry. Rejects on any failure; callers fail open. */

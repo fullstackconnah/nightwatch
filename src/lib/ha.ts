@@ -227,7 +227,7 @@ function stringAttr(attrs: Record<string, unknown>, key: string): string | null 
 function mapLight(e: HaRawEntity): HaLight {
   const on = e.state === "on";
   const brightnessRaw = numberOrNull(e.attributes.brightness);
-  return {
+  const light: HaLight = {
     entityId: e.entity_id,
     name: friendlyName(e),
     on,
@@ -236,6 +236,39 @@ function mapLight(e: HaRawEntity): HaLight {
     brightnessPct: brightnessPercent(on, brightnessRaw),
     available: !isUnavailable(e.state),
   };
+
+  const modes = stringArrayAttr(e.attributes, "supported_color_modes");
+  if ((numberOrNull(e.attributes.supported_features) ?? 0) & 32) light.transition = true;
+  if (!modes.some((m) => m !== "onoff")) return light;
+  light.dimmable = true;
+  const colourMode = stringAttr(e.attributes, "color_mode");
+  if (colourMode) light.colourMode = colourMode;
+  const min = numberOrNull(e.attributes.min_color_temp_kelvin);
+  const max = numberOrNull(e.attributes.max_color_temp_kelvin);
+  if (modes.includes("color_temp") && min != null && max != null) {
+    light.kelvin = { min, max, now: numberOrNull(e.attributes.color_temp_kelvin) };
+  }
+  if (modes.some((m) => ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(m))) {
+    const hs: unknown[] = Array.isArray(e.attributes.hs_color) ? e.attributes.hs_color : [];
+    light.colour = { h: numberOrNull(hs[0]), s: numberOrNull(hs[1]) };
+  }
+  return light;
+}
+
+/** Second pass: a light group names its members in `entity_id`, and mapLight only sees one entity. */
+function addMembers(lights: HaLight[], raw: HaRawEntity[]): void {
+  const byId = new Map(lights.map((l) => [l.entityId, l]));
+  for (const e of raw) {
+    const group = byId.get(e?.entity_id);
+    if (!group) continue;
+    const members = stringArrayAttr(e.attributes, "entity_id").flatMap((id) => {
+      const m = id === group.entityId ? undefined : byId.get(id);
+      if (!m) return [];
+      const { entityId, name, available, kelvin, colour, colourMode } = m;
+      return [{ entityId, name, available, ...(kelvin && { kelvin }), ...(colour && { colour }), ...(colourMode && { colourMode }) }];
+    });
+    if (members.length) group.members = members;
+  }
 }
 
 function mapSwitch(e: HaRawEntity): HaSwitch {
@@ -409,6 +442,8 @@ function buildEntities(raw: HaRawEntity[]): HaEntities {
     }
   }
 
+  addMembers(lights, raw);
+
   return {
     lights: lights.sort(byName),
     switches: switches.sort(byName),
@@ -512,6 +547,46 @@ async function setClimateTemp(entityId: string, temperature: number): Promise<Ha
 }
 
 /**
+ * Fails closed, unlike setClimateTemp: a failed read or an unavailable light writes nothing, and a
+ * field the light does not state it can take is refused.
+ */
+async function setLight({ entityId, on, brightnessPct, kelvin, hs }: HaActionRequest): Promise<HaActionResult> {
+  const refuse = (detail: string): HaActionResult => ({ ok: false, status: "invalid", detail });
+  const has = (v: unknown) => v !== undefined;
+  const within = (v: unknown, min: number, max: number) => typeof v === "number" && v >= min && v <= max;
+
+  if (!entityId.startsWith("light.")) return refuse("set_light is only valid for a light.");
+  if (typeof on !== "boolean") return refuse("set_light requires on: true or false.");
+  if (!on && (has(brightnessPct) || has(kelvin) || has(hs))) return refuse("Turning a light off takes no level or colour.");
+  if (has(brightnessPct) && !(Number.isInteger(brightnessPct) && within(brightnessPct, 1, 100))) {
+    return refuse("brightnessPct must be a whole number from 1 to 100.");
+  }
+  if (has(kelvin) && !Number.isInteger(kelvin)) return refuse("kelvin must be a whole number.");
+  if (has(hs) && !(Array.isArray(hs) && hs.length === 2 && within(hs[0], 0, 360) && within(hs[1], 0, 100))) {
+    return refuse("hs must be [hue 0-360, strength 0-100].");
+  }
+  if (has(kelvin) && has(hs)) return refuse("Set kelvin or hs, not both.");
+
+  const probe = await ha.getJson<HaRawEntity | null>(`/api/states/${encodeURIComponent(entityId)}`);
+  if (probe.status !== "ok") return toActionFailure(probe, entityId);
+  const state = probe.data?.state;
+  if (typeof state !== "string" || isUnavailable(state)) {
+    return refuse(`${entityId} is not answering, so it can't be set.`);
+  }
+  const light = mapLight({ entity_id: entityId, state, attributes: probe.data?.attributes ?? {} });
+  if (has(brightnessPct) && !light.dimmable) return refuse(`${entityId} can't be dimmed.`);
+  if (has(hs) && !light.colour) return refuse(`${entityId} has no colour.`);
+  if (kelvin !== undefined) {
+    if (!light.kelvin) return refuse(`${entityId} has no white temperature.`);
+    const { min, max } = light.kelvin;
+    if (kelvin < min || kelvin > max) return refuse(`Set a temperature between ${min} K and ${max} K.`);
+  }
+
+  if (!on) return callService("light", "turn_off", entityId);
+  return callService("light", "turn_on", entityId, { brightness_pct: brightnessPct, color_temp_kelvin: kelvin, hs_color: hs });
+}
+
+/**
  * Validates the request against its entity's own domain (never trusts the
  * client's claimed action-domain pairing) and dispatches to HA. Every branch
  * that fails returns ok:false with a status drawn from the same vocabulary
@@ -525,6 +600,9 @@ export async function performHaAction(req: HaActionRequest): Promise<HaActionRes
   const domain = dot > 0 ? req.entityId.slice(0, dot) : "";
 
   switch (req.action) {
+    case "set_light":
+      return setLight(req);
+
     case "toggle":
       if (domain !== "light" && domain !== "switch") {
         return { ok: false, status: "invalid", detail: `toggle is not valid for entity domain "${domain || "?"}"` };

@@ -30,6 +30,7 @@ const PUBLIC_ACTIONS = [
   "set_fan_mode",
   "set_preset_mode",
   "set_swing_mode",
+  "set_light",
 ] as const;
 type PublicHaAction = (typeof PUBLIC_ACTIONS)[number];
 
@@ -62,6 +63,10 @@ const MAX_SET_TEMP = 35;
  *  a given unit doesn't actually support. */
 const MAX_MODE_NAME_LEN = 30;
 
+/** Sanity backstop for set_light's kelvin; each light's own limits are checked in ha.ts. */
+const MIN_KELVIN = 1000;
+const MAX_KELVIN = 20000;
+
 interface KioskHaActionBody {
   action: PublicHaAction;
   entityId: string;
@@ -71,10 +76,38 @@ interface KioskHaActionBody {
   fanMode?: string;
   presetMode?: string;
   swingMode?: string;
+  on?: boolean;
+  brightnessPct?: number;
+  kelvin?: number;
+  hs?: [number, number];
 }
 
 function validationError(detail: string): NextResponse {
   return NextResponse.json({ error: detail }, { status: 400 });
+}
+
+const within = (v: unknown, min: number, max: number): v is number => typeof v === "number" && v >= min && v <= max;
+
+type LightFields = Pick<KioskHaActionBody, "on" | "brightnessPct" | "kelvin" | "hs">;
+
+function parseLight(v: Record<string, unknown>, domain: string): LightFields | { error: string } {
+  const { on, brightnessPct, kelvin, hs } = v;
+  if (domain !== "light") return { error: "set_light is only valid for a light." };
+  if (typeof on !== "boolean") return { error: "on must be true or false." };
+  if (!on && (brightnessPct !== undefined || kelvin !== undefined || hs !== undefined)) {
+    return { error: "Turning a light off takes no level or colour." };
+  }
+  if (brightnessPct !== undefined && !(within(brightnessPct, 1, 100) && Number.isInteger(brightnessPct))) {
+    return { error: "brightnessPct must be a whole number from 1 to 100." };
+  }
+  if (kelvin !== undefined && !(within(kelvin, MIN_KELVIN, MAX_KELVIN) && Number.isInteger(kelvin))) {
+    return { error: `kelvin must be a whole number from ${MIN_KELVIN} to ${MAX_KELVIN}.` };
+  }
+  if (hs !== undefined && !(Array.isArray(hs) && hs.length === 2 && within(hs[0], 0, 360) && within(hs[1], 0, 100))) {
+    return { error: "hs must be [hue 0-360, strength 0-100]." };
+  }
+  if (kelvin !== undefined && hs !== undefined) return { error: "Set kelvin or hs, not both." };
+  return { on, brightnessPct, kelvin, hs: hs as [number, number] | undefined };
 }
 
 function parseBody(value: unknown): KioskHaActionBody | { error: string } {
@@ -149,7 +182,14 @@ function parseBody(value: unknown): KioskHaActionBody | { error: string } {
     swingMode = v.swingMode;
   }
 
-  return { action, entityId, hvacMode, delta, temperature, fanMode, presetMode, swingMode };
+  let light: LightFields = {};
+  if (action === "set_light") {
+    const parsed = parseLight(v, domain);
+    if ("error" in parsed) return parsed;
+    light = parsed;
+  }
+
+  return { action, entityId, hvacMode, delta, temperature, fanMode, presetMode, swingMode, ...light };
 }
 
 function statusCodeFor(status: HaActionResult["status"]): number {
@@ -186,6 +226,10 @@ export async function POST(req: NextRequest) {
     fanMode: parsed.fanMode,
     presetMode: parsed.presetMode,
     swingMode: parsed.swingMode,
+    on: parsed.on,
+    brightnessPct: parsed.brightnessPct,
+    kelvin: parsed.kelvin,
+    hs: parsed.hs,
   };
 
   const hidden = await getHiddenSettingsIds().catch((err: unknown) => {

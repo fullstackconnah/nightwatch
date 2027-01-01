@@ -82,6 +82,7 @@ interface Candidate<T> {
 function bestMatch<T extends { name: string; entityId: string }>(
   text: string,
   items: readonly T[],
+  breakTie?: (tied: T[]) => T | undefined,
 ): { match: T | null; ambiguous: boolean } {
   const scored: Candidate<T>[] = [];
   const words = new Set(text.split(" "));
@@ -96,9 +97,22 @@ function bestMatch<T extends { name: string; entityId: string }>(
   if (scored.length === 0) return { match: null, ambiguous: false };
   scored.sort((a, b) => b.score - a.score);
   if (scored.length > 1 && scored[0].score === scored[1].score) {
-    return { match: null, ambiguous: true };
+    const winner = breakTie?.(scored.filter((c) => c.score === scored[0].score).map((c) => c.item));
+    return { match: winner ?? null, ambiguous: !winner };
   }
   return { match: scored[0].item, ambiguous: false };
+}
+
+/** "Corner light" ties with its own "Corner light top": the group whose members are all the others is what was named,
+ *  unless a word of a member's own was said ("Kitchen 1": scoring drops words that short). */
+function coveringGroup(tied: HaLight[], text: string): HaLight | undefined {
+  const covering = tied.filter((g) => tied.every((l) => l === g || g.members?.some((m) => m.entityId === l.entityId)));
+  if (covering.length !== 1) return undefined;
+  const said = text.split(" ");
+  const shared = norm(covering[0].name).split(" ");
+  const memberNamed = tied.some((l) =>
+    norm(l.name).split(" ").some((w) => said.includes(w) && !shared.includes(w) && !STOP_TOKENS.has(w)));
+  return memberNamed ? undefined : covering[0];
 }
 
 /** The single-candidate shortcut: with exactly one light in the house, "turn
@@ -204,7 +218,7 @@ export function matchIntent(utterance: string, ctx: IntentContext): KioskIntent 
 
   /* ── lights ── */
   const wantsFloodlight = FLOODLIGHT_WORDS.some((w) => text.includes(w));
-  const lightTarget = bestMatch(text, lights);
+  const lightTarget = bestMatch(text, lights, (tied) => coveringGroup(tied, text));
   const mentionsLight = /\b(light|lights|lamp)\b/.test(text) || wantsFloodlight;
 
   // A climate word with no light word is climate, even if a light shares a room word ("office ac" vs "Office Desk").
