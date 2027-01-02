@@ -170,14 +170,13 @@
   transition: opacity 180ms;
 }
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > :nth-child(n + 3),
-[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer,
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
   visibility: hidden;
 }
 /* The sky stays until the scene is in, so the bare ground never shows. */
-[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer,
-[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
-  transition: visibility 0s linear 420ms;
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer {
+  opacity: 0;
+  transition: opacity 0s linear 420ms;
 }
 /* The flat numerals lift out of the scene and land back on it: out they cross-fade at once, back they wait for the travel. */
 [data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat] {
@@ -197,9 +196,8 @@
   [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > [data-wild-flat] {
     transition: opacity 120ms;
   }
-  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer,
-  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
-    transition-delay: 120ms;
+  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer {
+    transition: opacity 0s linear 120ms;
   }
 }
 

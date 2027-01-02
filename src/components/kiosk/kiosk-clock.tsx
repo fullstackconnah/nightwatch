@@ -1,6 +1,7 @@
 "use client";
 
-import { forwardRef, useLayoutEffect, useRef } from "react";
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { KIOSK_MOVE_MS } from "@/lib/kiosk-motion";
 import { formatWallClock } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -78,8 +79,19 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
   const wild = useWild(sr);
   const [hh = "", mm = ""] = clock?.time.split(":") ?? [];
   const night = useKioskNight();
+  // A face arriving at rest cross-fades from Upright to its scene first; only then, unseen, does the clock turn flat.
+  // Already here at mount (leaving night), it is flat at once, so Upright never flashes.
+  const [settled, setSettled] = useState(full || !!wild);
+  const hasWild = !!wild;
+  useEffect(() => {
+    if (!hasWild) return setSettled(false);
+    if (full) return setSettled(true);
+    if (!sceneUp) return;
+    const timer = setTimeout(() => setSettled(true), KIOSK_MOVE_MS);
+    return () => clearTimeout(timer);
+  }, [hasWild, full, sceneUp]);
   // Resting under a scene they sit on its digits. Woken at night there is no scene, so Upright rests.
-  const flat = wild && clock && (full || !night) ? wild.face.flat(hh, mm) : null;
+  const flat = wild && clock && (full || (!night && settled)) ? wild.face.flat(hh, mm) : null;
   const onScene = !!flat && !full;
   const fit = onScene && wild ? wild.engine.fitStage(wild.vw, wild.vh) : null;
   // The tick re-renders only this component, so the travel's stored rect is refreshed from here. Not on a size change:
@@ -92,7 +104,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
   }, [size, clock?.time, face, !!flat, wild?.vw, wild?.vh]);
 
   return (
-    <div ref={ref} data-wild-flat={flat ? "" : undefined} data-rain-zone={sceneUp ? undefined : "clock"} className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")} style={wild && flat && fit ? wild.size.restingRoot(flat, fit) : undefined}>
+    <div ref={ref} data-wild-flat={flat ? "" : undefined} data-rain-zone={!full && sceneUp ? undefined : "clock"} className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")} style={wild && flat && fit ? wild.size.restingRoot(flat, fit) : undefined}>
       <div
         data-sr-live
         data-hero="time"

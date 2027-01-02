@@ -107,6 +107,9 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
   });
 
   const on = drawn && !broken && resting;
+  // Only a return from the board waits for the numerals to land; the first showing cross-fades from Upright at once.
+  const beenAway = useRef(false);
+  if (!resting) beenAway.current = true;
   useEffect(() => {
     setSceneUp(on);
     return () => setSceneUp(false);
@@ -123,7 +126,7 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
         data-scene={on ? "on" : "off"}
         className="pointer-events-none fixed inset-0 overflow-hidden transition-[opacity,visibility] duration-[180ms] motion-reduce:!delay-0 motion-reduce:duration-[120ms]"
         // Gone at once after its fade; back only as the numerals land on it.
-        style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms` : "0ms" }}
+        style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on && beenAway.current ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms` : "0ms" }}
       />
       {on && digits && <div aria-hidden data-rain-zone="clock" className="pointer-events-none fixed" style={zone(digits)} />}
       {on && ready?.face.wordsBox && <div aria-hidden data-rain-zone="words" className="pointer-events-none fixed" style={zone(ready.face.wordsBox, 8)} />}

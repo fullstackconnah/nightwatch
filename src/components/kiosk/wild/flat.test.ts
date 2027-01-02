@@ -82,8 +82,9 @@ describe("the board form (2)", () => {
 });
 
 describe("the night form (3)", () => {
-  /** Upright's night digits in cap heights squared: measured 1.90 for 12:58 on the CF1 night capture (95 px cap, 17,927 px
-   *  of ink). Taken low, so a lighter time than that one still bounds ours. Same ink token, so area is light. */
+  /** Upright's night digits in cap heights squared: measured 1.90 for 12:58 only, on the CF1 night capture (97 px cap,
+   *  17,927 px of ink). 1.5 is an assumed lower bound for 10:08 and 00:34; check 17 on captures is the proof. Same ink token,
+   *  so area is light. */
   const UPRIGHT = 1.5;
   const area = (l: FlatLayout) => {
     const strokes = l.glyphs.reduce((sum, g) => {
@@ -161,12 +162,20 @@ describe("the travel, both ways (4)", () => {
     assert.match(clock, /restingRoot\(flat, fit\)/);
     assert.equal(clock.match(/onScene && "sr-only"/g)?.length, 2);
   });
+  it("measures the board as a column from the first frame, and turns flat at rest only once the scene is in", () => {
+    const clock = read("../kiosk-clock.tsx");
+    assert.match(clock, /data-rain-zone=\{!full && sceneUp \? undefined : "clock"\}/);
+    assert.match(clock, /useState\(full \|\| !!wild\)/);
+    assert.match(clock, /setTimeout\(\(\) => setSettled\(true\), KIOSK_MOVE_MS\)/);
+    assert.match(clock, /full \|\| \(!night && settled\)/);
+    assert.match(read("./host.tsx"), /transitionDelay: on && beenAway\.current \?/);
+  });
   it("fades out at once, and comes back after the travel", () => {
     const css = read("../../../app/kiosk/sunroom/surface.css");
     const wait = `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms`;
     assert.match(css, new RegExp(`header\\[data-mode\\] > \\[data-wild-flat\\] \\{\\s*transition: opacity ${KIOSK_FADE_MS}ms;`));
     assert.match(css, new RegExp(`header\\[data-mode="glance"\\] > \\[data-wild-flat\\] \\{\\s*transition: opacity ${KIOSK_FADE_MS}ms ${wait};`));
-    assert.match(css, new RegExp(`visibility 0s linear ${KIOSK_MOVE_MS}ms`));
+    assert.match(css, new RegExp(`\\.kiosk-sky-layer \\{\\s*opacity: 0;\\s*transition: opacity 0s linear ${KIOSK_MOVE_MS}ms`));
     assert.match(css, /\[data-wild-flat\] \[data-hero="time"\] \{\s*color: var\(--sr-board-clock-ink\);/);
     const host = read("./host.tsx");
     assert.match(host, /visibility: on \? "visible" : "hidden"/);

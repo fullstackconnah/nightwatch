@@ -253,11 +253,12 @@ describe("the resting view, sky and failure (H to L)", () => {
     assert.match(s, /\[data-glance-widget\],[^{]*\[data-bin-night="line"\] \{\s*display: none;/);
   });
   it("puts its own rain box in place of the clock's", () => {
-    assert.match(read("../kiosk-clock.tsx"), /data-rain-zone=\{sceneUp \? undefined : "clock"\}/);
+    assert.match(read("../kiosk-clock.tsx"), /data-rain-zone=\{!full && sceneUp \? undefined : "clock"\}/);
     assert.match(read("./host.tsx"), /data-rain-zone="clock"/);
   });
   it("hides stars and sky under a scene, and skips the dusk copy", () => {
-    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sky-layer,[^{]*\.kiosk-sr-star \{\s*visibility: hidden;/);
+    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sr-star \{\s*visibility: hidden;/);
+    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sky-layer \{\s*opacity: 0;/);
     assert.match(read("../kiosk-sunroom.tsx"), /querySelector\('\[data-scene="on"\]'\)\) return null;/);
   });
   it("prints the last minute change under ?perf=1", () => {
