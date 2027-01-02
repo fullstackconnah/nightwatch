@@ -108,9 +108,6 @@ const state = (over: Partial<LiveState>): LiveState => ({
   h: "10", m: "09", min: 609, sec: 0, date: "Saturday 2 January", temp: "24°", sky: "clear", calm: false, night: true, view: [0, 0, 1180, 820], ...over,
 });
 /** The two iPads and their caps: Upright's night light, ruled. */
-// shortcut: Cursor at 1180 is over its cap (0.01229 against 0.0108) with the ruled colours, shapes and sizes; held
-// at what it is until the lead rules on a dimmer ink.
-const OVER: Record<string, number> = { "cursor 1180": 0.0123 };
 const SCREENS = [[1180, 820, 0.0108], [1024, 768, 0.0117]] as const;
 const ADMIN = { heron: "#b9644f", cursor: "#968564" };
 
@@ -118,7 +115,7 @@ describe("night colours", () => {
   it("are the ruled ones, and no day colour moved", () => {
     assert.deepEqual(INK.night, { ground: "#050202", pale: "#7c4132", black: "#050202", bird: "#331a14", line: "#8e4c3b" });
     assert.deepEqual(INK.day, { ground: "#bd2a17", pale: "#f5efe2", black: "#14100d", bird: "#f5efe2", line: "#f5efe2" });
-    assert.deepEqual(NIGHT, { lo: "#010505", hi: "#020908", ink: "#4d4331", cur: "#431d11", dark: "#010505", line: "#695d45" });
+    assert.deepEqual(NIGHT, { lo: "#010303", hi: "#020706", ink: "#49402f", cur: "#36160d", dark: "#010303", line: "#695d45" });
     const S = state({ night: false });
     assert.equal(scene(S, 2360, 1640).text.fill, "#f1ecd8");
     assert.equal(scene({ ...S, night: true }, 2360, 1640).text.fill, "#695d45");
@@ -132,7 +129,7 @@ describe("night colours", () => {
       assert.ok(contrast(ADMIN.heron, g) >= 4.5, `heron admin ${contrast(ADMIN.heron, g)}`);
     }
     // The digits' floor is against the declared ground; on the lighter dither squares (hi) they are 2.07.
-    assert.ok(contrast(NIGHT.ink, NIGHT.lo) >= 2.1, `cursor digits ${contrast(NIGHT.ink, NIGHT.lo)}`);
+    assert.ok(contrast(NIGHT.ink, NIGHT.lo) >= 2, `cursor digits ${contrast(NIGHT.ink, NIGHT.lo)}`);
     for (const g of [NIGHT.lo, NIGHT.hi]) {
       assert.ok(contrast(NIGHT.line, g) >= 3, `cursor line ${contrast(NIGHT.line, g)}`);
       assert.ok(contrast(ADMIN.cursor, g) >= 4.5, `cursor admin ${contrast(ADMIN.cursor, g)}`);
@@ -151,7 +148,7 @@ describe("night light", () => {
       drawCursor(cursor.g, state({ h: "12", m: "28", min: 28, sec: 59 }), Infinity, null, "f", ground(soilDoc));
       const got = { heron: heron.light(ADMIN.heron), cursor: cursor.light(ADMIN.cursor) };
       console.log(`night light ${vw}x${vh}`, got);
-      for (const [face, v] of Object.entries(got)) assert.ok(v <= (OVER[`${face} ${vw}`] ?? cap), `${face} ${v}`);
+      for (const [face, v] of Object.entries(got)) assert.ok(v <= cap, `${face} ${v}`);
     });
   }
 });

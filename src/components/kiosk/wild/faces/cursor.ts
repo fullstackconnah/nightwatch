@@ -19,7 +19,7 @@ export const GLYPH: Record<string, string[]> = {
 
 // One unit (u) is one font pixel: P device pixels, a multiple of 4, so a quarter unit (the ground's square) is whole too.
 export const DAY = { lo: "#073b36", hi: "#0a403a", ink: "#f1ecd8", cur: "#ff5f3a", dark: "#04211e", line: "#f1ecd8" };
-export const NIGHT = { lo: "#010505", hi: "#020908", ink: "#4d4331", cur: "#431d11", dark: "#010505", line: "#695d45" };
+export const NIGHT = { lo: "#010303", hi: "#020706", ink: "#49402f", cur: "#36160d", dark: "#010303", line: "#695d45" };
 type Ink = typeof DAY;
 const HOLD = 400, ROW = 5000, FADE = 4000; // ms: the jump, one row of the cursor, day to night
 // where each slot starts in u, and its width: hour tens, hour, colon, minute tens, minute; the cursor parks after them
