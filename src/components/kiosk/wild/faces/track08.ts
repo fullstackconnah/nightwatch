@@ -130,7 +130,7 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
   /** ms until the next picture or slice. */
   function next(S: LiveState) {
     if (missing(S) !== undefined) return 16;
-    if (!S.calm && rise !== "done") return 1000 * FRAME;
+    if (rise !== "done") return 1000 * FRAME;
     // A late update leaves the second at 60: wait for it rather than spin.
     const left = S.sec >= 60 ? 1000 : (60 - S.sec) * 1000 + 2;
     if (S.calm) return left;
@@ -160,18 +160,21 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
 
     let up = 0;
     if (whole()) {
-      if (S.calm) rise = "done";
       if (rise === null) rise = abs;
       // A clock set back ends it.
-      up = rise === "done" ? 1 : (abs - rise + DAY) % DAY;
+      // In calm the light is simply there.
+      up = S.calm || rise === "done" ? 1 : (abs - rise + DAY) % DAY;
       up = up > DAY / 2 ? 1 : smooth(up / RISE);
     }
-    if (up === 1) rise = "done";
     const a = lamp(S, t), at = beams(S, t);
     const power = up * (moving ? shade(a, landing(S, t) + 360) ** (1 / 2.2) : 1);
     const light = `${a.toFixed(2)},${power.toFixed(3)}`;
     // Bake slices wake the clock every 16 ms: the light itself moves at 30 a second at most.
-    if (!full && (held!.light === light || Math.abs(abs - held!.abs) < FRAME * 0.9)) return;
+    const same = !full && held!.light === light;
+    if (!same && !full && Math.abs(abs - held!.abs) < FRAME * 0.9) return;
+    // Only once the whole light is on the canvas.
+    if (up === 1) rise = "done";
+    if (same) return;
     held = { all, light, abs };
 
     // Black, the light on it, then the clear ring over the light's inner edge.

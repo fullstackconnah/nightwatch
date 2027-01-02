@@ -116,6 +116,17 @@ describe("track 08: the baked light", () => {
     rising.slice(1).forEach((s, i) => assert.ok(s - rising[i] >= 0.029));
   });
 
+  it("shows the light in calm, at once and before the minute is out", () => {
+    const r = rig({ calm: true, sec: 5, night: true }); // the day pair is baked last
+    let lit: number[] = [];
+    while (!lit.length) {
+      const sec = r.S.sec;
+      lit = alphas(r.tick().drawn);
+      assert.ok(sec < 30, "still dark");
+    }
+    assert.equal(Math.max(...lit), 1);
+  });
+
   it("bakes the night pair first at night, keeps the fans through a wake and lets all go when freed", () => {
     const night = rig({ night: true });
     while (night.wall.held().fans < 2) night.tick();
@@ -203,7 +214,7 @@ describe("track 08: the minute turn", () => {
     r.S.sec = 0.6;
     const turn = r.draw(600, P), front = alphas(turn).slice(0, -1);
     assert.ok(front.length > 1);
-    assert.ok(Math.abs(front.reduce((a, b) => a + b, 0) - alphas(turn).at(-1)!) < 1e-9 || alphas(turn).at(-1)! > 0);
+    assert.ok(Math.abs(front.reduce((a, b) => a + b, 0) - alphas(turn).at(-1)!) < 1e-9, "the answer holds the same light");
     assert.ok(front.every((a) => a === front[0]));
     assert.equal(shade(HOME), 1);
     assert.equal(shade(HOME + 100), 0.25);
