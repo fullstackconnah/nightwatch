@@ -1,9 +1,16 @@
 import { describe, it } from "node:test";
+import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { isWildFace, KIOSK_CLOCK_FACES } from "./kiosk-clock-face.ts";
-import { isPublicPath } from "./public-paths.ts";
+import { isPublicPath, PUBLIC_PATHS } from "./public-paths.ts";
 
 describe("isPublicPath (PR B, segment match)", () => {
+  it("has a file in public/ for every picker still it lets through", () => {
+    const stills = PUBLIC_PATHS.filter((p) => p.startsWith("/kiosk-still-"));
+    assert.ok(stills.length > 0);
+    assert.deepEqual(stills.filter((p) => !existsSync(new URL(`../../public${p}`, import.meta.url))), []);
+  });
+
   const publicOnes = [
     "/login", "/api/auth/login", "/api/auth/kiosk", "/api/auth/kiosk/refresh", "/api/auth/kiosk/lock",
     "/api/auth/oidc/login", "/api/auth/oidc/callback", "/kiosk", "/kiosk/api/vitals", "/kiosk/api/list/add", "/kiosk/api/lights", "/kiosk/api/lights/light",

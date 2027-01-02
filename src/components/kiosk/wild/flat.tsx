@@ -9,7 +9,7 @@ export function FlatClock({ id, layout, time, style }: { id: string; layout: Fla
     <>
       <span className="sr-only">{time}</span>
       {/* data-clock-face: the board's travel anchors on it. */}
-      <svg aria-hidden data-clock-face={id} viewBox={layout.box.join(" ")} fill={layout.filled ? "currentColor" : "none"} stroke={layout.filled ? "none" : "currentColor"} strokeWidth={layout.stroke} strokeMiterlimit={6} style={style}>
+      <svg aria-hidden data-clock-face={id} viewBox={layout.box.join(" ")} fill={layout.filled ? "currentColor" : "none"} stroke={layout.filled && !layout.stroke ? "none" : "currentColor"} strokeLinejoin={layout.filled ? "round" : undefined} strokeWidth={layout.stroke} strokeMiterlimit={6} style={style}>
         {layout.glyphs.map((g, i) => (
           <path key={i} d={g.d} transform={`translate(${g.x} ${g.y}) scale(${g.sx} ${g.sy}) translate(-50 -150)`} />
         ))}

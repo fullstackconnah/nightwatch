@@ -20,6 +20,7 @@ export const PUBLIC_PATHS = [
   "/kiosk-still-tailwind.webp",
   "/kiosk-still-lastlight.webp",
   "/kiosk-still-phase.webp",
+  "/kiosk-still-track08.webp",
   "/kiosk-ripe-plum.webp",
   "/kiosk-ripe-apple.webp",
   "/kiosk-ripe-lemon.webp",
