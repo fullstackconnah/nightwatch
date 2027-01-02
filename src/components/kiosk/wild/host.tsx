@@ -57,7 +57,7 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
   const [drawn, setDrawn] = useState(false);
   const [digits, setDigits] = useState<Box | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const scene = useRef<ReturnType<typeof import("./engine").createScene> | null>(null);
+  const scene = useRef<import("./engine").Scene | null>(null);
   const now = useNow(true, true);
   const ok = (useWeatherView().ok ?? null) as SceneWeather | null;
   const { wx, wxsun } = useWxParams();
@@ -73,10 +73,9 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
 
   useEffect(() => {
     if (!ready || broken || !root.current) return;
-    const made = ready.engine.createScene({
+    const made = ready.engine.startScene(ready.face, {
       root: root.current,
       doc: document,
-      face: ready.face,
       raf: (cb) => requestAnimationFrame(cb),
       caf: (handle) => cancelAnimationFrame(handle),
       now: () => performance.now(),

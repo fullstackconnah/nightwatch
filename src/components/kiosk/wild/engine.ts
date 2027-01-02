@@ -40,18 +40,36 @@ export interface FlatLayout {
   glyphs: { d: string; x: number; y: number; sx: number; sy: number }[];
   dots: Box[];
 }
-export interface WildFace {
-  ms: number;
+/** What the rest of the kiosk reads from any face. */
+export interface FaceBase {
   flat(h: string, m: string): FlatLayout;
-  layers(day: SceneDay): Layer[];
-  draw(id: string, g: CanvasRenderingContext2D, day: SceneDay, view: View): void;
   /** The digits: where Sunroom's rain stays quieter. */
   digitBox(day: SceneDay): Box;
   /** Small text drawn on the canvas, kept free of rain rings. */
   wordsBox?: Box;
+}
+export interface WildFace extends FaceBase {
+  ms: number;
+  layers(day: SceneDay): Layer[];
+  draw(id: string, g: CanvasRenderingContext2D, day: SceneDay, view: View): void;
   change(from: SceneDay, to: SceneDay, view: View, tools: ChangeTools): { frame(p: number): void };
 }
-export interface SceneEnv { vw: number; vh: number; dpr: number; hidden: boolean; blocked: boolean; reduced: boolean }
+export interface SceneEnv { vw: number; vh: number; dpr: number; hidden: boolean; blocked: boolean; reduced: boolean; night?: boolean }
+/** What a scene gets from the host, besides its face. */
+export interface SceneIo {
+  root: HTMLElement;
+  doc: Document;
+  raf: (cb: (t: number) => void) => number;
+  caf: (id: number) => void;
+  now: () => number;
+  onFail: () => void;
+}
+export type Scene = ReturnType<typeof createScene>;
+/** A face that drives itself (live.ts), where WildFace is drawn in layers by createScene. */
+export interface LiveFace extends FaceBase {
+  mount(io: SceneIo): Scene;
+}
+export const startScene = (face: WildFace | LiveFace, io: SceneIo): Scene => ("mount" in face ? face.mount(io) : createScene({ ...io, face }));
 
 export function fitStage(vw: number, vh: number) {
   const s = Math.min(vw / STAGE_W, (vh - LEDGE_PX) / STAGE_H);
@@ -62,15 +80,7 @@ export function fitStage(vw: number, vh: number) {
 
 interface Held { el: HTMLCanvasElement; g: CanvasRenderingContext2D; layer: Layer; anim?: Animation | null; ease?: Animation | null }
 
-export function createScene(io: {
-  root: HTMLElement;
-  doc: Document;
-  face: WildFace;
-  raf: (cb: (t: number) => void) => number;
-  caf: (id: number) => void;
-  now: () => number;
-  onFail: () => void;
-}) {
+export function createScene(io: SceneIo & { face: WildFace }) {
   const { root, doc, face } = io;
   const held = new Map<string, Held>();
   let scratches: HTMLCanvasElement[] = [];

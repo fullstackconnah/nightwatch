@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { SceneDay } from "../../../lib/kiosk-scene-day.ts";
-import { createScene, fitStage, REST_BYTES, type SceneEnv, type WildFace } from "./engine.ts";
+import { createScene, fitStage, REST_BYTES, startScene, type LiveFace, type SceneEnv, type WildFace } from "./engine.ts";
 import { standInDom } from "./stand-in.ts";
 import { fontArrives } from "./kit.ts";
 
@@ -290,5 +290,32 @@ describe("the face's font", () => {
     waits.length = 0;
     assert.equal(await fontArrives(() => Promise.reject(new Error("no")), wait), false);
     assert.equal(waits.length, 0);
+  });
+});
+
+describe("the host's one branch", () => {
+  it("mounts a live face: update, finish and destroy are its own", () => {
+    const calls: string[] = [];
+    const handle = { update: () => void calls.push("update"), finish: () => void calls.push("finish"), stats: () => null, box: () => null, destroy: () => void calls.push("destroy") };
+    const dom = standInDom();
+    const io = { root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document, raf: () => 1, caf: () => {}, now: () => 0, onFail: () => {} };
+    const face = { flat: () => ({ box: [0, 0, 1, 1], cap: 1, stroke: 0, glyphs: [], dots: [] }), digitBox: () => [0, 0, 1, 1], mount: (got: unknown) => (assert.equal(got, io), calls.push("mount"), handle) };
+    const scene = startScene(face as unknown as LiveFace, io);
+    scene.update(day(608), env());
+    scene.finish();
+    scene.destroy();
+    assert.deepEqual(calls, ["mount", "update", "finish", "destroy"]);
+    assert.equal(dom.made.length, 0, "no layered canvas");
+  });
+  it("builds a layered face with createScene, and the host asks for neither by name", () => {
+    const dom = standInDom();
+    const io = { root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document, raf: () => 1, caf: () => {}, now: () => 0, onFail: () => {} };
+    const face = { ms: 1, digitBox: () => [0, 0, 1, 1], layers: () => [{ id: "wall", px: 1 }], draw: () => {} };
+    startScene(face as unknown as WildFace, io).update(day(608), env());
+    assert.equal(dom.children[0].layer, "wall");
+    const host = readFileSync(new URL("./host.tsx", import.meta.url), "utf8");
+    assert.match(host, /ready\.engine\.startScene\(ready\.face, \{/);
+    assert.match(host, /addEventListener\("pointerdown", finish, true\)/);
+    assert.doesNotMatch(host, /blinds|heron/i);
   });
 });
