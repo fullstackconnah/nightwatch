@@ -4,7 +4,7 @@ import { afterEach, describe, it, mock } from "node:test";
 import type { LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { LABEL } from "./ripe-glyphs.ts";
-import { angle, digits, draw, FRUITS, fruitOf, lines, loadRipe, pictures, ripeSpec, type Held } from "./ripe.ts";
+import { angle, digits, draw, FRUITS, fruitOf, lines, loadRipe, pictures, ripeFace, ripeSpec, type Held } from "./ripe.ts";
 
 standInPath2D();
 
@@ -138,5 +138,30 @@ describe("the picture store", () => {
     mock.timers.tick(3000);
     await flush();
     assert.ok(face);
+  });
+});
+
+describe("the mounted face", () => {
+  it("draws the time, brings the fruit in when it lands, stays inside the lab's memory and lets it all go", async () => {
+    const o = opener(), dom = standInDom();
+    const scene = ripeFace(dom.doc as unknown as Document, o.open).mount({
+      root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document, raf: () => 0, caf: () => {}, now: () => 0, onFail: () => assert.fail("the face gave up"),
+    });
+    scene.update(
+      { h: "10", m: "08", per: "PM", date: new Date(2027, 0, 2, 22, 8), minute: 1328, dark: true, sun01: 0, elevation: -30, sky: "clear", windy: false, temp: "24°", word: "clear" },
+      { vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false, night: true },
+    );
+    const [canvas] = dom.children, images = () => canvas.calls.filter((c) => c.name === "drawImage").length;
+    assert.ok(canvas.calls.some((c) => c.name === "fill"));
+    assert.equal(images(), 0);
+    o.made[0].ok();
+    await flush();
+    assert.equal(images(), 1);
+    const dark = dom.made.at(-1)!, photo = 1280 * 1280 * 4;
+    const held = canvas.width * canvas.height * 4 + photo + dark.width * dark.height * 4;
+    assert.ok(held <= 27.4e6, `held ${held}`);
+    assert.ok(held + photo <= 40e6, `changing month ${held + photo}`);
+    scene.destroy();
+    assert.deepEqual([o.made[0].src, dark.width, dark.height, canvas.width], ["", 0, 0, 0]);
   });
 });

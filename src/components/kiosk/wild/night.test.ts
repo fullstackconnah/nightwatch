@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fitStage } from "./engine.ts";
 import type { LiveState } from "./live.ts";
-import { standInDom } from "./stand-in.ts";
+import { standInContext, standInDom, type Call } from "./stand-in.ts";
 import { cursorFace, cursorSpec, draw as drawCursor, ground, NIGHT, scene } from "./faces/cursor.ts";
 import { draw as drawHeron, heronFace, INK } from "./faces/heron.ts";
+import { angle, colours, draw as drawRipe, FRUITS, ripeFace, ripeSpec, type Held } from "./faces/ripe.ts";
 
 (globalThis as { Path2D?: unknown }).Path2D = class { d: string; constructor(d: string) { this.d = d; } };
 
@@ -23,7 +24,7 @@ type Pt = [number, number];
 function outlines(d: string): Pt[][] {
   const out: Pt[][] = [];
   let cur: Pt[] = [], cmd = "";
-  const t = d.match(/[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)/g)!;
+  const t = d.match(/[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)/g) ?? []; // a space has no outline
   for (let i = 0; i < t.length; ) {
     if (/[A-Za-z]/.test(t[i])) cmd = t[i++];
     if (cmd === "Z") continue;
@@ -75,11 +76,15 @@ function raster(W: number, H: number) {
     },
     beginPath: () => void (path = []),
     rect: () => {},
+    scale: (x: number, y: number) => void (m = [m[0] * x, m[1] * x, m[2] * y, m[3] * y, m[4], m[5]]),
+    ellipse: (x: number, y: number, rx: number, ry: number) => void path.push(Array.from({ length: 24 }, (_, i) => [x + rx * Math.cos(i / 24 * 2 * Math.PI), y + ry * Math.sin(i / 24 * 2 * Math.PI)] as Pt)),
     clip: () => {},
     arc: (x: number, y: number, r: number) => void path.push(Array.from({ length: 24 }, (_, i) => [x + r * Math.cos(i / 24 * 2 * Math.PI), y + r * Math.sin(i / 24 * 2 * Math.PI)] as Pt)),
     fill: (p?: { d: string }) => fill(p ? outlines(p.d) : path, lum(hex(g.fillStyle))),
     fillRect: (x: number, y: number, w: number, h: number) => fill([box(x, y, w, h)], lum(hex(g.fillStyle))),
-    drawImage: (img: { width: number; height: number; data: Uint8ClampedArray }, x: number, y: number, w: number) => {
+    drawImage: (img: { width: number; height: number; data: Uint8ClampedArray; mean?: number }, x: number, y: number, w: number) => {
+      // A photograph stands as its circle at its mean light.
+      if (img.mean !== undefined) return fill([Array.from({ length: 48 }, (_, i) => [x + w / 2 + (w / 2) * Math.cos(i / 48 * 2 * Math.PI), y + w / 2 + (w / 2) * Math.sin(i / 48 * 2 * Math.PI)] as Pt)], img.mean);
       const q = w / img.width;
       for (let j = 0; j < img.height; j++)
         for (let i = 0; i < img.width; i++) fill([box(x + i * q, y + j * q, q, q)], lum([...img.data.subarray((j * img.width + i) * 4).subarray(0, 3)]));
@@ -223,5 +228,85 @@ describe("the edges", () => {
     const host = read("./host.tsx");
     assert.match(host, /if \(broken\) return null;/);
     assert.match(host, /const wanted = fits && \(!props\.night \|\| \(!!entry && "mount" in entry\.face\)\);/);
+  });
+});
+
+// Ripe's darkened photographs, mean linear light, measured on the accepted pictures. The capture run is the real gate.
+const MEAN = { plum: 0.00036, apple: 0.00057, lemon: 0.00029, peach: 0.00029 };
+const RULED = {
+  plum: ["#060103", "#5c3d47", "#170d10", "#7f5663", 23],
+  apple: ["#010302", "#4f4437", "#120f0a", "#6d5f4e", 41],
+  lemon: ["#010207", "#3d465a", "#0c0f19", "#55617b", 19],
+  peach: ["#010302", "#3a4a38", "#0a1109", "#52674e", 17],
+} as const;
+const held = (F: (typeof FRUITS)[number]) => ({ F, img: { mean: MEAN[F.id] }, dark: { mean: MEAN[F.id] } }) as unknown as Held;
+const calls = (S: LiveState, t = Infinity, P: LiveState | null = null) => {
+  const out: Call[] = [];
+  drawRipe(standInContext(out), S, t, P, held(FRUITS[0]));
+  return out;
+};
+const size = (c: Call[]) => c.find((x) => x.name === "scale" && x.args[0] === x.args[1] && (x.args[0] as number) >= 0.8 && (x.args[0] as number) < 1)?.args[0] ?? 1;
+const turned = (c: Call[]) => ((c.find((x, i) => x.name === "rotate" && c[i - 1].name === "translate" && c[i - 1].args[0] === 806)!.args[0] as number) * 180) / Math.PI;
+
+describe("ripe at night", () => {
+  it("wears the ruled colours, darkens each fruit by its own grey, and reads", () => {
+    const admin = ripeFace({} as Document).adminInk;
+    for (const F of FRUITS) {
+      const [ground, ink, paper, words, grey] = RULED[F.id];
+      assert.deepEqual(F.night, { ground, ink, paper, words, grey });
+      assert.deepEqual(colours(F, 1), { ground, ink, paper, words });
+      assert.deepEqual([colours(F, 0).ground, colours(F, 0).ink, colours(F, 0).paper], [F.day.ground, F.day.ink, F.day.paper]);
+      assert.ok(contrast(ink, ground) >= 2, `${F.id} digits ${contrast(ink, ground)}`);
+      const onFruit = (lum(hex(ink)) + 0.05) / (MEAN[F.id] + 0.05);
+      assert.ok(onFruit >= 2, `${F.id} digits on the fruit ${onFruit}`);
+      assert.ok(contrast(words, paper) >= 3, `${F.id} words ${contrast(words, paper)}`);
+      assert.ok(contrast(admin, ground) >= 4.5, `${F.id} admin ${contrast(admin, ground)}`);
+    }
+  });
+  it("keeps the time and the words apart from what is under them all through the flip", () => {
+    let ink = 99, words = 99;
+    for (const F of FRUITS)
+      for (let i = 0; i <= 200; i++) {
+        const c = colours(F, i / 200);
+        ink = Math.min(ink, contrast(c.ink, c.ground));
+        words = Math.min(words, contrast(c.words, c.paper));
+      }
+    console.log("ripe flip floors", { ink, words });
+    assert.ok(ink >= 2 && words >= 1.8, `${ink} ${words}`);
+  });
+  for (const [vw, vh, cap] of SCREENS) {
+    it(`stays at or under ${cap} at ${vw} x ${vh} at 10:08, with every fruit`, () => {
+      const { s: k, view } = fitStage(vw, vh), got: Record<string, number> = {};
+      for (const F of FRUITS) {
+        const r = raster(vw * 2, vh * 2);
+        r.g.setTransform(k * 2, 0, 0, k * 2, -view.x0 * k * 2, 0);
+        drawRipe(r.g, state({ m: "08", min: 1328, month: F.months[0], view: [view.x0, view.y0, view.x1, view.y1] }), Infinity, null, held(F));
+        got[F.id] = r.light(ripeFace({} as Document).adminInk);
+      }
+      console.log(`ripe night light ${vw}x${vh}`, got);
+      for (const [id, v] of Object.entries(got)) assert.ok(v <= cap, `${id} ${v}`);
+    });
+  }
+  it("flips over 4 s both ways, shrinking to 0.8 and easing the fruit round; the night minute swaps in one frame", () => {
+    const d = state({ night: false, h: "10", m: "09", min: 609 }), night = { ...d, night: true };
+    assert.deepEqual([ripeSpec.span(night, d), ripeSpec.span(d, night), ripeSpec.span(night, night)], [4000, 4000, 0]);
+    assert.deepEqual([size(calls(night, 0, d)), size(calls(night)), size(calls(d))], [1, 0.8, 1]);
+    assert.ok(Math.abs((size(calls(night, 2000, d)) as number) - 0.9) < 1e-9);
+    const from = angle(FRUITS[0], d, Infinity, null), to = angle(FRUITS[0], night, Infinity, null);
+    assert.equal(to, -7);
+    assert.ok(Math.abs(angle(FRUITS[0], night, 2000, d) - (from + to) / 2) < 1e-9);
+    assert.equal(calls(night).filter((c) => c.name === "drawImage").length, 1, "only the dark copy");
+  });
+  it("is calm in one frame, set small and at its night angle from the first", () => {
+    const d = state({ night: false, calm: true }), night = { ...d, night: true };
+    assert.equal(ripeSpec.span(night, d), 0);
+    const first = calls(night, 0, d);
+    assert.deepEqual([size(first), Math.round(turned(first))], [0.8, -7]);
+  });
+  it("rolls nothing at 10 pm, whether the night form comes with the minute or after it", () => {
+    const before = state({ night: false, h: "9", m: "59", min: 1319, sec: 59 }), ten = state({ night: false, h: "10", m: "00", min: 1320 });
+    const night = { ...ten, night: true };
+    for (const [S, P] of [[night, before], [ten, before], [night, ten]] as const)
+      for (const t of [0, 300, 600, 2000, Infinity]) assert.ok(Math.abs(angle(FRUITS[0], S, t, P) + 7) < 0.1, `${S.night} ${P.min} ${t} ${angle(FRUITS[0], S, t, P)}`);
   });
 });

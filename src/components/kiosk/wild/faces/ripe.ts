@@ -1,20 +1,20 @@
 // Ripe: one cut-out fruit between a serif hour and a grotesque minute, the date on its sticker. Units are the 1180 x 820 wall.
 // A port of the accepted picture. The pictures are files; ground, ink, paper and words follow the fruit on screen.
-import type { Box, FaceBase, LiveFace, SceneIo } from "../engine.ts";
+import type { Box, LiveFace, SceneIo } from "../engine.ts";
 import { liveScene, type LiveSpec, type LiveState } from "../live.ts";
 import { GROT, LABEL, SERIF } from "./ripe-glyphs.ts";
 
-/** Months are southern. `at`: middle of the fruit; `d`: its circle; `rock`: [middle angle, swing] in degrees. */
+/** Months are southern. `night.grey`: what the night copy of the picture is multiplied by, out of 255. `at`: middle of the fruit; `d`: its circle; `rock`: [middle angle, swing] in degrees. */
 export const FRUITS = [
-  { id: "plum", months: [12, 1, 2], day: { ground: "#ffc4dc", ink: "#43071a", paper: "#fff8ea" }, at: [806, 372], d: 676, rock: [0, 7] },
-  { id: "apple", months: [3, 4, 5], day: { ground: "#123c2c", ink: "#ffeedd", paper: "#ffeedd" }, at: [814, 380], d: 672, rock: [0, 7] },
-  { id: "lemon", months: [6, 7, 8], day: { ground: "#b4daf6", ink: "#0d1f4f", paper: "#fff8ea" }, at: [806, 380], d: 690, rock: [0, 7] },
-  { id: "peach", months: [9, 10, 11], day: { ground: "#b5dcab", ink: "#0c3323", paper: "#fff8ea" }, at: [800, 376], d: 660, rock: [0, 7] },
+  { id: "plum", months: [12, 1, 2], day: { ground: "#ffc4dc", ink: "#43071a", paper: "#fff8ea" }, night: { ground: "#060103", ink: "#5c3d47", paper: "#170d10", words: "#7f5663", grey: 23 }, at: [806, 372], d: 676, rock: [0, 7] },
+  { id: "apple", months: [3, 4, 5], day: { ground: "#123c2c", ink: "#ffeedd", paper: "#ffeedd" }, night: { ground: "#010302", ink: "#4f4437", paper: "#120f0a", words: "#6d5f4e", grey: 41 }, at: [814, 380], d: 672, rock: [0, 7] },
+  { id: "lemon", months: [6, 7, 8], day: { ground: "#b4daf6", ink: "#0d1f4f", paper: "#fff8ea" }, night: { ground: "#010207", ink: "#3d465a", paper: "#0c0f19", words: "#55617b", grey: 19 }, at: [806, 380], d: 690, rock: [0, 7] },
+  { id: "peach", months: [9, 10, 11], day: { ground: "#b5dcab", ink: "#0c3323", paper: "#fff8ea" }, night: { ground: "#010302", ink: "#3a4a38", paper: "#0a1109", words: "#52674e", grey: 17 }, at: [800, 376], d: 660, rock: [0, 7] },
 ] as const;
 export type Fruit = (typeof FRUITS)[number];
 export const fruitOf = (month: number): Fruit => FRUITS.find((f) => (f.months as readonly number[]).includes(month))!;
 
-const DUSK = 22 * 60, DAWN = 5 * 60, MS = 1200, ROLL = 1100, PASTE = 300, GIVE = 1.6, RAD = Math.PI / 180;
+const DUSK = 22 * 60, DAWN = 5 * 60, MS = 1200, FLIP = 4000, SMALL = 0.8, ROLL = 1100, PASTE = 300, GIVE = 1.6, RAD = Math.PI / 180;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const bez = (x1: number, y1: number, x2: number, y2: number) => (x: number) => {
   let a = 0, b = 1;
@@ -57,10 +57,20 @@ const rest = (F: Fruit, min: number, calm: boolean) => {
 };
 /** A late tick holds `sec` at 60, which is already the next hour: stay inside this one until the minute turns. */
 const now = (F: Fruit, S: LiveState) => rest(F, S.min + Math.min(S.sec, 59.99) / 60, S.calm);
-const acts = (S: LiveState, t: number, P: LiveState | null): P is LiveState => !!P && t < MS && !S.calm;
+/** A minute is played by day only; a night flip is a change of its own. */
+const acts = (S: LiveState, t: number, P: LiveState | null): P is LiveState => !!P && t < MS && !S.calm && !S.night && !P.night;
+const flips = (S: LiveState, t: number, P: LiveState | null) => !!P && t < FLIP && !S.calm && P.night !== S.night;
+const smooth = (t: number) => { const k = clamp(t / FLIP); return k * k * (3 - 2 * k); };
+/** 0 by day, 1 at night. */
+const nightAmount = (S: LiveState, t: number, P: LiveState | null) => {
+  const k = flips(S, t, P) ? smooth(t) : 1;
+  return S.night ? k : 1 - k;
+};
+const lies = (F: Fruit, S: LiveState) => (S.night ? rest(F, DAWN, false) : now(F, S));
 
 export const angle = (F: Fruit, S: LiveState, t: number, P: LiveState | null) => {
-  const to = now(F, S);
+  const to = lies(F, S);
+  if (flips(S, t, P)) return lies(F, P!) + (to - lies(F, P!)) * smooth(t);
   if (!acts(S, t, P)) return to;
   if (P.h !== S.h) {
     const k = ease(clamp(t / ROLL));
@@ -73,6 +83,23 @@ export const angle = (F: Fruit, S: LiveState, t: number, P: LiveState | null) =>
 export const digits = (S: LiveState, t: number, P: LiveState | null) => {
   const was = acts(S, t, P) ? plan(P.h, P.m) : null;
   return plan(S.h, S.m).map((e) => ({ ...e, s: was && !was.some((o) => o.slot === e.slot && o.ch === e.ch && o.x === e.x && o.k === e.k) ? 1.04 - 0.04 * land(clamp(t / PASTE)) : 1 }));
+};
+
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a: string, b: string, k: number) => { const p = rgb(a), q = rgb(b); return "#" + p.map((v, i) => Math.round(v + (q[i] - v) * k).toString(16).padStart(2, "0")).join(""); };
+const lum = (h: string) => { const [r, g, b] = rgb(h).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a: string, b: string) => { const p = lum(a) + 0.05, q = lum(b) + 0.05; return p > q ? p / q : q / p; };
+/** A dark print that ends lighter than what is under it cannot fade there, or it would vanish where the two meet. It swaps
+ *  once, to a brighter night colour where both stand out the same, and dims from there. */
+const swap = (day: string, night: string, under: string, n: number) => {
+  if (!n) return day;
+  const lit = mix(mix(night, "#ffffff", 0.75), night, n ** 3);
+  return ratio(day, under) >= ratio(lit, under) ? day : lit;
+};
+export const colours = (F: Fruit, n: number) => {
+  const D = F.day, N = F.night, ground = mix(D.ground, N.ground, n), paper = mix(D.paper, N.paper, n);
+  const light = lum(D.ground) > 0.3; // the apple's ground is dark by day, its ink light
+  return { ground, paper, ink: light ? swap(D.ink, N.ink, ground, n) : mix(D.ink, N.ink, n), words: swap(light ? D.ink : D.ground, N.words, paper, n) };
 };
 
 // The sticker: an oval on the fruit's rim. Its words are set as large as the oval lets them, never under 32.
@@ -104,24 +131,38 @@ const print = (c: CanvasRenderingContext2D, e: Placed & { s: number }) => {
 
 export interface Held { F: Fruit; img: HTMLImageElement; dark: HTMLCanvasElement }
 
-const fruit = (c: CanvasRenderingContext2D, p: Held, ang: number) => {
+const fruit = (c: CanvasRenderingContext2D, p: Held, ang: number, n: number) => {
   const { at, d } = p.F, r = d / 2;
   c.save();
   c.translate(at[0], at[1]);
   c.rotate(ang * RAD);
-  c.globalAlpha = 1;
-  c.drawImage(p.img, -r, -r, d, d);
+  if (n < 1) {
+    c.globalAlpha = 1;
+    c.drawImage(p.img, -r, -r, d, d);
+  }
+  if (n > 0) {
+    c.globalAlpha = n;
+    c.drawImage(p.dark, -r, -r, d, d);
+  }
   c.restore();
 };
 
 /** The right time at once; a fruit not yet decoded comes in on a later draw. */
 export function draw(c: CanvasRenderingContext2D, S: LiveState, t: number, P: LiveState | null, held: Held | null) {
-  const F = held?.F ?? fruitOf(S.month), ink = F.day, v = S.view, D = digits(S, t, P);
+  const F = held?.F ?? fruitOf(S.month), n = nightAmount(S, t, P), ink = colours(F, n), v = S.view, D = digits(S, t, P);
   c.fillStyle = ink.ground;
   c.fillRect(v[0], v[1], v[2] - v[0], v[3] - v[1]);
+  // At night the whole cover is set smaller about the middle of the wall; the ground still fills the screen.
+  if (n > 0) {
+    const k = 1 - (1 - SMALL) * n;
+    c.save();
+    c.translate(590, 410);
+    c.scale(k, k);
+    c.translate(-590, -410);
+  }
   c.fillStyle = ink.ink;
   for (const e of D) if (e.set === "h") print(c, e);
-  if (held) fruit(c, held, angle(F, S, t, P));
+  if (held) fruit(c, held, angle(F, S, t, P), n);
   c.save();
   c.translate(STICK.x, STICK.y);
   c.rotate(STICK.tilt * RAD);
@@ -129,7 +170,7 @@ export function draw(c: CanvasRenderingContext2D, S: LiveState, t: number, P: Li
   c.beginPath();
   c.ellipse(0, 0, STICK.rx, STICK.ry, 0, 0, 7);
   c.fill();
-  c.fillStyle = F.day.ground === "#123c2c" ? F.day.ground : F.day.ink; // the darker of the two day colours
+  c.fillStyle = ink.words;
   for (const r of words(lines(S))) {
     let x = -r.w / 2;
     for (const ch of r.s) {
@@ -144,6 +185,7 @@ export function draw(c: CanvasRenderingContext2D, S: LiveState, t: number, P: Li
   c.restore();
   c.fillStyle = ink.ink;
   for (const e of D) if (e.set === "m") print(c, e);
+  if (n > 0) c.restore();
 }
 
 const release = (p: Held) => {
@@ -160,13 +202,13 @@ export function pictures(doc: Document, open: () => HTMLImageElement) {
   let failed = NaN;
 
   /** The night copy: multiplied by a grey, at 0.8 of the side, which the smaller night cover does not show. */
-  const darken = (img: HTMLImageElement) => {
+  const darken = (img: HTMLImageElement, grey: number) => {
     const dark = doc.createElement("canvas"), side = Math.round(img.naturalWidth * 0.8);
     dark.width = dark.height = side;
     const g = dark.getContext("2d")!;
     g.drawImage(img, 0, 0, side, side);
     g.globalCompositeOperation = "multiply";
-    g.fillStyle = "rgb(23,23,23)";
+    g.fillStyle = `rgb(${grey},${grey},${grey})`;
     g.fillRect(0, 0, side, side);
     g.globalCompositeOperation = "destination-in";
     g.drawImage(img, 0, 0, side, side);
@@ -188,9 +230,11 @@ export function pictures(doc: Document, open: () => HTMLImageElement) {
         () => {
           if (!mine()) return void (img.src = "");
           if (held) release(held);
-          held = { F, img, dark: darken(img) };
+          held = null; // a released picture is never drawn, even if the next line throws
+          held = { F, img, dark: darken(img, F.night.grey) };
           running = null;
         },
+      ).catch(
         (e) => {
           if (mine()) {
             running = null;
@@ -214,7 +258,8 @@ export function pictures(doc: Document, open: () => HTMLImageElement) {
 }
 
 export const ripeSpec: Pick<LiveSpec, "span" | "next"> = {
-  span: (S) => (S.calm ? 0 : MS),
+  // Calm swaps in one frame; a night flip fades; by night a new minute just appears.
+  span: (S, P) => (S.calm ? 0 : S.night !== P.night ? FLIP : S.night ? 0 : MS),
   next: (S) => (S.calm || S.night ? Infinity : 1000),
 };
 
@@ -229,7 +274,7 @@ const digitBox = (day: { h: string; m: string }): Box => {
 };
 
 /** The face without its flat numerals, which the board and the picker need. */
-export function ripeFace(doc: Document = document, open: () => HTMLImageElement = () => new Image()): Omit<LiveFace, "flat"> & Pick<FaceBase, "digitBox"> & { preload(month: number): Promise<void> } {
+export function ripeFace(doc: Document = document, open: () => HTMLImageElement = () => new Image()): Omit<LiveFace, "flat"> & { preload(month: number): Promise<void> } {
   const store = pictures(doc, open);
   return {
     adminInk: "#968564",
