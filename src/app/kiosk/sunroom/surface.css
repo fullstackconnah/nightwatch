@@ -176,7 +176,7 @@
 }
 /* Out of the layout, so the rain keeps nothing quiet around text that is not there. */
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-glance-widget],
-[data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-bin-line] {
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-bin-night="line"] {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {

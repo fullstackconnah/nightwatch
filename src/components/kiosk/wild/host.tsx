@@ -101,8 +101,9 @@ function Scene({ id, screen, resting, blocked }: { id: NonNullable<ReturnType<ty
 
   // Every render: the engine redraws only when the minute, the look or the size moved.
   useEffect(() => {
-    if (!scene.current || !day) return;
-    scene.current.update(day, { vw: screen.vw, vh: screen.vh, dpr: screen.dpr, hidden: screen.hidden, blocked: blocked || !resting, reduced });
+    if (!scene.current || now === 0) return;
+    // Date.now(), not the minute tick: after a hidden spell the tick can still hold the old minute.
+    scene.current.update(sceneDay(Date.now(), ok, minutes), { vw: screen.vw, vh: screen.vh, dpr: screen.dpr, hidden: screen.hidden, blocked: blocked || !resting, reduced });
     if (!failed && !screen.hidden) setDrawn(true);
   });
 

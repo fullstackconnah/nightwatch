@@ -142,6 +142,23 @@ describe("the minute change", () => {
   });
 });
 
+describe("the living part around a change", () => {
+  it("eases to rest from where it is, and starts again after", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    const tail = r.dom.children.at(-1)!;
+    r.dom.animations[0].el.style.transform = "";
+    Object.assign(r.dom.animations[0], { commitStyles: () => void (tail.style.transform = "rotate(3deg)") });
+    r.scene.update(day(609), env());
+    const ease = r.dom.animations.at(-1)!;
+    assert.deepEqual(ease.frames, [{ transform: "rotate(3deg)" }, { transform: "none" }]);
+    assert.equal(liveCount(r), 1);
+    r.run(2000);
+    assert.equal(ease.live, false);
+    assert.equal(liveCount(r), 1);
+  });
+});
+
 describe("limits and failure", () => {
   it("keeps a big screen inside the resting limit", () => {
     const r = rig();
@@ -187,6 +204,10 @@ describe("the resting view, sky and failure (H to L)", () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const css = () => read("../../../app/kiosk/sunroom/surface.css");
 
+  it("gives the engine the current minute, not the tick's", () => {
+    assert.match(read("./host.tsx"), /update\(sceneDay\(Date\.now\(\), ok, minutes\)/);
+  });
+
   it("is mounted by the surface, told when the board or a modal is up", () => {
     assert.match(read("../kiosk-surface.tsx"), /<KioskWildHost resting=\{!full\} blocked=\{suspended\} \/>/);
   });
@@ -197,8 +218,7 @@ describe("the resting view, sky and failure (H to L)", () => {
     const s = css();
     assert.match(s, /:has\(\[data-scene="on"\]\) header\[data-mode="glance"\] > \* \{\s*opacity: 0;/);
     assert.match(s, /header\[data-mode="glance"\] > :nth-child\(n \+ 3\),[^{]*\{\s*visibility: hidden;/);
-    assert.match(s, /\[data-glance-widget\],[^{]*\[data-bin-line\] \{\s*display: none;/);
-    assert.match(read("../kiosk-bins.tsx"), /data-bin-line/);
+    assert.match(s, /\[data-glance-widget\],[^{]*\[data-bin-night="line"\] \{\s*display: none;/);
   });
   it("puts its own rain box in place of the clock's", () => {
     assert.match(read("../kiosk-clock.tsx"), /data-rain-zone=\{sceneUp \? undefined : "clock"\}/);

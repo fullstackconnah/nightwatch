@@ -12,6 +12,7 @@ const TAIL: Box = [1020, 660, 100, 80];
 /** Small enough to sit under the digits (ears at 655, digits end at 652). */
 const CAT = { x: 1096, y: 726, k: 0.32 };
 const TAU = Math.PI * 2;
+const FRINGE = 6;
 const MINUS = "\u2212";
 const MINUS_W = 18;
 
@@ -56,14 +57,23 @@ function numerals(g: CanvasRenderingContext2D, d: SceneDay) {
 const reach = (view: View) => Math.hypot(Math.max(STAGE_W / 2 - view.x0, view.x1 - STAGE_W / 2), Math.max(view.y1 - STAGE_H / 2, STAGE_H / 2));
 
 /** Slat stripes across the current ink, turned with the blind. `shut` widens or closes them. */
-function stripes(g: CanvasRenderingContext2D, view: View, tilt: number, off: number, duty: number, colour: string, shut: number) {
+function stripes(g: CanvasRenderingContext2D, view: View, tilt: number, off: number, duty: number, colour: string, shut: number, soft = false) {
   const r = reach(view);
   g.save();
   g.translate(STAGE_W / 2, STAGE_H / 2);
   g.rotate(tilt);
   g.fillStyle = colour;
   // The lab's phase (from -900), carried on by whole slats.
-  for (let y = -900 - PITCH * Math.ceil(Math.max(0, r - 900) / PITCH); y < r; y += PITCH) g.fillRect(-r, y + off, r * 2, PITCH * duty * shut);
+  for (let y = -900 - PITCH * Math.ceil(Math.max(0, r - 900) / PITCH); y < r; y += PITCH) {
+    const h = PITCH * duty * shut;
+    g.fillRect(-r, y + off, r * 2, h);
+    if (!soft) continue;
+    // Fog: two tones, a half-strength fringe each side of the slat.
+    g.globalAlpha = 0.5;
+    g.fillRect(-r, y + off - FRINGE, r * 2, FRINGE);
+    g.fillRect(-r, y + off + h, r * 2, FRINGE);
+    g.globalAlpha = 1;
+  }
   g.restore();
 }
 
@@ -73,7 +83,7 @@ function wall(g: CanvasRenderingContext2D, d: SceneDay, view: View, shut: number
   const w = view.x1 - view.x0;
   g.fillStyle = c.dark;
   g.fillRect(view.x0, view.y0, w, view.y1 - view.y0);
-  stripes(g, view, tilt, 0, 0.34, c.lit, shut);
+  stripes(g, view, tilt, 0, 0.34, c.lit, shut, d.sky === "fog");
   const r = reach(view);
   g.save();
   g.translate(STAGE_W / 2, STAGE_H / 2);
@@ -117,7 +127,7 @@ function faces(g: CanvasRenderingContext2D, d: SceneDay, view: View, shut: numbe
   g.strokeStyle = g.fillStyle = c.top;
   numerals(g, d);
   g.globalCompositeOperation = "source-atop";
-  stripes(g, view, light(d).tilt, PITCH * 0.5, 0.68, c.hot, shut);
+  stripes(g, view, light(d).tilt, PITCH * 0.5, 0.68, c.hot, shut, d.sky === "fog");
   g.globalCompositeOperation = "source-over";
 }
 
@@ -229,7 +239,7 @@ const LAYERS: Layer[] = [
   { id: "digits", px: 2, box: DIGITS },
   { id: "move", px: 1, change: true },
   { id: "front", px: 2, box: [0, 560, STAGE_W, STAGE_H - 560] },
-  { id: "tail", px: 2, box: TAIL, live: { frames: [{ transform: "rotate(-5.5deg)" }, { transform: "rotate(5.5deg)" }], ms: 2600, origin: "61% 76%" } },
+  { id: "tail", px: 2, box: TAIL, live: { frames: [0, 5.5, 0, -5.5, 0].map((a) => ({ transform: `rotate(${a}deg)`, easing: "ease-in-out" })), ms: 5200, origin: "61% 76%" } },
 ];
 
 export function blindsFace(font: string): WildFace {
@@ -278,7 +288,7 @@ export function blindsFace(font: string): WildFace {
           work.g.clearRect(...DIGITS);
           work.g.drawImage(set.mask, ...DIGITS);
           work.g.globalCompositeOperation = "source-atop";
-          stripes(work.g, view, light(d).tilt, PITCH * 0.5, 0.68, palette(d).hot, shut);
+          stripes(work.g, view, light(d).tilt, PITCH * 0.5, 0.68, palette(d).hot, shut, d.sky === "fog");
           work.g.globalCompositeOperation = "source-over";
           move.drawImage(set.shade, ...DIGITS);
           move.drawImage(work.el, ...DIGITS);

@@ -10,6 +10,7 @@ const LEDGE_PX = 76;
 export const REST_BYTES = 40e6;
 const VEIL_MS = 1200;
 const VEIL_REDUCED_MS = 120;
+const REST_MS = 250;
 
 export type Box = [x: number, y: number, w: number, h: number];
 export interface View { x0: number; y0: number; x1: number; y1: number }
@@ -47,7 +48,7 @@ export function fitStage(vw: number, vh: number) {
   return { s, ox, view };
 }
 
-interface Held { el: HTMLCanvasElement; g: CanvasRenderingContext2D; layer: Layer; anim?: Animation | null }
+interface Held { el: HTMLCanvasElement; g: CanvasRenderingContext2D; layer: Layer; anim?: Animation | null; ease?: Animation | null }
 
 export function createScene(io: {
   root: HTMLElement;
@@ -118,6 +119,7 @@ export function createScene(io: {
     const h = held.get(id);
     if (!h) return;
     h.anim?.cancel();
+    h.ease?.cancel();
     free(h.el);
     h.el.remove();
     held.delete(id);
@@ -158,17 +160,30 @@ export function createScene(io: {
     paintAll(d, true);
   }
 
-  /** The living parts run only at rest, on screen, with motion allowed. */
+  /** The living parts run only at rest, on screen, with motion allowed. A minute change eases them to rest first. */
   function live() {
-    const run = !change && !!env && !env.hidden && !env.blocked && !env.reduced;
+    const still = !env || env.hidden || env.blocked || env.reduced;
     held.forEach((h) => {
       const move = h.layer.live;
       if (!move) return;
-      if (run) h.anim ??= h.el.animate(move.frames, { duration: move.ms, iterations: Infinity, direction: "alternate", easing: "ease-in-out" });
-      else {
-        h.anim?.cancel();
-        h.anim = null;
+      if (!still && !change) {
+        h.ease?.cancel();
+        h.ease = null;
+        h.anim ??= h.el.animate(move.frames, { duration: move.ms, iterations: Infinity });
+        return;
       }
+      if (still) {
+        h.ease?.cancel();
+        h.ease = null;
+      } else if (h.anim) {
+        // Where it is now, written to the element, then eased home.
+        h.anim.commitStyles?.();
+        const at = h.el.style.transform;
+        h.el.style.transform = "";
+        if (at) h.ease = h.el.animate([{ transform: at }, { transform: "none" }], { duration: REST_MS, easing: "ease-out" });
+      }
+      h.anim?.cancel();
+      h.anim = null;
     });
   }
 
@@ -209,6 +224,7 @@ export function createScene(io: {
 
   function startChange(from: SceneDay, to: SceneDay) {
     dropVeil();
+    const began = io.now();
     face.layers(to).filter((l) => l.change).forEach(add);
     const running = face.change(from, to, fit().view, {
       g: (id) => held.get(id)!.g,
@@ -221,14 +237,18 @@ export function createScene(io: {
     running.frame(0);
     const c = {
       raf: 0,
-      frames: [] as number[],
+      frames: [began],
       end: () => {
-        const s = frameStats(c.frames);
-        if (s) stats = { frames: c.frames.length, ...s };
         face.layers(to).filter((l) => l.change).forEach((l) => drop(l.id));
         scratches.forEach(free);
         scratches = [];
         paintAll(to, false);
+        // The frame after the sharp redraw, so its cost is in the gap.
+        io.raf((t) => {
+          c.frames.push(t);
+          const s = frameStats(c.frames);
+          if (s) stats = { frames: c.frames.length, ...s };
+        });
         live();
         report();
       },
