@@ -117,10 +117,12 @@ describe("the flat form is drawn on the board and at night", () => {
     assert.match(clock, /useWild\(sr\)/);
     assert.match(clock, /boardSvg\(flat\)/);
     assert.match(clock, /boardRow\(\)/);
+    // Renderer and sizes come with the face, not in the first load.
+    for (const f of [clock, read("../kiosk-display.tsx")]) assert.doesNotMatch(f, /wild\/flat/);
   });
   it("the 10 pm clock draws it inside the same night node", () => {
     const night = read("../kiosk-display.tsx");
-    assert.match(night, /<span data-sr-night-clock[^>]*style=\{nightRow\(\)\}/);
+    assert.match(night, /<span data-sr-night-clock[^>]*style=\{wild\.size\.nightRow\(\)\}/);
     assert.match(night, /nightSvg\(flat\)/);
   });
 });

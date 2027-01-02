@@ -52,7 +52,6 @@ import { type WeatherViewStatus, weatherViewStatus } from "@/lib/kiosk/view-stat
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
 import { ClockDigits } from "@/components/kiosk/kiosk-clock";
 import { KioskClockFace, KioskClockFaceTail, useDrawnClockFace } from "@/components/kiosk/kiosk-clock-face";
-import { nightRow, nightSvg } from "@/components/kiosk/wild/flat-layout";
 import { useWild } from "@/components/kiosk/wild/state";
 import { facePeriodStyle, faceRowStyle } from "@/lib/kiosk-clock-face";
 
@@ -593,8 +592,8 @@ export function KioskNightOverlay({
       onPointerDown={onWake}
     >
       {flat && wild && night ? (
-        <span data-sr-night-clock className="font-mono tabular-nums leading-none text-6xl md:text-8xl" style={nightRow()}>
-          <wild.Flat id={wild.id} layout={flat} time={night.time} style={nightSvg(flat)} />
+        <span data-sr-night-clock className="font-mono tabular-nums leading-none text-6xl md:text-8xl" style={wild.size.nightRow()}>
+          <wild.Flat id={wild.id} layout={flat} time={night.time} style={wild.size.nightSvg(flat)} />
           <span data-sr-period className="ml-2 text-[0.32em] text-ink-dim">
             {night.period}
           </span>

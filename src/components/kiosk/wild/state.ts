@@ -11,11 +11,11 @@ const idle = () => () => {};
 export const useWildOverride = (): WildFaceId | null =>
   useSyncExternalStore(idle, () => wildFaceOverride(window.location.search), () => null);
 
-/** The face, the engine and the flat renderer, each its own chunk: a kiosk without a picture clock downloads none. */
+/** The face, the engine, the flat renderer and its sizes, each its own chunk: a kiosk without a picture clock downloads none. */
 export const faces = createFaceStore(async (id: WildFaceId) => {
   const font = getComputedStyle(document.querySelector("[data-kiosk-theme]") ?? document.body).fontFamily;
-  const [face, engine, flat] = await Promise.all([WILD_LOADERS[id](font), import("./engine"), import("./flat")]);
-  return { id, face, engine, Flat: flat.FlatClock };
+  const [face, engine, flat, size] = await Promise.all([WILD_LOADERS[id](font), import("./engine"), import("./flat"), import("./flat-layout")]);
+  return { id, face, engine, Flat: flat.FlatClock, size };
 });
 
 /** The picture clock this page asks for: `?face=`, else the stored one. */

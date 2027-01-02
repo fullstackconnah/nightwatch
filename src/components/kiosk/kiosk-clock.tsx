@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { useKioskNight } from "@/lib/kiosk-activity";
 import { useSceneUp, useWild } from "@/components/kiosk/wild/state";
-import { boardRow, boardSvg, restingRoot, restingRow, restingSvg } from "@/components/kiosk/wild/flat-layout";
 import { KioskClockFace, KioskClockFaceTail, useDrawnClockFace } from "@/components/kiosk/kiosk-clock-face";
 import { facePeriodStyle, faceRowStyle } from "@/lib/kiosk-clock-face";
 
@@ -93,7 +92,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
   }, [size, clock?.time, face, !!flat, wild?.vw, wild?.vh]);
 
   return (
-    <div ref={ref} data-wild-flat={flat ? "" : undefined} data-rain-zone={sceneUp ? undefined : "clock"} className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")} style={flat && fit ? restingRoot(flat, fit) : undefined}>
+    <div ref={ref} data-wild-flat={flat ? "" : undefined} data-rain-zone={sceneUp ? undefined : "clock"} className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")} style={wild && flat && fit ? wild.size.restingRoot(flat, fit) : undefined}>
       <div
         data-sr-live
         data-hero="time"
@@ -113,9 +112,9 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
           // Sunroom sets this one in surface.css, where the large playing layout can outrank it.
           !full && !sr && "group-data-[np]/col:[@media(max-height:800px)]:!text-[4.5rem]",
         )}
-        style={flat && fit ? restingRow(flat, fit.s) : flat ? boardRow() : face ? faceRowStyle(face, form) : undefined}
+        style={wild && flat && fit ? wild.size.restingRow(flat, fit.s) : wild && flat ? wild.size.boardRow() : face ? faceRowStyle(face, form) : undefined}
       >
-        {flat && wild && clock ? <wild.Flat id={wild.id} layout={flat} time={clock.time} style={fit ? restingSvg(flat, fit.s) : boardSvg(flat)} /> : face && clock ? <KioskClockFace key={face} face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
+        {flat && wild && clock ? <wild.Flat id={wild.id} layout={flat} time={clock.time} style={fit ? wild.size.restingSvg(flat, fit.s) : wild.size.boardSvg(flat)} /> : face && clock ? <KioskClockFace key={face} face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
         {/* Sized off the digits it trails rather than the ramp: the am/pm marker
             is a qualifier on the reading, and at the glance clock's scale it has
             to stay subordinate or it competes with the hour for the eye. `ml`
