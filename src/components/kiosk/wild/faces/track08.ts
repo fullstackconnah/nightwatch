@@ -107,12 +107,15 @@ export function beams(S: LiveState, t: number) {
 const RAD = Math.PI / 180;
 const BAND = CY - HIGH / 2 - 2; // at rest the light stays above this line, and its answer below FOOT
 const DAY = 86400;
+const BACK = 420; // ms back from the board in which nothing bakes, as long as the board's travel
 
 export function track08Wall(doc: Document = document, now: () => number = () => performance.now()) {
   const paths: Record<string, Path2D> = {}, path = (d: string) => (paths[d] ||= new Path2D(d));
   /** Day, day's answer, night, night's answer. */
   const fans: ({ cv: HTMLCanvasElement; far: number } | null)[] = [null, null, null, null];
   let job: { i: number; gen: Generator<undefined, Fan> } | null = null;
+  /** When baking may go on, on `now`'s clock: a clock set back cannot stretch it. */
+  let hold = 0;
   /** Each lamp (day, night) comes up from dark once: when it began, in seconds of the day. */
   const rise: (number | "done" | null)[] = [null, null];
   /** What the canvas holds: everything but the light, the light, and when; null when it must be painted whole. */
@@ -131,6 +134,8 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
   }
 
   function prep(S: LiveState) {
+    if (hold && now() < hold) return;
+    hold = 0;
     const i = job?.i ?? missing(S);
     if (i === undefined) return;
     job ||= { i, gen: bake(i > 1, i % 2 === 1) };
@@ -154,7 +159,7 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
 
   /** ms until the next picture or slice. */
   function next(S: LiveState) {
-    if (missing(S) !== undefined) return 16;
+    if (missing(S) !== undefined) return hold ? Math.max(16, hold - now()) : 16;
     if (rise[+S.night] !== "done") return 1000 * FRAME;
     // A late update leaves the second at 60: wait for it rather than spin.
     const left = S.sec >= 60 ? 1000 : (60 - S.sec) * 1000 + 2;
@@ -180,9 +185,9 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
 
   function draw(g: CanvasRenderingContext2D, S: LiveState, t = Infinity, P: LiveState | null = null) {
     const flip = !!P && !S.calm && P.night !== S.night && t < FLIP, moving = flip || (!!P && turns(S, t));
-    const abs = S.min * 60 + S.sec, line = words(S), v = S.view;
+    const abs = S.min * 60 + S.sec, v = S.view;
     // A flip shows its new time from the first frame.
-    const row = moving && !flip && t < SWAP ? P! : S;
+    const row = moving && !flip && t < SWAP ? P! : S, line = words(row);
     const all = [row.h, row.m, line.s, S.calm, S.night, v, g.canvas.width, g.canvas.height, moving ? "change" : ""].join();
     const full = moving || held?.all !== all;
 
@@ -273,9 +278,10 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
     g.restore();
   }
 
-  /** Back after a sheet, the board, a hidden screen or a new size: paint it all, the light at once. The bake goes on. */
-  function wake() {
+  /** Back after a sheet, the board, a hidden screen or a new size: paint it all, the light at once. The bake goes on, but not during the board's travel. */
+  function wake(_S: LiveState, back: boolean) {
     held = null;
+    if (back) hold = now() + BACK;
     for (const k of [0, 1]) if (whole(k)) rise[k] = "done";
   }
 
@@ -284,6 +290,7 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
     fans.fill(null);
     job = null;
     held = null;
+    hold = 0;
   }
 
   return {

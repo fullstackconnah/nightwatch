@@ -6,7 +6,7 @@ import { canvasRatio, liveScene, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { DIGITS } from "./track08-glyphs.ts";
 import { bake, END, FROM, IN, type Fan } from "./track08-light.ts";
-import { adminInk, beams, CX, CY, digitBox, HOME, lamp, LINE, plan, R, RIGHT, shade, track08Wall, words } from "./track08.ts";
+import { adminInk, beams, CX, CY, digitBox, HOME, lamp, LINE, plan, R, RIGHT, shade, SWAP, track08Wall, words } from "./track08.ts";
 
 standInPath2D();
 
@@ -36,7 +36,12 @@ function rig(over: Partial<LiveState> = {}) {
       r.slice = clock - from;
       const ms = wall.next(S);
       S.sec += ms / 1000;
+      if (Number.isFinite(ms)) clock += ms;
       return { drawn, ms };
+    },
+    /** Move the monotonic clock alone. */
+    pass(ms: number) {
+      clock += ms;
     },
     bake() {
       for (let i = 0; wall.held().fans < 4; i++, assert.ok(i < 5000)) r.tick();
@@ -130,7 +135,7 @@ describe("track 08: the baked light", () => {
   it("bakes the night pair first at night, keeps the fans through a wake and lets all go when freed", () => {
     const night = rig({ night: true });
     while (night.wall.held().fans < 2) night.tick();
-    night.wall.wake();
+    night.wall.wake(night.S, false);
     const shown = named(night.draw(), "drawImage").map((c) => c.args[0]);
     assert.ok(shown.length > 0 && shown.every((cv) => night.dom.made.indexOf(cv as never) < 2), "the two it has are the night's");
     night.wall.free();
@@ -139,10 +144,10 @@ describe("track 08: the baked light", () => {
     const r = rig();
     r.draw();
     r.wall.prep(r.S);
-    r.wall.wake();
+    r.wall.wake(r.S, false);
     assert.equal(r.wall.held().baking, true, "a wake keeps the half-done bake");
     r.bake();
-    r.wall.wake();
+    r.wall.wake(r.S, false);
     const back = r.draw();
     assert.ok(whole(back));
     assert.equal(Math.max(...alphas(back)), 1, "at once");
@@ -153,12 +158,69 @@ describe("track 08: the baked light", () => {
   });
 });
 
+describe("track 08: back from the board", () => {
+  const back = (night: boolean) => {
+    const r = rig({ night });
+    while (r.wall.held().fans < 2) r.tick();
+    r.wall.wake(r.S, true);
+    const shown = r.draw();
+    assert.ok(whole(shown), "the time at once");
+    assert.equal(Math.max(...alphas(shown)), night ? 0.9 : 1, "the light at once");
+    return r;
+  };
+  const idle = (r: ReturnType<typeof rig>, ms: number) => {
+    r.pass(ms);
+    r.wall.prep(r.S);
+    assert.deepEqual([r.wall.held().fans, r.wall.held().baking], [2, false]);
+  };
+
+  for (const night of [false, true])
+    it(`bakes nothing for 420 ms, then goes on to the end, ${night ? "by night" : "by day"}`, () => {
+      const r = back(night);
+      const ms = r.wall.next(r.S);
+      assert.ok(ms > 400 && ms <= 420, `asks again when the hold ends: ${ms}`);
+      for (const step of [0, 100, 200, 100]) idle(r, step);
+      r.pass(30);
+      r.wall.prep(r.S);
+      assert.ok(r.wall.held().baking || r.wall.held().fans > 2);
+      r.bake();
+    });
+
+  it("still ends when the clock is set back an hour during the hold", () => {
+    const r = back(false);
+    idle(r, 100);
+    r.S.min -= 60;
+    r.bake();
+  });
+
+  it("holds nothing on a plain wake", () => {
+    const r = rig();
+    while (r.wall.held().fans < 2) r.tick();
+    r.wall.wake(r.S, false);
+    r.wall.prep(r.S);
+    assert.ok(r.wall.held().baking || r.wall.held().fans > 2);
+  });
+});
+
+describe("track 08: a turn over midnight", () => {
+  it("keeps the old date with the old digits until the new ones come", () => {
+    const P = state({ h: "23", m: "59", min: 1439, sec: 59, date: "Saturday 2 January" });
+    const S = state({ h: "0", m: "00", min: 0, sec: 0, date: "Sunday 3 January" });
+    assert.notEqual(words(P).w, words(S).w);
+    const line = (calls: Call[]) => named(calls, "translate").find((c) => c.args[1] === LINE)!.args[0];
+    for (const [t, row] of [[SWAP - 1, P], [SWAP, S]] as const) {
+      const r = rig(S);
+      assert.equal(line(r.draw(t, P)), RIGHT - words(row).w, `at ${t} ms`);
+    }
+  });
+});
+
 describe("track 08: the swing at rest", () => {
   const settled = () => {
     const r = rig();
     r.bake();
     r.S.sec = 20;
-    r.wall.wake();
+    r.wall.wake(r.S, false);
     r.draw();
     return r;
   };
@@ -427,7 +489,7 @@ describe("track 08: night", () => {
     const r = rig(over);
     r.bake();
     for (let i = 0; i < 40; i++) r.tick();
-    r.wall.wake();
+    r.wall.wake(r.S, false);
     return r;
   };
 
@@ -522,7 +584,7 @@ describe("track 08: night", () => {
     for (const night of [true, false]) {
       const r = rig({ night: !night });
       while (r.wall.held().fans < 2) r.tick();
-      r.wall.wake();
+      r.wall.wake(r.S, false);
       r.draw();
       const P = { ...r.S };
       r.S.night = night;
