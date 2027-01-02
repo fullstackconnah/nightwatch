@@ -348,13 +348,15 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
       g.rect(x, y, Math.ceil((only[0] + only[2] - x0) * k) / k + x0 - x, Math.ceil((only[1] + only[3]) * k) / k - y);
       g.clip();
     }
-    const top = SKY[0][0], drop = SKY.at(-1)![0] - top, sky = g.createLinearGradient(0, top, 0, top + drop);
+    // Without the photo the sky runs on into the ground, or a hard line would cross the digits.
+    const top = SKY[0][0], drop = (shown ? SKY.at(-1)![0] : 700) - top, sky = g.createLinearGradient(0, top, 0, top + drop);
     for (const [y, r, gr, b] of SKY) sky.addColorStop((y - top) / drop, `rgb(${r},${gr},${b})`);
+    if (!shown) sky.addColorStop(1, "#02060b");
     g.fillStyle = sky;
-    g.fillRect(x0, y0, W, 301 - y0);
-    g.fillStyle = "#02060b";
-    g.fillRect(x0, 301, W, y1 - 301);
+    g.fillRect(x0, y0, W, (shown ? 301 : y1) - y0);
     if (shown) {
+      g.fillStyle = "#02060b";
+      g.fillRect(x0, 301, W, y1 - 301);
       g.drawImage(shown, ...CITY);
       // Into the night the windows drift back to one fixed pattern, so none switches and none jumps.
       const base = n ? lamps({ ...S, calm: true }).off : null;
@@ -372,8 +374,10 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
       g.globalCompositeOperation = "multiply";
       g.fillStyle = dim([156, 102, 92], n);
       g.fillRect(x0, y0, W, y1 - y0);
-      g.fillStyle = dim([22, 36, 54], n);
-      g.fill(path(ASLEEP), "evenodd");
+      if (shown) {
+        g.fillStyle = dim([22, 36, 54], n);
+        g.fill(path(ASLEEP), "evenodd");
+      }
       g.globalCompositeOperation = "source-over";
     }
     if (n < 1) {

@@ -258,6 +258,12 @@ describe("the photo", () => {
     assert.ok(!calls.some((c) => c.name === "clip"), "no roofs to cut them");
     assert.ok(line(calls).length > 0);
     assert.ok(r.wall.next(state()) > 1000, "no windows to switch");
+    // One sky down to the ground: a second flat slab would meet it in a hard line behind the digits.
+    for (const night of [false, true]) {
+      const all = r.draw(state({ night })), slabs = all.filter((c) => c.name === "fillRect").slice(0, 2);
+      assert.deepEqual(slabs[0].args, [0, 0, 1180, 820]);
+      assert.ok(!all.some((c) => c.name === "set fillStyle" && c.args[0] === "#02060b"));
+    }
   });
   it("is held as one canvas, and a late one comes in at rest, never during a change", async () => {
     const r = await rig(false), P = state(), S = later();
