@@ -29,6 +29,8 @@ export interface LiveSpec {
   /** Work for a later picture, done only after one that `next` asked for: never in a change or a return from the board. */
   prep?(S: LiveState): void;
   digitBox(day: SceneDay): Box;
+  /** The screen is back from hidden, a new size, or (`back`) a sheet or the board: drop what may not be shown. Before the paint. */
+  wake?(S: LiveState, back: boolean): void;
   /** Fetches what this state needs drawn; null when it is held. The same promise while one load is running. */
   load?(S: LiveState): Promise<void> | null;
   free?(): void;
@@ -199,6 +201,8 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
     // A minute change in progress keeps its light; end() starts the fade.
     if (live && change && !change.fade) next.night = P.night;
     S = next;
+    const back = !!wasBlocked && !env.blocked;
+    if (P && (missed || nextSize !== size || back)) spec.wake?.(Object.assign(next, { sec: base }), back);
     const newMinute = !!P && (P.min !== next.min || P.date !== next.date);
     const flipped = !!P && P.night !== next.night;
     const follows = !!P && next.min === (P.min + 1) % 1440;
