@@ -10,11 +10,11 @@ const SX = 1.38, SY = 1.72, STROKE = 68, CY = 336, PITCH = 43, SILL = 722;
 const WORDS: Box = [46, 750, 1088, 46];
 // 20 u past each side: at sunrise and sunset the sides of a two-digit hour reach 48 u out.
 const DIGITS: Box = [-20, 0, STAGE_W + 40, 700];
-/** Past the stage's 1180: the storm fur reaches 1187. */
+/** Past the stage's 1180: the cat's back reaches 1200. */
 const FRONT: Box = [0, 560, STAGE_W + 24, STAGE_H - 560];
 const TAIL: Box = [1065, 655, 90, 85];
-/** Right of the last digit: the head (48 u wide each side) starts past 1137, the widest digit's ink; the back (71 u) ends by 1180, the edge at 1366 x 1024. */
-const CAT = { x: 1154.4, y: 726, k: 0.36 };
+/** Right of the last digit: the head (48 u wide each side) starts past 1137, the widest digit's ink. */
+const CAT = { x: 1159, y: 726, k: 0.448 };
 /** The tail's root, mirrored like the cat, as a share of its layer. */
 const TAIL_ORIGIN = [(CAT.x - 48 * CAT.k - TAIL[0]) / TAIL[2], (CAT.y - 14 * CAT.k - TAIL[1]) / TAIL[3]].map((v) => `${Math.round(v * 100)}%`).join(" ");
 const TAU = Math.PI * 2;
