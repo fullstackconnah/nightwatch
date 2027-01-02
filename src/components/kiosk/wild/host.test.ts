@@ -258,7 +258,7 @@ describe("the resting view, sky and failure (H to L)", () => {
   });
   it("hides stars and sky under a scene, and skips the dusk copy", () => {
     assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sr-star \{\s*visibility: hidden;/);
-    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sky-layer \{\s*opacity: 0;/);
+    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sky-layer \{\s*opacity: 0;\s*\}/);
     assert.match(read("../kiosk-sunroom.tsx"), /querySelector\('\[data-scene="on"\]'\)\) return null;/);
   });
   it("prints the last minute change under ?perf=1", () => {

@@ -173,17 +173,21 @@
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
   visibility: hidden;
 }
-/* The sky stays until the scene is in, so the bare ground never shows. */
+/* The sky (a faint tint over the scene) fades with the scene. */
+[data-kiosk-theme="sunroom"] .kiosk-sky-layer {
+  transition: opacity 180ms;
+}
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer {
   opacity: 0;
-  transition: opacity 0s linear 420ms;
 }
 /* The flat numerals lift out of the scene and land back on it: out they cross-fade at once, back they wait for the travel. */
 [data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat] {
   transition: opacity 180ms;
 }
-[data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > [data-wild-flat] {
-  transition: opacity 180ms 240ms;
+/* Back from the board, the scene, the sky and the numerals all wait for the travel to land. */
+[data-kiosk-theme="sunroom"]:has([data-scene-return]) header[data-mode="glance"] > [data-wild-flat],
+[data-kiosk-theme="sunroom"]:has([data-scene-return]) .kiosk-sky-layer {
+  transition-delay: 240ms;
 }
 /* Out of the layout, so the rain keeps nothing quiet around text that is not there. */
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-glance-widget],
@@ -193,11 +197,12 @@
 @media (prefers-reduced-motion: reduce) {
   [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > *,
   [data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat],
-  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > [data-wild-flat] {
+  [data-kiosk-theme="sunroom"] .kiosk-sky-layer {
     transition: opacity 120ms;
   }
-  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer {
-    transition: opacity 0s linear 120ms;
+  [data-kiosk-theme="sunroom"]:has([data-scene-return]) header[data-mode="glance"] > [data-wild-flat],
+  [data-kiosk-theme="sunroom"]:has([data-scene-return]) .kiosk-sky-layer {
+    transition-delay: 0s;
   }
 }
 

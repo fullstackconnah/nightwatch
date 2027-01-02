@@ -174,8 +174,9 @@ describe("the travel, both ways (4)", () => {
     const css = read("../../../app/kiosk/sunroom/surface.css");
     const wait = `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms`;
     assert.match(css, new RegExp(`header\\[data-mode\\] > \\[data-wild-flat\\] \\{\\s*transition: opacity ${KIOSK_FADE_MS}ms;`));
-    assert.match(css, new RegExp(`header\\[data-mode="glance"\\] > \\[data-wild-flat\\] \\{\\s*transition: opacity ${KIOSK_FADE_MS}ms ${wait};`));
-    assert.match(css, new RegExp(`\\.kiosk-sky-layer \\{\\s*opacity: 0;\\s*transition: opacity 0s linear ${KIOSK_MOVE_MS}ms`));
+    assert.match(css, new RegExp(`\\.kiosk-sky-layer \\{\\s*transition: opacity ${KIOSK_FADE_MS}ms;`));
+    assert.match(css, new RegExp(`:has\\(\\[data-scene-return\\]\\) \\.kiosk-sky-layer \\{\\s*transition-delay: ${wait};`));
+    assert.match(read("./host.tsx"), /data-scene-return=\{on && beenAway\.current \?/);
     assert.match(css, /\[data-wild-flat\] \[data-hero="time"\] \{\s*color: var\(--sr-board-clock-ink\);/);
     const host = read("./host.tsx");
     assert.match(host, /visibility: on \? "visible" : "hidden"/);
