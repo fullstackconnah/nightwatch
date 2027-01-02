@@ -1,6 +1,6 @@
 // Ripe: one cut-out fruit between a serif hour and a grotesque minute, the date on its sticker. Units are the 1180 x 820 wall.
 // A port of the accepted picture. The pictures are files; ground, ink, paper and words follow the fruit on screen.
-import type { Box, LiveFace, SceneIo } from "../engine.ts";
+import type { Box, FaceBase, FlatLayout, LiveFace, SceneIo } from "../engine.ts";
 import { liveScene, type LiveSpec, type LiveState } from "../live.ts";
 import { GROT, LABEL, SERIF } from "./ripe-glyphs.ts";
 
@@ -273,11 +273,38 @@ const digitBox = (day: { h: string; m: string }): Box => {
   return [x, y, Math.max(...boxes.map((b) => b[2])) - x, Math.max(...boxes.map((b) => b[3])) - y];
 };
 
-/** The face without its flat numerals, which the board and the picker need. */
-export function ripeFace(doc: Document = document, open: () => HTMLImageElement = () => new Image()): Omit<LiveFace, "flat"> & { preload(month: number): Promise<void> } {
+/** The flat numerals' gaps, and the colon: two dots as wide as the grotesque's stem, one path because FlatClock's rects are square. */
+const GAP_FLAT = 24, COLON_GAP = 34, DOT = 40, DOTS_Y = [-265, -75];
+const dot = (cy: number) => {
+  const p = (i: number, r: number) => `${(DOT + r * Math.cos((i * Math.PI) / 4)).toFixed(1)} ${(cy + r * Math.sin((i * Math.PI) / 4)).toFixed(1)}`;
+  return `M${p(0, DOT)}${Array.from({ length: 8 }, (_, i) => `Q${p(i + 0.5, DOT / Math.cos(Math.PI / 8))} ${p(i + 1, DOT)}`).join("")}Z`;
+};
+const COLON = DOTS_Y.map(dot).join("");
+
+/** One line, hour and minute on one baseline at one capital, centred on the day digits so the board's travel starts there. */
+const flat: FaceBase["flat"] = (h, m): FlatLayout => {
+  const colon = { d: COLON, x0: 0, x1: 2 * DOT };
+  const row = [...[...h].map((ch) => SERIF[ch]), colon, ...[...m].map((ch) => GROT[ch])];
+  const gaps = row.slice(1).map((g, i) => (g === colon || row[i] === colon ? COLON_GAP : GAP_FLAT));
+  const wide = row.reduce((a, g) => a + g.x1 - g.x0, 0) + gaps.reduce((a, g) => a + g, 0);
+  const [bx, by, bw, bh] = digitBox({ h, m });
+  const k = Math.min(1, bw / wide), cap = 380 * k, left = bx + (bw - wide * k) / 2, top = by + (bh - cap) / 2;
+  let x = left;
+  const glyphs = row.map((g, i) => {
+    // FlatClock's translate(-50 -150) is cancelled here.
+    const at = { d: g.d, x: x - g.x0 * k + 50 * k, y: top + cap + 150 * k, sx: k, sy: k };
+    x += (g.x1 - g.x0 + (gaps[i] ?? 0)) * k;
+    return at;
+  });
+  return { box: [left, top, wide * k, cap], cap, stroke: 0, filled: true, dots: [], glyphs };
+};
+
+/** The whole face: the scene, and the flat numerals the board and the picker use. */
+export function ripeFace(doc: Document = document, open: () => HTMLImageElement = () => new Image()): LiveFace & { preload(month: number): Promise<void> } {
   const store = pictures(doc, open);
   return {
     adminInk: "#968564",
+    flat,
     digitBox,
     async preload(month) {
       let timer: ReturnType<typeof setTimeout> | undefined;

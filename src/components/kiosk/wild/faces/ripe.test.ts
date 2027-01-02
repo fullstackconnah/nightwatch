@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import type { LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
-import { LABEL } from "./ripe-glyphs.ts";
+import { fitStage } from "../engine.ts";
+import { GROT, LABEL } from "./ripe-glyphs.ts";
 import { angle, digits, draw, FRUITS, fruitOf, lines, loadRipe, pictures, ripeFace, ripeSpec, type Held } from "./ripe.ts";
 
 standInPath2D();
@@ -164,4 +165,38 @@ describe("the mounted face", () => {
     scene.destroy();
     assert.deepEqual([o.made[0].src, dark.width, dark.height, canvas.width], ["", 0, 0, 0]);
   });
+});
+
+describe("the ledge", () => {
+  /** Lowest ink of the sticker and of any minute, in stage units, from what is drawn. */
+  const lowest = (night: boolean) => {
+    const calls = drawn(state({ night }), picture());
+    const at = calls.findIndex((c) => c.name === "ellipse");
+    const [, , rx, ry] = calls[at].args as number[];
+    const [, cy] = calls.slice(0, at).findLast((c) => c.name === "translate")!.args as number[];
+    const tilt = calls.slice(0, at).findLast((c) => c.name === "rotate")!.args[0] as number;
+    const sticker = cy + Math.hypot(rx * Math.sin(tilt), ry * Math.cos(tilt));
+    let minute = 0;
+    for (let n = 0; n < 60; n++)
+      for (const g of digits(state({ m: String(n).padStart(2, "0") }), Infinity, null)) {
+        if (g.set !== "m") continue;
+        // Absolute M, L, Q, Z only, so every second number is a y.
+        const ys = (GROT[g.ch].d.match(/-?\d*\.?\d+/g) ?? []).map(Number).filter((_, i) => i % 2);
+        minute = Math.max(minute, g.y + Math.max(...ys) * g.k);
+      }
+    // At night the cover is drawn smaller about y = 410.
+    const k = night ? (calls.find((c) => c.name === "scale")!.args[0] as number) : 1;
+    assert.equal(k, night ? 0.8 : 1);
+    return [sticker, minute].map((y) => 410 + (y - 410) * k);
+  };
+  for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]])
+    it(`${vw}x${vh}: sticker and minute stand 24 px clear of the buttons, by day and at night`, () => {
+      // The ledge is 56 px high, 16 px off the bottom, and may be full from side to side.
+      const top = vh - 72, { s } = fitStage(vw, vh);
+      for (const night of [false, true]) {
+        const [sticker, minute] = lowest(night).map((y) => top - y * s);
+        console.log(`# ripe ledge ${vw}x${vh} ${night ? "night" : "day"}: sticker ${sticker.toFixed(1)} px, minute ${minute.toFixed(1)} px`);
+        assert.ok(sticker >= 24 && minute >= 24, String([sticker, minute]));
+      }
+    });
 });
