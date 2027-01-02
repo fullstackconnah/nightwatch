@@ -174,14 +174,32 @@
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
   visibility: hidden;
 }
+/* The sky stays until the scene is in, so the bare ground never shows. */
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer,
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
+  transition: visibility 0s linear 420ms;
+}
+/* The flat numerals lift out of the scene and land back on it: out they cross-fade at once, back they wait for the travel. */
+[data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat] {
+  transition: opacity 180ms;
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > [data-wild-flat] {
+  transition: opacity 180ms 240ms;
+}
 /* Out of the layout, so the rain keeps nothing quiet around text that is not there. */
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-glance-widget],
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-bin-night="line"] {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > * {
+  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > *,
+  [data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat],
+  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > [data-wild-flat] {
     transition: opacity 120ms;
+  }
+  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer,
+  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
+    transition-delay: 120ms;
   }
 }
 
@@ -225,6 +243,10 @@
   color: var(--sr-key-ink);
 }
 [data-kiosk-theme="sunroom"] header[data-mode="full"] [data-hero="time"] {
+  color: var(--sr-board-clock-ink);
+}
+/* One ink for the whole travel. */
+[data-kiosk-theme="sunroom"] header [data-wild-flat] [data-hero="time"] {
   color: var(--sr-board-clock-ink);
 }
 [data-kiosk-theme="sunroom"] header[data-mode="full"] [data-hero="temp"] {

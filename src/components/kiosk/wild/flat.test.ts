@@ -2,9 +2,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { flipScale, flipTranslate, type Point } from "../../../lib/flip-scale.ts";
+import { KIOSK_FADE_MS, KIOSK_MOVE_MS } from "../../../lib/kiosk-motion.ts";
+import { fitStage } from "./engine.ts";
 import { blindsFace } from "./faces/blinds.ts";
 import type { Box, FlatLayout } from "./engine.ts";
-import { boardRow, boardSvg, nightSvg } from "./flat-layout.ts";
+import { boardRow, boardSvg, nightSvg, restingRoot, restingRow, restingSvg } from "./flat-layout.ts";
 
 const flat = blindsFace("Barlow").flat;
 type P = [number, number];
@@ -119,5 +122,53 @@ describe("the flat form is drawn on the board and at night", () => {
     const night = read("../kiosk-display.tsx");
     assert.match(night, /<span data-sr-night-clock[^>]*style=\{nightRow\(\)\}/);
     assert.match(night, /nightSvg\(flat\)/);
+  });
+});
+
+describe("the travel, both ways (4)", () => {
+  const face = blindsFace("Barlow");
+  const px = (v: unknown) => parseFloat(String(v));
+  for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
+    it(`${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, () => {
+      const l = face.flat("10", "08");
+      const fit = fitStage(vw, vh);
+      const day = { h: "10", m: "08" } as Parameters<typeof face.digitBox>[0];
+      const [x, y, w, h] = face.digitBox(day);
+      const want: Point = { x: fit.ox + (x + w / 2) * fit.s, y: (y + h / 2) * fit.s };
+      const root = restingRoot(l, fit);
+      const svg = restingSvg(l, fit.s);
+      assert.equal(root.position, "fixed");
+      const centre = (left: number, top: number, wd: number, ht: number): Point => ({ x: left + wd / 2, y: top + ht / 2 });
+      const rest = centre(px(root.left), px(root.top), px(svg.width), px(svg.height));
+      assert.ok(Math.hypot(rest.x - want.x, rest.y - want.y) < 4, JSON.stringify([rest, want]));
+      // The board row: wherever the flex row puts the numerals.
+      const row = { left: 40, top: 30, width: px(boardSvg(l).width), height: px(boardSvg(l).height) };
+      const s = flipScale({ oldWidth: px(root.width), newWidth: row.width + 40, oldFont: px(restingRow(l, fit.s).fontSize), newFont: px(boardRow().height), inFlight: false });
+      // First frame: the board node under the FLIP's start transform.
+      const corner = { x: row.left, y: row.top };
+      const anchor = (left: number, top: number, ht: number): Point => ({ x: left, y: top + ht / 2 });
+      const d = flipTranslate(anchor(px(root.left), px(root.top), px(svg.height)), anchor(row.left, row.top, row.height), corner, s);
+      const first = centre(corner.x + d.x, corner.y + d.y, row.width * s, row.height * s);
+      assert.ok(Math.hypot(first.x - want.x, first.y - want.y) < 4, JSON.stringify([first, want]));
+    });
+  }
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  it("the resting numerals keep am/pm and the date for a screen reader only", () => {
+    const clock = read("../kiosk-clock.tsx");
+    assert.match(clock, /useKioskNight\(\)/);
+    assert.match(clock, /restingRoot\(flat, fit\)/);
+    assert.equal(clock.match(/onScene && "sr-only"/g)?.length, 2);
+  });
+  it("fades out at once, and comes back after the travel", () => {
+    const css = read("../../../app/kiosk/sunroom/surface.css");
+    const wait = `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms`;
+    assert.match(css, new RegExp(`header\\[data-mode\\] > \\[data-wild-flat\\] \\{\\s*transition: opacity ${KIOSK_FADE_MS}ms;`));
+    assert.match(css, new RegExp(`header\\[data-mode="glance"\\] > \\[data-wild-flat\\] \\{\\s*transition: opacity ${KIOSK_FADE_MS}ms ${wait};`));
+    assert.match(css, new RegExp(`visibility 0s linear ${KIOSK_MOVE_MS}ms`));
+    assert.match(css, /\[data-wild-flat\] \[data-hero="time"\] \{\s*color: var\(--sr-board-clock-ink\);/);
+    const host = read("./host.tsx");
+    assert.match(host, /visibility: on \? "visible" : "hidden"/);
+    assert.match(host, /KIOSK_MOVE_MS - KIOSK_FADE_MS/);
+    assert.match(host, /motion-reduce:!delay-0/);
   });
 });

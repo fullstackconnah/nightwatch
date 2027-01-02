@@ -174,7 +174,7 @@ describe("wiring (C, E, K)", () => {
   });
   it("the time node and the night clock change only when a face is drawn", () => {
     const clock = src("../components/kiosk/kiosk-clock.tsx");
-    assert.match(clock, /style=\{face \? faceRowStyle\(face, form\) : undefined\}/);
+    assert.match(clock, /face \? faceRowStyle\(face, form\) : undefined\}/);
     assert.match(clock, /face && clock \?/);
     assert.match(clock, /<ClockDigits time=\{clock\.time\} \/>/);
     const night = src("../components/kiosk/kiosk-display.tsx");

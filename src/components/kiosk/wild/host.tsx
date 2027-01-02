@@ -7,7 +7,7 @@ import { useWeatherView } from "@/components/kiosk/kiosk-display";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { useKioskNight } from "@/lib/kiosk-activity";
 import { useWxParams } from "@/lib/kiosk-client";
-import { usePrefersReducedMotion } from "@/lib/kiosk-motion";
+import { KIOSK_FADE_MS, KIOSK_MOVE_MS, usePrefersReducedMotion } from "@/lib/kiosk-motion";
 import { sceneDay, sceneFits, type SceneWeather } from "@/lib/kiosk-scene-day";
 import { wxSunPinned } from "@/lib/kiosk-weather-fx";
 import { useSunroomClock } from "@/lib/kiosk/use-sunroom-sun";
@@ -121,8 +121,9 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
         ref={root}
         aria-hidden
         data-scene={on ? "on" : "off"}
-        className="pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-[180ms] motion-reduce:duration-[120ms]"
-        style={{ zIndex: -2, opacity: on ? 1 : 0 }}
+        className="pointer-events-none fixed inset-0 overflow-hidden transition-[opacity,visibility] duration-[180ms] motion-reduce:!delay-0 motion-reduce:duration-[120ms]"
+        // Gone at once after its fade; back only as the numerals land on it.
+        style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms` : "0ms" }}
       />
       {on && digits && <div aria-hidden data-rain-zone="clock" className="pointer-events-none fixed" style={zone(digits)} />}
       {on && ready?.face.wordsBox && <div aria-hidden data-rain-zone="words" className="pointer-events-none fixed" style={zone(ready.face.wordsBox, 8)} />}

@@ -5,8 +5,9 @@ import { formatWallClock } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
+import { useKioskNight } from "@/lib/kiosk-activity";
 import { useSceneUp, useWild } from "@/components/kiosk/wild/state";
-import { boardRow, boardSvg } from "@/components/kiosk/wild/flat-layout";
+import { boardRow, boardSvg, restingRoot, restingRow, restingSvg } from "@/components/kiosk/wild/flat-layout";
 import { KioskClockFace, KioskClockFaceTail, useDrawnClockFace } from "@/components/kiosk/kiosk-clock-face";
 import { facePeriodStyle, faceRowStyle } from "@/lib/kiosk-clock-face";
 
@@ -77,7 +78,11 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
   // A picture clock's own numerals. Until its chunk is here, and on the resting view, this stays Upright's.
   const wild = useWild(sr);
   const [hh = "", mm = ""] = clock?.time.split(":") ?? [];
-  const flat = wild && clock && full ? wild.face.flat(hh, mm) : null;
+  const night = useKioskNight();
+  // Resting under a scene they sit on its digits. Woken at night there is no scene, so Upright rests.
+  const flat = wild && clock && (full || !night) ? wild.face.flat(hh, mm) : null;
+  const onScene = !!flat && !full;
+  const fit = onScene && wild ? wild.engine.fitStage(wild.vw, wild.vh) : null;
   // The tick re-renders only this component, so the travel's stored rect is refreshed from here. Not on a size change:
   // child effects run first, and the stored rect is then the "from" of the travel about to start.
   const lastSize = useRef(size);
@@ -85,10 +90,10 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
     if (lastSize.current === size) onRedraw?.();
     lastSize.current = size;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onRedraw is a new function every parent render
-  }, [size, clock?.time, face, !!flat]);
+  }, [size, clock?.time, face, !!flat, wild?.vw, wild?.vh]);
 
   return (
-    <div ref={ref} data-wild-flat={flat ? "" : undefined} data-rain-zone={sceneUp ? undefined : "clock"} className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")}>
+    <div ref={ref} data-wild-flat={flat ? "" : undefined} data-rain-zone={sceneUp ? undefined : "clock"} className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")} style={flat && fit ? restingRoot(flat, fit) : undefined}>
       <div
         data-sr-live
         data-hero="time"
@@ -104,20 +109,20 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
              top at y=-18). Capped by height, and `!` because this and `md:`
              are the same specificity, so without it the winner would depend on
              Tailwind's variant ordering rather than on intent. */
-          !full && "[@media(max-height:700px)]:!text-[4.5rem]",
+          !full && !onScene && "[@media(max-height:700px)]:!text-[4.5rem]",
           // Sunroom sets this one in surface.css, where the large playing layout can outrank it.
           !full && !sr && "group-data-[np]/col:[@media(max-height:800px)]:!text-[4.5rem]",
         )}
-        style={flat ? boardRow() : face ? faceRowStyle(face, form) : undefined}
+        style={flat && fit ? restingRow(flat, fit.s) : flat ? boardRow() : face ? faceRowStyle(face, form) : undefined}
       >
-        {flat && wild && clock ? <wild.Flat id={wild.id} layout={flat} time={clock.time} style={boardSvg(flat)} /> : face && clock ? <KioskClockFace key={face} face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
+        {flat && wild && clock ? <wild.Flat id={wild.id} layout={flat} time={clock.time} style={fit ? restingSvg(flat, fit.s) : boardSvg(flat)} /> : face && clock ? <KioskClockFace key={face} face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
         {/* Sized off the digits it trails rather than the ramp: the am/pm marker
             is a qualifier on the reading, and at the glance clock's scale it has
             to stay subordinate or it competes with the hour for the eye. `ml`
             replaces the locale's own space so the gap does not scale with it. */}
         {clock && (
           <span data-flip-marker={sr || undefined}
-            className={cn("text-ink-dim", full ? "ml-1 text-[0.7em]" : "ml-2 text-[0.32em]")}
+            className={cn("text-ink-dim", full ? "ml-1 text-[0.7em]" : "ml-2 text-[0.32em]", onScene && "sr-only")}
             style={face ? facePeriodStyle(face, form, clock.time) : undefined}
           >
             {clock.period}
@@ -130,6 +135,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
         data-flip-marker={sr || undefined}
         className={cn(
           full ? "hidden text-2xs text-ink-dim sm:inline" : "mt-2 text-sm md:text-base text-ink-dim",
+          onScene && "sr-only",
         )}
       >
         {date ? dateFormatter.format(date) : " "}

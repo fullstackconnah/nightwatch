@@ -23,3 +23,15 @@ export function nightSvg({ box: [, , w, h], cap }: FlatLayout): Style {
   const k = NIGHT_CAP / cap;
   return { flex: "none", overflow: "visible", width: `${w * k}em`, height: `${h * k}em`, marginTop: "0.14em" };
 }
+
+/* The resting view under a scene: the numerals wait, unseen, on the scene's own digits, so the board's travel starts and
+   ends there. Their type size is the board's times the growth in cap height, which is what FLIP scales by. */
+export const restingRoot = ({ box: [x, y, w, h] }: FlatLayout, { s, ox }: { s: number; ox: number }): Style => ({
+  position: "fixed", left: `${ox + x * s}px`, top: `${y * s}px`, width: `${w * s}px`, height: `${h * s}px`, margin: 0, pointerEvents: "none",
+});
+
+export const restingRow = ({ box: [, , , h], cap }: FlatLayout, s: number): Style => ({
+  display: "flow-root", fontSize: `${(BOARD_ROW * cap * s) / BOARD_CAP}px`, lineHeight: 0, height: `${h * s}px`, paddingBlock: 0, letterSpacing: 0,
+});
+
+export const restingSvg = ({ box: [, , w, h] }: FlatLayout, s: number): Style => ({ display: "block", overflow: "visible", width: `${w * s}px`, height: `${h * s}px` });
