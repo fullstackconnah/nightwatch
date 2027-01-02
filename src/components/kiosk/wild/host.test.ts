@@ -1,0 +1,184 @@
+// W1a: the scene's engine (fit, layers, stop rules, minute change, veil, failure). host.tsx is its React shell.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import type { SceneDay } from "../../../lib/kiosk-scene-day.ts";
+import { createScene, fitStage, REST_BYTES, type SceneEnv, type WildFace } from "./engine.ts";
+import { standInDom } from "./stand-in.ts";
+
+const day = (minute: number, over: Partial<SceneDay> = {}): SceneDay => ({
+  h: "10", m: String(minute % 60).padStart(2, "0"), per: "AM", date: new Date(2027, 0, 2), minute, dark: false, sun01: 0.5,
+  elevation: 60, sky: "clear", windy: false, temp: "31°", word: "clear", ...over,
+});
+const env = (over: Partial<SceneEnv> = {}): SceneEnv => ({ vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false, ...over });
+
+function rig(over: Partial<WildFace> = {}) {
+  const dom = standInDom();
+  const drawn: string[] = [];
+  const frames: number[] = [];
+  let queue: ((t: number) => void)[] = [];
+  let time = 0;
+  let failed = 0;
+  const face: WildFace = {
+    ms: 1300,
+    digitBox: () => [0, 0, 1180, 700],
+    layers: () => [
+      { id: "wall", px: 2, fixed: true },
+      { id: "digits", px: 2, box: [0, 0, 1180, 700] },
+      { id: "move", px: 1, change: true },
+      { id: "tail", px: 2, box: [1000, 640, 140, 90], live: { frames: [{ transform: "none" }], ms: 2600 } },
+    ],
+    draw: (id, _g, d) => void drawn.push(`${id} ${d.m}`),
+    change: () => ({ frame: (p) => void frames.push(p) }),
+    ...over,
+  };
+  const scene = createScene({
+    root: dom.root as unknown as HTMLElement,
+    doc: dom.doc as unknown as Document,
+    face,
+    raf: (cb) => queue.push(cb),
+    caf: () => void (queue = []),
+    now: () => time,
+    onFail: () => failed++,
+  });
+  const run = (ms: number) => {
+    const end = time + ms;
+    while (queue.length && time < end) {
+      time += 16;
+      queue.splice(0).forEach((cb) => cb(time));
+    }
+  };
+  return { scene, dom, drawn, frames, run, failed: () => failed, layers: () => dom.children.map((c) => c.layer) };
+}
+const liveCount = (r: ReturnType<typeof rig>) => r.dom.animations.filter((a) => a.live).length;
+
+describe("fit", () => {
+  it("scales above the 76 px ledge, centred, at the three sizes", () => {
+    const a = fitStage(1180, 820);
+    assert.equal(a.s.toFixed(3), "0.907");
+    assert.equal(fitStage(1024, 768).s.toFixed(3), "0.844");
+    assert.equal(fitStage(1366, 1024).s.toFixed(3), "1.156");
+    for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
+      const { s, view } = fitStage(vw, vh);
+      assert.ok(Math.abs((view.x1 - view.x0) * s - vw) < 1e-6 && Math.abs(view.y1 * s - vh) < 1e-6, "bleeds to every edge");
+      assert.ok(Math.abs(view.x0 + view.x1 - 1180) < 1e-6, "centred");
+    }
+  });
+});
+
+describe("drawing and stopping", () => {
+  it("draws every resting layer once and starts the living one", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    assert.deepEqual(r.drawn, ["wall 08", "digits 08", "tail 08"]);
+    assert.deepEqual(r.layers(), ["wall", "digits", "tail"]);
+    assert.equal(liveCount(r), 1);
+    assert.equal(r.dom.root.dataset.sceneState, "still");
+    assert.ok(Number(r.dom.root.dataset.sceneBytes) <= REST_BYTES);
+  });
+  it("draws nothing while hidden, then the current minute at once", () => {
+    const r = rig();
+    r.scene.update(day(608), env({ hidden: true }));
+    assert.deepEqual(r.drawn, []);
+    r.scene.update(day(608), env());
+    r.scene.update(day(608), env({ hidden: true }));
+    assert.equal(liveCount(r), 0);
+    r.drawn.length = 0;
+    r.scene.update(day(609), env({ hidden: true }));
+    assert.deepEqual(r.drawn, []);
+    r.scene.update(day(609), env());
+    assert.equal(r.dom.root.dataset.sceneState, "still");
+    assert.deepEqual(r.drawn, ["digits 09", "tail 09"]);
+  });
+  it("stops the living layer behind the board or a modal and under reduced motion", () => {
+    for (const over of [{ blocked: true }, { reduced: true }]) {
+      const r = rig();
+      r.scene.update(day(608), env());
+      r.scene.update(day(608), env(over));
+      assert.equal(liveCount(r), 0);
+      r.scene.update(day(609), env(over));
+      assert.equal(r.dom.root.dataset.sceneState, "still", "swaps at once");
+      assert.ok(r.drawn.includes("digits 09"));
+    }
+  });
+});
+
+describe("the minute change", () => {
+  it("runs on its own canvas, ends on a sharp draw and frees the canvas", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.drawn.length = 0;
+    r.scene.update(day(609), env());
+    assert.equal(r.dom.root.dataset.sceneState, "changing");
+    assert.deepEqual(r.layers(), ["wall", "digits", "move", "tail"]);
+    const move = r.dom.children[2];
+    assert.equal(move.width, 1180, "drawn at 1x");
+    assert.equal(liveCount(r), 0);
+    r.run(2000);
+    assert.equal(r.frames.at(-1), 1);
+    assert.equal(r.dom.root.dataset.sceneState, "still");
+    assert.deepEqual(r.layers(), ["wall", "digits", "tail"]);
+    assert.equal(move.width, 0);
+    assert.ok(r.drawn.includes("digits 09"));
+    assert.equal(liveCount(r), 1);
+    assert.ok(r.scene.stats()!.frames > 50);
+  });
+  it("ends on the new minute when tapped", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.scene.update(day(609), env());
+    r.scene.finish();
+    assert.equal(r.dom.root.dataset.sceneState, "still");
+    assert.ok(r.drawn.includes("digits 09"));
+  });
+  it("veils a change of weather instead", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.scene.update(day(609, { sky: "rain", word: "rain" }), env());
+    assert.equal(r.dom.root.dataset.sceneState, "veil");
+    assert.equal(r.layers().at(-1), "veil");
+    assert.equal(r.frames.length, 0);
+    assert.ok(r.drawn.includes("wall 09"));
+  });
+});
+
+describe("limits and failure", () => {
+  it("keeps a big screen inside the resting limit", () => {
+    const r = rig();
+    r.scene.update(day(608), env({ vw: 2560, vh: 1440 }));
+    assert.ok(Number(r.dom.root.dataset.sceneBytes) <= REST_BYTES);
+  });
+  it("gives every canvas width 0 on unmount", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.scene.update(day(609), env());
+    r.scene.destroy();
+    assert.ok(r.dom.made.every((c) => c.width === 0));
+    assert.deepEqual(r.layers(), []);
+  });
+  it("gives up once when a face throws, and holds nothing", () => {
+    const r = rig({ draw: () => { throw new Error("no"); } });
+    assert.doesNotThrow(() => r.scene.update(day(608), env()));
+    assert.equal(r.failed(), 1);
+    assert.ok(r.dom.made.every((c) => c.width === 0));
+    r.scene.update(day(609), env());
+    assert.equal(r.failed(), 1);
+  });
+  it("gives up when getContext is null", () => {
+    const r = rig();
+    const create = r.dom.doc.createElement;
+    r.dom.doc.createElement = () => Object.assign(create(), { getContext: () => null }) as never;
+    r.scene.update(day(608), env());
+    assert.equal(r.failed(), 1);
+  });
+});
+
+describe("wiring by source", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  it("reads ?face= and never stores it", () => {
+    const src = read("./state.ts");
+    assert.doesNotMatch(read("./host.tsx"), /localStorage|setKioskClockFace/);
+    assert.match(src, /wildFaceOverride\(window\.location\.search\)/);
+    assert.doesNotMatch(src, /localStorage|setKioskClockFace/);
+  });
+});
