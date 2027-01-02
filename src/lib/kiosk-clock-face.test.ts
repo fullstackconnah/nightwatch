@@ -47,6 +47,11 @@ describe("the stored face (A)", () => {
     setKioskClockFace("upright");
     assert.equal(data.has("kiosk-clock-face"), false);
   });
+  it("a stored picture clock reads back", () => {
+    setKioskClockFace("heron");
+    assert.equal(readKioskClockFace(), "heron");
+    assert.ok(isWildFace("heron"));
+  });
   it("unknown or corrupt values are upright", () => {
     for (const bad of ["", "LEAN", "comic", '"lean"', '{"face":"lean"}', "toString"]) {
       data.set("kiosk-clock-face", bad);
@@ -201,7 +206,7 @@ describe("Blinds can be picked and is stored like the others (W2)", () => {
     storage.refuseRead = storage.refuseWrite = false;
   });
   it("joins the one list; Upright stays the default and reset clears it", () => {
-    assert.equal(KIOSK_CLOCK_FACES.at(-1), "blinds");
+    assert.deepEqual(KIOSK_CLOCK_FACES.slice(-2), ["blinds", "heron"]);
     assert.equal(KIOSK_CLOCK_FACE_NAMES.blinds, "Blinds");
     assert.equal(readKioskClockFace(), "upright");
     setKioskClockFace("blinds");

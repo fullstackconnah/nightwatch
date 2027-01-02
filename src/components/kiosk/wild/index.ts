@@ -11,4 +11,10 @@ export const WILD_LOADERS: Record<WildFaceId, (fallback: string) => Promise<Wild
     const ok = await fontArrives(() => document.fonts.load(`600 44px ${family}`, "0123456789"));
     return blindsFace(ok ? `${family}, ${fallback}` : fallback);
   },
+  heron: async (fallback) => {
+    const [{ heronFace }, { heronBarlow }] = await Promise.all([import("./faces/heron"), import("./faces/heron-font")]);
+    const family = heronBarlow.style.fontFamily;
+    const ok = await fontArrives(() => document.fonts.load(`600 28px ${family}`, "0123456789°\u2212"));
+    return heronFace(ok ? `${family}, ${fallback}` : fallback);
+  },
 };
