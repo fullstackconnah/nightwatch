@@ -67,9 +67,9 @@ describe("the change", () => {
     assert.equal(ink(state({ min: 1320, sec: 30 })), DAY.ink);
     assert.equal(ink(state({ night: true })), NIGHT.ink);
     assert.equal(ink(state({ night: true }), 0, state()), DAY.ink);
-    assert.equal(ink(state({ night: true }), 26000, state()), NIGHT.ink);
+    assert.equal(ink(state({ night: true }), 4000, state()), NIGHT.ink);
     assert.equal(ink(state(), 0, state({ night: true })), NIGHT.ink);
-    assert.equal(cursorSpec.span(state({ night: true }), state()), 26000);
+    assert.equal(cursorSpec.span(state({ night: true }), state()), 4000);
   });
 });
 

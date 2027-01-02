@@ -6,7 +6,7 @@ import { liveScene, type LiveState } from "../live.ts";
 type Pt = [number, number];
 /** x, y and heading at every STEP of the spine. */
 type Spine = [number, number, number][];
-type Ink = Record<"ground" | "pale" | "black" | "bird", string>;
+type Ink = Record<"ground" | "pale" | "black" | "bird" | "line", string>;
 interface Bird { k: number[]; lean: number; asleep?: boolean; open?: number; held?: boolean }
 interface Glyph { ch: string; x: number; part: "h" | "m" }
 interface Placed { d: string; x: number; y: number; fill: string; low?: boolean; ch: string }
@@ -67,7 +67,7 @@ const planes = (k: number[], { lean = 0, open = 0, ground = 700, doze = false } 
 
 // The picture: a time and a heron on one line.
 const LINE = 700, HIGH = 304, EDGE = 815, CELL = 176, GAP = 22;
-export const INK: Record<"day" | "night", Ink> = { day: { ground: "#bd2a17", pale: "#f5efe2", black: "#14100d", bird: "#f5efe2" }, night: { ground: "#0c0807", pale: "#b9644f", black: "#0c0807", bird: "#4a2920" } };
+export const INK: Record<"day" | "night", Ink> = { day: { ground: "#bd2a17", pale: "#f5efe2", black: "#14100d", bird: "#f5efe2", line: "#f5efe2" }, night: { ground: "#050202", pale: "#7c4132", black: "#050202", bird: "#331a14", line: "#8e4c3b" } };
 const bez = (x1: number, y1: number, x2: number, y2: number) => (x: number) => { if (x <= 0) return 0; if (x >= 1) return 1; let a = 0, b = 1, t = x; for (let i = 0; i < 30; i++) { t = (a + b) / 2; if (3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3 < x) a = t; else b = t; } return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3; };
 const EASE = bez(.7, 0, .15, 1), RISE = EASE, clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const MS = 1450, HIT = 240, DRAW = 170, LIFT = 880, NEW = [410, 385], DUSK = 4000; // ms: the strike lands, the old minutes are gone, the new ones [start, length], day to night
@@ -140,9 +140,9 @@ const line = (S: LiveState) => [S.date, [S.temp, S.sky && S.sky[0].toUpperCase()
 const turn = (S: LiveState, P: LiveState | null, t: number) => {
   if (!P || late(P) === late(S)) return null;
   const q = clamp(t / DUSK), e = q * q * (3 - 2 * q), A = late(P) ? INK.night : INK.day, B = late(S) ? INK.night : INK.day, ground = blend(A.ground, B.ground, e), pale = blend(A.pale, B.pale, e), X = e < .5 ? A : B, f = Math.abs(2 * e - 1);
-  return { ground, pale, bird: blend(ground, X.bird, f), black: blend(ground, X.black, f), old: e < .5 };
+  return { ground, pale, line: blend(A.line, B.line, e), bird: blend(ground, X.bird, f), black: blend(ground, X.black, f), old: e < .5 };
 };
-const heron = (c: CanvasRenderingContext2D, b: Bird, ink: Omit<Ink, "ground" | "pale">, jaw?: boolean) => {
+const heron = (c: CanvasRenderingContext2D, b: Bird, ink: Omit<Ink, "ground" | "pale" | "line">, jaw?: boolean) => {
   const p = planes(b.k, { lean: b.lean, open: b.open || 0, ground: LINE, doze: b.asleep }), fill = (d: string, s: string, fixed?: boolean) => { c.fillStyle = s; c.fill(fixed ? keep(d) : new Path2D(d)); }, leant = (d: string, s: string) => { c.save(); c.translate(...HIP); c.rotate(b.lean * RAD); c.translate(-HIP[0], -HIP[1]); fill(d, s, true); c.restore(); };
   if (jaw) return fill(p.lower, ink.black); // under the minutes, so the bill holds them
   p.legs.slice(0, b.asleep ? 1 : 2).forEach((d) => fill(d, b.asleep ? ink.bird : ink.black));
@@ -163,7 +163,7 @@ export const draw = (c: CanvasRenderingContext2D, S: LiveState, t = Infinity, P:
   if (s.bird.held) heron(c, s.bird, ink, true);
   for (const e of s.out) { c.save(); if (e.low) { c.beginPath(); c.rect(v[0], v[1], v[2] - v[0], LINE + 6 - v[1]); c.clip(); } c.translate(e.x, e.y); c.fillStyle = ink.pale; c.fill(keep(DIGITS[e.ch].d)); c.restore(); }
   c.font = `600 28px ${family}`;
-  c.fillStyle = ink.pale;
+  c.fillStyle = ink.line;
   c.textAlign = "right";
   c.textBaseline = "alphabetic";
   c.fillText(line(S), EDGE - 4, 758);
@@ -180,6 +180,7 @@ const digitBox: FaceBase["digitBox"] = (day) => flat(day.h, day.m).box;
 
 export function heronFace(family: string): LiveFace {
   return {
+    adminInk: "#b9644f",
     flat,
     digitBox,
     mount: (io: SceneIo) =>

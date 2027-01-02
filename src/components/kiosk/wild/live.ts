@@ -44,7 +44,7 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
   let missed = false;
   let dead = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let change: { raf: number; frames: number[] } | null = null;
+  let change: { raf: number; frames: number[]; fade: boolean } | null = null;
   /** The frame queued by `end` to time the redraw. */
   let after: number | null = null;
   let stats: { frames: number; fps: number; longestMs: number } | null = null;
@@ -88,6 +88,13 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
     const c = change!;
     io.caf(c.raf);
     change = null;
+    // Night flipped while this change ran: its fade follows on.
+    if (S!.night !== !!env!.night && !env!.blocked && !env!.reduced) {
+      const from = S!;
+      S = { ...from, night: !from.night };
+      const ms = spec.span(S, from);
+      if (ms > 0) return start(from, ms);
+    }
     paint();
     // The frame after the sharp redraw, so its cost is in the gap.
     after = io.raf((t) => {
@@ -102,7 +109,7 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
 
   function start(from: LiveState, ms: number) {
     const t0 = io.now();
-    const c = { raf: 0, frames: [t0] };
+    const c = { raf: 0, frames: [t0], fade: from.night !== S!.night };
     change = c;
     paint(0, from);
     const step = (t: number) =>
@@ -178,13 +185,18 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
       h: day.h, m: day.m, min: day.minute, sec: 0, date: pickDate(day.date, () => true), temp: day.temp, sky: day.word,
       calm: env.reduced, night: !!env.night, view: [view.x0, view.y0, view.x1, view.y1],
     };
-    S = next;
     const nextSize = `${env.vw}x${env.vh}@${env.dpr}`;
+    const live = !!P && !missed && nextSize === size && !env.blocked && !env.reduced;
+    // A minute change in progress keeps its light; end() starts the fade.
+    if (live && change && !change.fade) next.night = P.night;
+    S = next;
     const newMinute = !!P && (P.min !== next.min || P.date !== next.date);
     const flipped = !!P && P.night !== next.night;
     const follows = !!P && next.min === (P.min + 1) % 1440;
+    // A minute that lands during the fade is drawn by its next frame.
+    const fading = live && !!change?.fade && !flipped;
     let ms = 0;
-    if (P && nextSize === size && !missed && !env.blocked && !env.reduced && (follows || (flipped && !newMinute))) ms = spec.span(next, P);
+    if (live && !fading && (flipped ? !wasBlocked && (follows || !newMinute) : follows)) ms = spec.span(next, P);
     if (nextSize !== size) {
       stop();
       fit();
@@ -192,7 +204,7 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
     } else if (ms > 0) {
       stop();
       start(P!, ms);
-    } else if (missed || newMinute || flipped) {
+    } else if (!fading && (missed || newMinute || flipped)) {
       stop();
       paint();
     } else if (change) {

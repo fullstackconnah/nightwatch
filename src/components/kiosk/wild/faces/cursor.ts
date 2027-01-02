@@ -18,19 +18,19 @@ export const GLYPH: Record<string, string[]> = {
 };
 
 // One unit (u) is one font pixel: P device pixels, a multiple of 4, so a quarter unit (the ground's square) is whole too.
-export const DAY = { lo: "#073b36", hi: "#0a403a", ink: "#f1ecd8", cur: "#ff5f3a", dark: "#04211e" };
-export const NIGHT = { lo: "#020d0c", hi: "#061614", ink: "#968564", cur: "#8f452f", dark: "#020d0c" };
+export const DAY = { lo: "#073b36", hi: "#0a403a", ink: "#f1ecd8", cur: "#ff5f3a", dark: "#04211e", line: "#f1ecd8" };
+export const NIGHT = { lo: "#010505", hi: "#020908", ink: "#4d4331", cur: "#431d11", dark: "#010505", line: "#695d45" };
 type Ink = typeof DAY;
-const HOLD = 400, ROW = 5000, FADE = [2000, 26000]; // ms: the jump, one row of the cursor, day to night
+const HOLD = 400, ROW = 5000, FADE = 4000; // ms: the jump, one row of the cursor, day to night
 // where each slot starts in u, and its width: hour tens, hour, colon, minute tens, minute; the cursor parks after them
 const SLOT = [[0, 3], [4, 7], [12, 2], [15, 7], [23, 7]], PARK = 31, ROWWIDE = 35, CURSOR = 4, TALL = 12;
 
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a: string, b: string, k: number) => { const x = rgb(a), y = rgb(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, "0")).join(""); };
 const late = (S: LiveState) => S.night;
-// 0 by day, 1 at night; a flip fades over the change, from 2 s to 26 s
+// 0 by day, 1 at night; a flip fades over the change
 const dim = (S: LiveState, t: number, P: LiveState | null) => {
-  const k = P && !S.calm && late(P) !== late(S) ? Math.min(1, Math.max(0, (t - FADE[0]) / (FADE[1] - FADE[0]))) : 1;
+  const k = P && !S.calm && late(P) !== late(S) ? Math.min(1, Math.max(0, t / FADE)) : 1;
   return late(S) ? k : 1 - k;
 };
 const ink = (S: LiveState, t: number, P: LiveState | null): Ink => {
@@ -89,7 +89,7 @@ export const scene = (S: LiveState, W: number, H: number, t = Infinity, P: LiveS
   }
   const x = G.x + (now[0] ? 0 : SLOT[1][0] + dx + inset(now[1], 1)) * u;
   // Geist Mono is 0.6 em a letter.
-  return { A, G, rects, text: { str: words(S, Math.floor((W - x) / (0.6 * G.text))), x, y: G.y + 15 * u, size: G.text, fill: A.ink } };
+  return { A, G, rects, text: { str: words(S, Math.floor((W - x) / (0.6 * G.text))), x, y: G.y + 15 * u, size: G.text, fill: A.line } };
 };
 
 // The ground: the second green thins out upwards in squares of a quarter unit, and ends below the cursor's foot.
@@ -195,12 +195,13 @@ const digitBox = (day: { h: string; m: string }): Box => flat(day.h, day.m).box;
 
 export const cursorSpec: Pick<LiveSpec, "span" | "next"> = {
   // A night flip fades; a new minute jumps by day; anything else swaps in one frame.
-  span: (S, P) => (S.calm ? 0 : late(S) !== late(P) ? FADE[1] : plays(S, P) ? HOLD : 0),
+  span: (S, P) => (S.calm ? 0 : late(S) !== late(P) ? FADE : plays(S, P) ? HOLD : 0),
   next: (S) => (S.calm ? Infinity : Math.ceil(ROW - ((S.sec * 1000) % ROW))),
 };
 
 export function cursorFace(family: string): LiveFace {
   return {
+    adminInk: "#968564",
     flat,
     digitBox,
     mount: (io: SceneIo) => {

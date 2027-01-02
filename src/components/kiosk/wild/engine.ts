@@ -70,6 +70,8 @@ export interface SceneIo {
 export type Scene = ReturnType<typeof createScene>;
 /** A face that drives itself (live.ts), where WildFace is drawn in layers by createScene. */
 export interface LiveFace extends FaceBase {
+  /** The host's Admin word over this face's night picture. */
+  adminInk: string;
   mount(io: SceneIo): Scene;
 }
 export function startScene(face: WildFace | LiveFace, io: SceneIo): Scene {
