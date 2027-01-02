@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { KIOSK_CLOCK_FACES, WILD_FACES, wildFaceOverride } from "./kiosk-clock-face.ts";
-import { pickDate, noteFor, settled, sceneDay, sceneFits } from "./kiosk-scene-day.ts";
+import { pickDate, noteFor, noteInsets, settled, sceneDay, sceneFits } from "./kiosk-scene-day.ts";
 import type { KioskWeatherOk } from "./kiosk-client.ts";
 
 const at = (h: number, m = 0) => new Date(2027, 0, 2, h, m).getTime();
@@ -84,7 +84,7 @@ describe("noteFor: the one line on the ledge", () => {
   const all = { server: "ready", weather: "ready", bins: "Bins out", briefing: "Brief", headline: "Head" } as const;
   const text = (over: object) => noteFor({ ...all, ...over })?.text ?? null;
   it("takes the first of server, bins, weather, briefing, headline", () => {
-    assert.equal(text({ server: "unreachable-empty" }), "Server status unreachable");
+    assert.equal(text({ server: "unreachable-empty" }), "Server unreachable");
     assert.equal(text({ server: "ready-stale" }), "Server status is old");
     assert.equal(text({ weather: "ready-stale" }), "Bins out");
     assert.equal(text({ weather: "ready-stale", bins: null }), "Weather is old");
@@ -93,15 +93,39 @@ describe("noteFor: the one line on the ledge", () => {
   });
   it("joins the two serious ones, and counts a weather feed that died altogether", () => {
     assert.equal(text({ server: "ready-stale", weather: "ready-stale" }), "Server status is old · Weather is old");
-    assert.equal(text({ bins: null, weather: "unreachable-empty" }), "Weather is unreachable");
+    assert.equal(text({ bins: null, weather: "unreachable-empty" }), "Weather unreachable");
+    assert.equal(text({ server: "unreachable-empty", weather: "ready-stale" }), "Server unreachable · Weather is old");
+    // too long for the 448 px note at 20 px: the server part alone
+    assert.equal(text({ server: "ready-stale", weather: "unreachable-empty" }), "Server status is old");
+    assert.equal(text({ server: "unreachable-empty", weather: "unreachable-empty" }), "Server unreachable");
   });
   it("says nothing with nothing to say, and nothing for a feed still loading or never set up", () => {
     assert.equal(noteFor({ server: "loading", weather: "unconfigured", bins: null, briefing: null, headline: null }), null);
     assert.equal(noteFor({ server: "ready", weather: "loading", bins: null, briefing: "", headline: null }), null);
   });
+  it("names the kind, for the icon", () => {
+    const kind = (over: object) => noteFor({ ...all, ...over })?.kind;
+    assert.equal(kind({ server: "ready-stale" }), "server");
+    assert.equal(kind({}), "bins");
+    assert.equal(kind({ bins: null, weather: "ready-stale" }), "weather");
+    assert.equal(kind({ bins: null }), "briefing");
+    assert.equal(kind({ bins: null, briefing: null }), "headline");
+  });
   it("marks only server trouble for the announcement", () => {
     assert.equal(noteFor({ ...all, server: "ready-stale" })?.trouble, true);
     assert.equal(noteFor({ ...all, bins: null, weather: "ready-stale" })?.trouble, false);
+  });
+});
+
+describe("noteInsets: on the screen's centre when 448 px are free there", () => {
+  it("takes the larger cluster on both sides, else sits between the two", () => {
+    for (const [from, right, width, want] of [
+      [200, 0, 1180, { left: 212, right: 212 }],
+      [200, 300, 1180, { left: 312, right: 312 }],
+      [354, 354, 1180, { left: 366, right: 366 }], // exactly 448 left
+      [355, 100, 1180, { left: 367, right: 112 }],
+      [300, 0, 1024, { left: 312, right: 12 }],
+    ] as const) assert.deepEqual(noteInsets(from, right, width), want, `${from} ${right} ${width}`);
   });
 });
 

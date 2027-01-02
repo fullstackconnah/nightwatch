@@ -1,20 +1,21 @@
 "use client";
 
 /** The ledge's note under a picture clock: the one thing the hidden resting view would have said (noteFor), as a button
- *  that opens the board. A child of the corner cluster: centred between the clusters, or a 56 px icon beside them while
+ *  that opens the board. A child of the corner cluster: centred on the screen when 448 px are free there (else
+ *  between the clusters), or a 56 px icon beside them while
  *  music plays. Nothing here is mounted without a scene. */
 import { useLayoutEffect, useState } from "react";
-import { Info, ShieldAlert } from "lucide-react";
+import { CloudOff, Newspaper, ShieldAlert, Trash } from "lucide-react";
 import { useKioskBriefing, useWeatherView, type KioskPeriod } from "@/components/kiosk/kiosk-display";
 import { useBinNight } from "@/components/kiosk/kiosk-bins";
 import { binLineSegments } from "@/lib/bin-night";
 import { useFreshness, useKioskHealth } from "@/lib/kiosk-client";
-import { noteFor, settled } from "@/lib/kiosk-scene-day";
+import { noteFor, noteInsets, settled } from "@/lib/kiosk-scene-day";
 import { isFailureText } from "@/lib/kiosk-widgets";
 import { cn } from "@/lib/utils";
 import { useSceneUp } from "./state";
 
-const GAP = 12;
+const ICONS = { server: ShieldAlert, bins: Trash, weather: CloudOff, briefing: Newspaper, headline: Newspaper };
 
 interface NoteProps { period: KioskPeriod; playing: boolean; news: boolean; pollMs: number; onOpen: () => void }
 
@@ -60,16 +61,16 @@ function Note({ period, playing, news, pollMs, onOpen }: NoteProps) {
     };
   }, []);
 
-  const Icon = shown?.trouble ? ShieldAlert : Info;
+  const Icon = ICONS[shown?.kind ?? "server"];
   return (
     <>
       <span role="status" className="sr-only">
-        {shown?.trouble ? "The server needs attention." : ""}
+        {shown?.trouble ? shown.text.split(" · ")[0] : ""}
       </span>
       {shown && (
         <div
           className={playing ? "contents" : "pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] flex justify-center"}
-          style={{ left: edges.from + GAP, right: window.innerWidth - edges.to + GAP }}
+          style={noteInsets(edges.from, window.innerWidth - edges.to, window.innerWidth)}
         >
           <button
             type="button"
@@ -84,12 +85,13 @@ function Note({ period, playing, news, pollMs, onOpen }: NoteProps) {
             onPointerCancel={() => setHeld(null)}
             onClick={() => onOpen()}
             className={cn(
-              "pointer-events-auto flex h-14 items-center justify-center rounded-md border border-line text-sm outline-none kiosk-press focus-visible:ring-1 focus-visible:ring-accent",
+              "pointer-events-auto flex h-14 items-center justify-center gap-2 rounded-md text-xl font-semibold outline-none kiosk-press focus-visible:ring-1 focus-visible:ring-accent",
               playing ? "w-14 shrink-0" : "min-w-0 max-w-md px-4",
-              shown.trouble ? "text-warn" : "text-ink-dim",
+              shown.trouble ? "border-2 border-warn text-warn" : "border border-line text-ink",
             )}
           >
-            {playing ? <Icon size={18} aria-hidden /> : <span className="truncate">{shown.text}</span>}
+            {(playing || shown.trouble) && <Icon size={playing ? 24 : 20} aria-hidden className="shrink-0" />}
+            {!playing && <span className="truncate">{shown.text}</span>}
           </button>
         </div>
       )}

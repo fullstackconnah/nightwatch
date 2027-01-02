@@ -118,6 +118,18 @@ describe("blinds cat rim, storm spikes and cloud", () => {
     assert.ok(rimmed(calls));
     assert.ok(calls.some((c) => c.name === "set strokeStyle" && c.args[0] === "#ff9a00"));
     assert.ok(!rimmed(draw("front", { dark: true })));
+    assert.ok(rimmed(draw("front", { dark: true, sky: "storm" })));
+  });
+  it("draws no rim line across the sill, and rims the tail like the body", () => {
+    for (const [over, ink] of [[{}, "#ff9a00"], [{ dark: true }, "#80561f"]] as const) {
+      const calls = draw("front", over);
+      const foot = calls.findIndex((c) => c.name === "bezierCurveTo" && c.args[4] === 62 && c.args[5] === 0);
+      assert.ok(foot > 0);
+      assert.notEqual(calls[foot + 1].name, "closePath");
+      const tail = draw("tail", over);
+      assert.ok(tail.some((c) => c.name === "set strokeStyle" && c.args[0] === ink), ink);
+      assert.equal(tail.filter((c) => c.name === "stroke").length, 2);
+    }
   });
   it("gives a storm cat three longer spikes a side, inside its layer", () => {
     const tips = draw("front", { sky: "storm" }).filter((c) => c.name === "lineTo").map((c) => Number(c.args[0]));

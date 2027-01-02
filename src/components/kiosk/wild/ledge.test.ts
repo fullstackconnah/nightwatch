@@ -68,7 +68,7 @@ describe("C: chip surface", () => {
     assert.match(block(), /:is\(\[class\*="bg-accent\/10"\], \[class\*="from-accent\/10"\]\) \{[^}]*8%[^}]*background-image: none;/);
   });
   it("narrows the pill so the note icon stays 12 px clear of it at 1024 with two-digit counts", () => {
-    assert.match(block(), /\[data-sr-np\] \{\s*max-width: 26rem;/);
+    assert.match(block(), /\[data-sr-np\] \{\s*max-width: 26rem;\s*min-height: 56px;/);
     // inset, alerts, downloads, note and their gaps, from the buttons' own classes
     assert.ok(1024 - (20 + 92 + 12 + 94 + 12 + 56) - (512 + (26 * 16) / 2) >= 12);
   });
@@ -121,8 +121,7 @@ describe("E and F: the note chip", () => {
     assert.match(note(), /playing \? "w-14/);
   });
   it("keeps 12 px clear of both clusters, following their size", () => {
-    assert.match(note(), /left: edges\.from \+ GAP, right: window\.innerWidth - edges\.to \+ GAP/);
-    assert.match(note(), /const GAP = 12/);
+    assert.match(note(), /style=\{noteInsets\(edges\.from, window\.innerWidth - edges\.to, window\.innerWidth\)\}/);
     assert.match(note(), /new ResizeObserver/);
   });
   it("opens the board on click, not on the press, and holds its text while pressed", () => {
@@ -131,6 +130,13 @@ describe("E and F: the note chip", () => {
     assert.match(note(), /const shown = note \?\? held/);
   });
   it("announces server trouble once, politely, and no headline", () => {
-    assert.match(note(), /<span role="status" className="sr-only">\s*\{shown\?\.trouble \? "[^"]+" : ""\}/);
+    assert.match(note(), /<span role="status" className="sr-only">\s*\{shown\?\.trouble \? shown\.text\.split\(" · "\)\[0\] : ""\}/);
+  });
+  it("reads from across the room, and trouble carries a shield and a warn border", () => {
+    assert.match(note(), /text-xl font-semibold/);
+    assert.match(note(), /shown\.trouble \? "border-2 border-warn text-warn" : "border border-line text-ink"/);
+    assert.match(note(), /<Icon size=\{playing \? 24 : 20\} aria-hidden/);
+    assert.match(note(), /server: ShieldAlert, bins: Trash, weather: CloudOff, briefing: Newspaper, headline: Newspaper/);
+    assert.match(note(), /\(playing \|\| shown\.trouble\) && <Icon/);
   });
 });

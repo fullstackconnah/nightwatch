@@ -149,6 +149,8 @@ function seat(g: CanvasRenderingContext2D) {
   g.scale(-CAT.k, CAT.k);
 }
 
+const rim = (d: SceneDay) => (d.dark && d.sky !== "storm" ? { ink: "#80561f", width: 3 } : { ink: palette(d).lit, width: 1 / CAT.k });
+
 function cat(g: CanvasRenderingContext2D, d: SceneDay) {
   const c = palette(d);
   g.save();
@@ -165,14 +167,11 @@ function cat(g: CanvasRenderingContext2D, d: SceneDay) {
   g.lineTo(43, -184);
   g.bezierCurveTo(48, -166, 42, -148, 32, -136);
   g.bezierCurveTo(58, -108, 74, -56, 62, 0);
-  g.closePath();
   g.fill();
-  if (!d.dark || d.sky === "storm") {
-    // A 1 px lighter rim, or the cat is dark on dark.
-    g.strokeStyle = c.lit;
-    g.lineWidth = 1 / CAT.k;
-    g.stroke();
-  }
+  // Rimmed or the cat is dark on dark; the path stays open, so no line runs along the sill.
+  g.strokeStyle = rim(d).ink;
+  g.lineWidth = rim(d).width;
+  g.stroke();
   if (d.sky === "storm") {
     // Fur up along the back and the chest.
     for (const [x, y, side] of [[-70, -36, -1], [-68, -68, -1], [-54, -100, -1], [56, -92, 1], [65, -60, 1], [64, -30, 1]]) {
@@ -184,9 +183,6 @@ function cat(g: CanvasRenderingContext2D, d: SceneDay) {
     }
   }
   if (d.dark) {
-    g.strokeStyle = "#80561f";
-    g.lineWidth = 3;
-    g.stroke();
     const open = d.minute % 5 ? 8 : 1.4;
     for (const x of [-15, 17]) {
       g.fillStyle = "#f2b04a";
@@ -209,12 +205,23 @@ function tail(g: CanvasRenderingContext2D, d: SceneDay) {
   const u = [-60, -20, 24, 60, 30, -10, -44][d.minute % 7];
   g.save();
   seat(g);
-  g.strokeStyle = palette(d).deep;
-  g.lineWidth = 19;
-  g.lineCap = "round";
+  const { ink, width } = rim(d);
+  const end = [138 + u * 0.5, -84 - Math.abs(u) * 0.4] as const;
+  // The rim goes under the tail: a round tip, then a wider stroke from where it leaves the body (dash gap).
+  g.fillStyle = g.strokeStyle = ink;
+  g.beginPath();
+  g.arc(...end, (19 + width) / 2, 0, TAU);
+  g.fill();
   g.beginPath();
   g.moveTo(48, -14);
-  g.bezierCurveTo(118, -4, 150 + u * 0.3, -40, 138 + u * 0.5, -84 - Math.abs(u) * 0.4);
+  g.bezierCurveTo(118, -4, 150 + u * 0.3, -40, ...end);
+  g.lineWidth = 19 + width;
+  g.setLineDash([0, 18, 999]);
+  g.stroke();
+  g.setLineDash([]);
+  g.strokeStyle = palette(d).deep;
+  g.lineWidth = 19 - width;
+  g.lineCap = "round";
   g.stroke();
   g.restore();
 }

@@ -209,6 +209,7 @@
 }
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-sr-np] {
   max-width: 26rem;
+  min-height: 56px;
 }
 
 /* T1 glance type (TYPE.md direction A). The inks come from the sky model (sunroom-light.ts) and apply at every size; the
