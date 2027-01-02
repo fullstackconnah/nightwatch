@@ -8,12 +8,15 @@ import { fitStage } from "./engine.ts";
 import { blindsFace } from "./faces/blinds.ts";
 import { heronFace } from "./faces/heron.ts";
 import { cursorFace } from "./faces/cursor.ts";
+import { ripeFace } from "./faces/ripe.ts";
 import type { Box, FlatLayout } from "./engine.ts";
 import { boardRow, boardSvg, nightSvg, restingRoot, restingRow, restingSvg } from "./flat-layout.ts";
 
 const flat = blindsFace("Barlow").flat;
 const heron = heronFace("Barlow").flat;
 const cursor = cursorFace("Mono").flat;
+const ripeLive = ripeFace({} as Document);
+const ripe = (h: string, m: string) => ripeLive.flat(h, m);
 const numbers = (s: string) => (s.match(/-?(\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
 type P = [number, number];
 
@@ -112,6 +115,29 @@ describe("Cursor's pixel numerals", () => {
     });
 });
 
+describe("Ripe's serif and grotesque numerals", () => {
+  for (const time of ["1:11", "10:08", "12:59", "2:34", "5:06", "7:00"])
+    it(`${time}: filled outlines on one baseline at one height, round colon, no overlap, ink-tight`, () => {
+      const [h, m] = time.split(":");
+      const l = ripe(h, m);
+      assert.deepEqual([l.filled, l.stroke, l.dots, l.glyphs.length], [true, 0, [], time.length]);
+      const [x, y, w, ht] = l.box, u = l.cap / 380;
+      assert.equal(ht, l.cap);
+      const boxes = l.glyphs.map((g) => inked(g, 0));
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b), time)));
+      assert.ok(Math.abs(boxes[0][0] - x) < 0.5 && Math.abs(boxes.at(-1)![0] + boxes.at(-1)![2] - x - w) < 0.5);
+      boxes.forEach(([, by, , bh], i) => {
+        if (i === h.length) return;
+        // Every digit stands on the baseline and reaches the cap line, give or take a round letter's overshoot.
+        assert.ok(Math.abs(by - y) <= 12.5 * u && Math.abs(by + bh - y - ht) <= 12.5 * u, `${time} ${i}`);
+      });
+      const colon = l.glyphs[h.length];
+      const dots = colon.d.split("Z").filter(Boolean).map((d) => inked({ ...colon, d: d + "Z" }, 0));
+      assert.equal(dots.length, 2);
+      for (const [, , dw, dh] of dots) assert.ok(Math.abs(dw - dh) < 1 && Math.abs(dw - 80 * colon.sx) < 2, String([dw, dh]));
+    });
+});
+
 describe("the board form (2)", () => {
   it("40 px cap in the 56 px row, and 12:59 fits the row at 1024", () => {
     const l = flat("12", "59");
@@ -189,6 +215,11 @@ describe("the night form (3)", () => {
     const ratio = filledArea(cursor("12", "58")) / 1.9;
     assert.ok(ratio >= 0.6 && ratio <= 1, String(ratio));
   });
+  it("12:58: light beside Upright's measured 1.90, as Cursor's", () => {
+    const ratio = filledArea(ripe("12", "58")) / 1.9;
+    console.log(`# ripe flat 12:58: ${ratio.toFixed(2)} of 1.90; board 12:59 ${boardSvg(ripe("12", "59")).width}, cursor ${boardSvg(cursor("12", "59")).width}, heron ${boardSvg(heron("12", "59")).width}`);
+    assert.ok(ratio >= 0.6 && ratio <= 1, String(ratio));
+  });
   it("cap height as Upright's night clock, 0.705 em", () => {
     const l = flat("10", "08");
     assert.ok(Math.abs(parseFloat(String(nightSvg(l).height)) * (l.cap / l.box[3]) - 0.705) < 1e-6);
@@ -214,7 +245,7 @@ describe("the flat form is drawn on the board and at night", () => {
 
 describe("the travel, both ways (4)", () => {
   const px = (v: unknown) => parseFloat(String(v));
-  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")]] as const)
+  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")], ["ripe", ripeLive]] as const)
   for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
     it(`${name} ${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, (ctx) => {
       (globalThis as { window?: unknown }).window = { innerWidth: vw, innerHeight: vh, devicePixelRatio: 2 };
@@ -268,5 +299,18 @@ describe("the travel, both ways (4)", () => {
     assert.match(host, /visibility: on \? "visible" : "hidden"/);
     assert.match(host, /KIOSK_MOVE_MS - KIOSK_FADE_MS/);
     assert.match(host, /motion-reduce:!delay-0/);
+  });
+  it("fades through on a return where the scene's digits are apart from the flat ones (Ripe)", () => {
+    assert.equal(ripeLive.apart, true);
+    for (const face of [blindsFace("Barlow"), heronFace("Barlow"), cursorFace("Mono")]) assert.ok(!("apart" in face));
+    const css = read("../../../app/kiosk/sunroom/surface.css");
+    const sel = '[data-kiosk-theme="sunroom"]:has([data-scene-return][data-scene-apart]) header[data-mode="glance"] > [data-wild-flat]';
+    const moving = css.indexOf(`${sel} {\n  transition: opacity ${KIOSK_FADE_MS / 2}ms ${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms;`);
+    const still = css.indexOf(`${sel} {\n    transition: none;`);
+    assert.ok(moving >= 0 && still > css.indexOf("@media (prefers-reduced-motion: reduce)", moving), `${moving} ${still}`);
+    const host = read("./host.tsx");
+    assert.match(host, /data-scene-apart=\{apart \? "" : undefined\}/);
+    assert.match(host, /KIOSK_MOVE_MS - KIOSK_FADE_MS \/ \(apart \? 2 : 1\)/);
+    assert.match(host, /transitionDuration: apart && on && beenAway\.current && !bare && !reduced \? `\$\{KIOSK_FADE_MS \/ 2\}ms` : undefined/);
   });
 });

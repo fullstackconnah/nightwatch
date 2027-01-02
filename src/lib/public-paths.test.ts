@@ -10,6 +10,8 @@ describe("isPublicPath (PR B, segment match)", () => {
     "/api/mcp", "/api/mcp/sse", "/dashboard.webmanifest", "/kiosk.webmanifest",
     "/kiosk-icon-180.png", "/kiosk-icon-192.png", "/kiosk-icon-512.png",
     // The picker's still of every scene: without this the kiosk is sent to sign in for it.
+    // Ripe fetches the photograph of the month by its own path.
+    ...["plum", "apple", "lemon", "peach"].map((f) => `/kiosk-ripe-${f}.webp`),
     ...KIOSK_CLOCK_FACES.filter(isWildFace).map((id) => `/kiosk-still-${id}.webp`),
   ];
   const protectedOnes = [

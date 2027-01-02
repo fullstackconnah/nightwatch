@@ -125,6 +125,7 @@ function Scene({ id, screen, resting, blocked, night, bare }: HostProps & { id: 
   }, [on]);
   // A live clock has the whole picture; Sunroom's weather leaves once the scene has faded in, later after a return.
   const plain = !!ready && "mount" in ready.face;
+  const apart = !!ready?.face.apart;
   useEffect(() => {
     if (!on || !plain) return;
     const timer = setTimeout(() => setScenePlain(true), beenAway.current ? KIOSK_MOVE_MS : KIOSK_FADE_MS);
@@ -146,10 +147,11 @@ function Scene({ id, screen, resting, blocked, night, bare }: HostProps & { id: 
         data-scene-return={on && beenAway.current ? "" : undefined}
         data-scene-leaving={!resting && wasOn.current ? "" : undefined}
         data-scene-plain={plain ? "" : undefined}
+        data-scene-apart={apart ? "" : undefined}
         data-scene-night={on && night ? "" : undefined}
         className="pointer-events-none fixed inset-0 overflow-hidden transition-[opacity,visibility] duration-[180ms] motion-reduce:!delay-0 motion-reduce:duration-[120ms]"
         // Gone at once after its fade; back only as the numerals land on it.
-        style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on && beenAway.current && !bare ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms` : "0ms" }}
+        style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on && beenAway.current && !bare ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS / (apart ? 2 : 1)}ms` : "0ms", transitionDuration: apart && on && beenAway.current && !bare && !reduced ? `${KIOSK_FADE_MS / 2}ms` : undefined }}
       />
       {on && digits && <div aria-hidden data-rain-zone="clock" className="pointer-events-none fixed" style={zone(digits)} />}
       {on && ready?.face.wordsBox && <div aria-hidden data-rain-zone="words" className="pointer-events-none fixed" style={zone(ready.face.wordsBox, 8)} />}

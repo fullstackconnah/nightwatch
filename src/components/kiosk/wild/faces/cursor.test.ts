@@ -9,7 +9,7 @@ import { cursorFace, cursorSpec, DAY, draw, ground, NIGHT, scene } from "./curso
 
 const SIZES = [[1180, 820], [1024, 768], [1366, 1024]] as const;
 const state = (over: Partial<LiveState> = {}): LiveState => ({
-  h: "10", m: "08", min: 608, sec: 0, date: "Saturday 2 January", temp: "24°", sky: "clear", calm: false, night: false, view: [0, 0, 1180, 820], ...over,
+  h: "10", m: "08", min: 608, sec: 0, date: "Saturday 2 January", month: 1, temp: "24°", sky: "clear", calm: false, night: false, view: [0, 0, 1180, 820], ...over,
 });
 const LONGEST = { date: "Wednesday 30 September", temp: "\u221212°", sky: "thunderstorm, heavy hail" };
 const at = (vw: number, vh: number) => [vw * 2, vh * 2] as const;
