@@ -31,12 +31,15 @@ export interface ChangeTools {
   /** A 1x canvas that lasts for this change, drawn in stage units. */
   scratch(box: Box): Scratch;
 }
-/** The face's own numerals as one flat line, in stage units: stroked paths on a 100 x 300 grid, and the colon's two squares. */
+/** The face's own numerals as one flat line, in stage units: stroked paths on a 100 x 300 grid and the colon's two squares,
+ *  or, with `filled`, outlines. */
 export interface FlatLayout {
   box: Box;
   /** Ink height of a numeral. */
   cap: number;
   stroke: number;
+  /** The glyphs are outlines to fill, not lines to stroke. */
+  filled?: true;
   glyphs: { d: string; x: number; y: number; sx: number; sy: number }[];
   dots: Box[];
 }
