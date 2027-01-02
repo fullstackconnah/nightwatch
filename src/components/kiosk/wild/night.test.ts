@@ -208,7 +208,7 @@ describe("the wiring", () => {
   it("hides today's overlay words, the wash and the weather only under a night picture", () => {
     const at = '[data-kiosk-theme="sunroom"]:has([data-scene-night])';
     assert.ok(css.includes(`${at} :has(> [data-sr-night-clock]) > :not([data-sr-admin]) {\n  opacity: 0;\n}`), "opacity keeps the time spoken");
-    assert.ok(css.includes(`${at} [data-sr-admin] {\n  color: var(--scene-admin);\n}`));
+    assert.ok(css.includes(`${at} [data-sr-night-clock] ~ [data-sr-admin] {\n  color: var(--scene-admin);\n}`));
     assert.ok(css.includes(`${at} .kiosk-leaks,\n${at} .kiosk-sr-weather {\n  display: none;\n}`));
     assert.match(overlay, /"--scene-admin": wild\.face\.adminInk/);
   });

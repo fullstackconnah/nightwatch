@@ -198,7 +198,7 @@
 [data-kiosk-theme="sunroom"]:has([data-scene-night]) :has(> [data-sr-night-clock]) > :not([data-sr-admin]) {
   opacity: 0;
 }
-[data-kiosk-theme="sunroom"]:has([data-scene-night]) [data-sr-admin] {
+[data-kiosk-theme="sunroom"]:has([data-scene-night]) [data-sr-night-clock] ~ [data-sr-admin] {
   color: var(--scene-admin);
 }
 [data-kiosk-theme="sunroom"]:has([data-scene-night]) .kiosk-leaks,

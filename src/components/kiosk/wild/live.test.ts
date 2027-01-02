@@ -323,6 +323,16 @@ describe("the night flip", () => {
     r.scene.update(day(608), night);
     assert.deepEqual([state(r), r.last().state.night], ["still", true]);
   });
+  it("stays in the night form through a wake and back to rest, with no second fade", () => {
+    const r = rig(face);
+    r.scene.update(day(1380), night);
+    r.scene.update(day(1380), { ...night, blocked: true });
+    r.scene.update(day(1381), { ...night, blocked: true });
+    r.scene.update(day(1381), night);
+    assert.equal(state(r), "still");
+    assert.ok(r.drawn.every((d) => d.state.night), "no day colour in any frame");
+    assert.equal(r.last().m, "01");
+  });
   it("draws the night form first when opened at night", () => {
     const r = rig(face);
     r.scene.update(day(1380), night);
