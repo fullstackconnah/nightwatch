@@ -48,7 +48,7 @@ const subscribeLoaded = (onChange: () => void) => {
   return () => void listeners.delete(onChange);
 };
 
-function loadFace(face: DrawnClockFaceId) {
+export function loadFace(face: DrawnClockFaceId) {
   if (loaded.has(face) || pending.has(face)) return;
   pending.add(face);
   const { font, weight, style } = FONTS[face];
@@ -58,9 +58,22 @@ function loadFace(face: DrawnClockFaceId) {
   });
 }
 
+export const useStoredClockFace = () => useSyncExternalStore(subscribeKioskClockFace, readKioskClockFace, () => "upright" as const);
+
+const faceFontStyle = (face: DrawnClockFaceId) => {
+  const { font, weight, style } = FONTS[face];
+  return { fontFamily: font.style.fontFamily, fontWeight: weight, fontStyle: style };
+};
+
+/** For the picker's samples: `ok` is undefined while the font loads and false once it failed. */
+export function useFaceFont(face: DrawnClockFaceId) {
+  const ok = useSyncExternalStore(subscribeLoaded, () => loaded.get(face), () => undefined);
+  return { ok, fontStyle: faceFontStyle(face) };
+}
+
 /** The face to draw now, or null for Upright's own markup: another theme, nothing chosen, or the font not here yet. */
 export function useDrawnClockFace(sunroom: boolean): DrawnClockFaceId | null {
-  const stored = useSyncExternalStore(subscribeKioskClockFace, readKioskClockFace, () => "upright" as const);
+  const stored = useStoredClockFace();
   const wanted = sunroom && stored !== "upright" ? stored : null;
   const ready = useSyncExternalStore(subscribeLoaded, () => wanted !== null && loaded.get(wanted) === true, () => false);
   useEffect(() => {
@@ -71,7 +84,7 @@ export function useDrawnClockFace(sunroom: boolean): DrawnClockFaceId | null {
 
 /** The digits. `old` and `moved` add the outgoing digits of a minute change. Each glyph moves by a wrapping g: a CSS
  *  transform on the text would replace Arc's own turn. */
-function drawing(layout: FaceLayout, maskId: string, old?: FaceGlyph[], moved: number[] = []) {
+export function drawing(layout: FaceLayout, maskId: string, old?: FaceGlyph[], moved: number[] = []) {
   const text = (g: FaceGlyph) => (
     <text x={g.x} y={g.y} fontSize={g.fs}>
       {g.ch}
@@ -110,7 +123,7 @@ function drawing(layout: FaceLayout, maskId: string, old?: FaceGlyph[], moved: n
   );
 }
 
-const SVG_PAINT = { fill: "currentColor", stroke: "none", textAnchor: "middle" } as const;
+export const SVG_PAINT = { fill: "currentColor", stroke: "none", textAnchor: "middle" } as const;
 
 type Ghost = NonNullable<FaceChange> & { live?: { real: number; copy: number } };
 
@@ -122,8 +135,7 @@ export function KioskClockFace({ face, form, time }: { face: DrawnClockFaceId; f
   const last = useRef<FaceDraw>({ form, time });
   const [ghost, setGhost] = useState<Ghost | null>(null);
   const layout = faceLayout(face, form, time);
-  const { font, weight, style } = FONTS[face];
-  const fontStyle = { fontFamily: font.style.fontFamily, fontWeight: weight, fontStyle: style };
+  const fontStyle = faceFontStyle(face);
 
   useLayoutEffect(() => {
     const prev = last.current;

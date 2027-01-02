@@ -6,6 +6,15 @@ export type KioskClockFaceId = (typeof KIOSK_CLOCK_FACES)[number];
 export type DrawnClockFaceId = Exclude<KioskClockFaceId, "upright">;
 export type FaceForm = "glance" | "board" | "night";
 
+export const KIOSK_CLOCK_FACE_NAMES: Record<KioskClockFaceId, string> = {
+  upright: "Upright",
+  lean: "Lean",
+  almanac: "Almanac",
+  sunbeam: "Sunbeam",
+  arc: "Arc",
+  stairs: "Stairs",
+};
+
 const STORAGE_KEY = "kiosk-clock-face";
 const CHANGE_EVENT = "kiosk-clock-face-change";
 
@@ -133,6 +142,19 @@ export function faceLayout(face: DrawnClockFaceId, form: FaceForm, time: string)
       return { ...base, w: wide, pmX: wide + 14, glyphs: [...row(h, 0, -64), ...row(m, a + 4)] };
     }
   }
+}
+
+/** The picker's Upright sample: every digit in a cell as wide as the widest digit of the number font in force, measured at
+ *  the drawing's em. */
+export function uprightLayout(time: string, digits: number[], colon: number): FaceLayout {
+  const cell = Math.max(...digits);
+  let w = 0;
+  const glyphs = [...time].map((ch) => {
+    const width = ch === ":" ? colon : cell;
+    w += width;
+    return { ch, x: w - width / 2, y: -8, fs: EM };
+  });
+  return { w, glyphs, skew: false, cut: false, pmX: w, lift: 0 };
 }
 
 /* Styles. The time node is the face's box only while a face is drawn; the svg's own em margins set the baseline, so am/pm stays
