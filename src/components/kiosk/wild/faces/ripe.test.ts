@@ -80,7 +80,10 @@ describe("the sticker", () => {
 });
 
 describe("the picture store", () => {
-  afterEach(() => mock.timers.reset());
+  afterEach(() => {
+    mock.timers.reset();
+    mock.restoreAll();
+  });
   const store = () => {
     const o = opener(), dom = standInDom();
     return { ...o, dom, p: pictures(dom.doc as unknown as Document, o.open) };
@@ -114,6 +117,52 @@ describe("the picture store", () => {
     assert.equal(r.p.held, null);
     assert.equal(r.p.load(state({ temp: "25°" })), null);
     assert.ok(r.p.load(state({ min: 609 })));
+    r.p.free(); // stops its 60 s timer
+  });
+  it("gives up on a picture that never settles after 60 s, and tries at the next minute", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const r = store();
+    let gone = false;
+    const first = r.p.load(state())!;
+    first.catch(() => (gone = true));
+    assert.equal(r.p.load(state({ min: 609 })), first);
+    mock.timers.tick(59_999);
+    await flush();
+    assert.equal(gone, false);
+    mock.timers.tick(1);
+    await flush();
+    assert.equal(gone, true);
+    assert.equal(r.made[0].src, "");
+    assert.equal(r.p.load(state({ min: 609 })), null);
+    const again = r.p.load(state({ min: 610 }))!;
+    r.made[1].ok();
+    await again;
+    r.made[0].ok();
+    await flush();
+    assert.equal(r.p.held!.img, r.made[1] as unknown as HTMLImageElement, "a late decode changes nothing");
+  });
+  it("leaves no timer after a good load, a superseded one or free", async () => {
+    const live = new Set<unknown>(), set = globalThis.setTimeout, clear = globalThis.clearTimeout;
+    mock.method(globalThis, "setTimeout", (f: () => void, ms: number) => {
+      const t = set(f, ms);
+      live.add(t);
+      return t;
+    });
+    mock.method(globalThis, "clearTimeout", (t: ReturnType<typeof set>) => {
+      live.delete(t);
+      clear(t);
+    });
+    const r = store();
+    const first = r.p.load(state())!;
+    assert.equal(live.size, 1);
+    r.made[0].ok();
+    await first;
+    assert.equal(live.size, 0);
+    r.p.load(state({ month: 3 }));
+    r.p.load(state({ month: 6 }));
+    assert.equal(live.size, 1);
+    r.p.free();
+    assert.equal(live.size, 0);
   });
   it("releases everything on free, a picture still decoding included", async () => {
     const r = store();

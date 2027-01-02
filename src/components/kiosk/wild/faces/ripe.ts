@@ -6,10 +6,10 @@ import { GROT, LABEL, SERIF } from "./ripe-glyphs.ts";
 
 /** Months are southern. `night.grey`: what the night copy of the picture is multiplied by, out of 255. `at`: middle of the fruit; `d`: its circle; `rock`: [middle angle, swing] in degrees. */
 export const FRUITS = [
-  { id: "plum", months: [12, 1, 2], day: { ground: "#ffc4dc", ink: "#43071a", paper: "#fff8ea" }, night: { ground: "#060103", ink: "#5c3d47", paper: "#170d10", words: "#7f5663", grey: 23 }, at: [806, 372], d: 676, rock: [0, 7] },
-  { id: "apple", months: [3, 4, 5], day: { ground: "#123c2c", ink: "#ffeedd", paper: "#ffeedd" }, night: { ground: "#010302", ink: "#4f4437", paper: "#120f0a", words: "#6d5f4e", grey: 41 }, at: [814, 380], d: 672, rock: [0, 7] },
-  { id: "lemon", months: [6, 7, 8], day: { ground: "#b4daf6", ink: "#0d1f4f", paper: "#fff8ea" }, night: { ground: "#010207", ink: "#3d465a", paper: "#0c0f19", words: "#55617b", grey: 19 }, at: [806, 380], d: 690, rock: [0, 7] },
-  { id: "peach", months: [9, 10, 11], day: { ground: "#b5dcab", ink: "#0c3323", paper: "#fff8ea" }, night: { ground: "#010302", ink: "#3a4a38", paper: "#0a1109", words: "#52674e", grey: 17 }, at: [800, 376], d: 660, rock: [0, 7] },
+  { id: "plum", months: [12, 1, 2], day: { ground: "#ffc4dc", ink: "#43071a", paper: "#fff8ea" }, night: { ground: "#060103", ink: "#603f4a", paper: "#170d10", words: "#7f5663", grey: 23 }, at: [806, 372], d: 676, rock: [0, 7] },
+  { id: "apple", months: [3, 4, 5], day: { ground: "#123c2c", ink: "#ffeedd", paper: "#ffeedd" }, night: { ground: "#010302", ink: "#514638", paper: "#120f0a", words: "#6d5f4e", grey: 41 }, at: [814, 380], d: 672, rock: [0, 7] },
+  { id: "lemon", months: [6, 7, 8], day: { ground: "#b4daf6", ink: "#0d1f4f", paper: "#fff8ea" }, night: { ground: "#010207", ink: "#3f485c", paper: "#0c0f19", words: "#55617b", grey: 19 }, at: [806, 380], d: 690, rock: [0, 7] },
+  { id: "peach", months: [9, 10, 11], day: { ground: "#b5dcab", ink: "#0c3323", paper: "#fff8ea" }, night: { ground: "#010302", ink: "#3c4d3a", paper: "#0a1109", words: "#52674e", grey: 17 }, at: [800, 376], d: 660, rock: [0, 7] },
 ] as const;
 export type Fruit = (typeof FRUITS)[number];
 export const fruitOf = (month: number): Fruit => FRUITS.find((f) => (f.months as readonly number[]).includes(month))!;
@@ -197,7 +197,7 @@ const release = (p: Held) => {
 export function pictures(doc: Document, open: () => HTMLImageElement) {
   let held: Held | null = null;
   /** The load that is running, and for which fruit. */
-  let running: { F: Fruit; img: HTMLImageElement; done: Promise<void> } | null = null;
+  let running: { F: Fruit; img: HTMLImageElement; done: Promise<void>; timer: ReturnType<typeof setTimeout>; min: number } | null = null;
   /** The minute whose fetch or decode failed. */
   let failed = NaN;
 
@@ -214,6 +214,12 @@ export function pictures(doc: Document, open: () => HTMLImageElement) {
     g.drawImage(img, 0, 0, side, side);
     return dark;
   };
+  /** Stops the running load and its timer. */
+  const drop = () => {
+    if (!running) return;
+    clearTimeout(running.timer);
+    running.img.src = "";
+  };
   return {
     get held() {
       return held;
@@ -221,13 +227,19 @@ export function pictures(doc: Document, open: () => HTMLImageElement) {
     load(S: Pick<LiveState, "month" | "min">): Promise<void> | null {
       const F = fruitOf(S.month);
       if (held?.F === F) return null;
-      if (running?.F === F) return running.done;
+      // The latest minute that asked, so a late failure waits out the minute it happens in.
+      if (running?.F === F) return (running.min = S.min), running.done;
       if (failed === S.min) return null;
+      drop();
       const img = open();
       img.src = `/kiosk-ripe-${F.id}.webp`;
       const mine = () => running?.img === img;
-      const done = img.decode().then(
+      // A hung download never settles decode(), and emptying src is not sure to reject it.
+      let timer!: ReturnType<typeof setTimeout>;
+      const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("decode timed out")), 60_000)));
+      const done = Promise.race([img.decode(), late]).then(
         () => {
+          clearTimeout(timer);
           if (!mine()) return void (img.src = "");
           if (held) release(held);
           held = null; // a released picture is never drawn, even if the next line throws
@@ -236,19 +248,20 @@ export function pictures(doc: Document, open: () => HTMLImageElement) {
         },
       ).catch(
         (e) => {
+          clearTimeout(timer);
           if (mine()) {
+            failed = running!.min;
             running = null;
-            failed = S.min;
           }
           img.src = "";
           throw e;
         },
       );
-      running = { F, img, done };
+      running = { F, img, done, timer, min: S.min };
       return done;
     },
     free() {
-      if (running) running.img.src = "";
+      drop();
       running = null;
       failed = NaN;
       if (held) release(held);
@@ -286,9 +299,9 @@ const flat: FaceBase["flat"] = (h, m): FlatLayout => {
   const colon = { d: COLON, x0: 0, x1: 2 * DOT };
   const row = [...[...h].map((ch) => SERIF[ch]), colon, ...[...m].map((ch) => GROT[ch])];
   const gaps = row.slice(1).map((g, i) => (g === colon || row[i] === colon ? COLON_GAP : GAP_FLAT));
-  const wide = row.reduce((a, g) => a + g.x1 - g.x0, 0) + gaps.reduce((a, g) => a + g, 0);
+  const span = row.reduce((a, g) => a + g.x1 - g.x0, 0) + gaps.reduce((a, g) => a + g, 0);
   const [bx, by, bw, bh] = digitBox({ h, m });
-  const k = Math.min(1, bw / wide), cap = 380 * k, left = bx + (bw - wide * k) / 2, top = by + (bh - cap) / 2;
+  const k = Math.min(1, bw / span), cap = 380 * k, left = bx + (bw - span * k) / 2, top = by + (bh - cap) / 2;
   let x = left;
   const glyphs = row.map((g, i) => {
     // FlatClock's translate(-50 -150) is cancelled here.
@@ -296,7 +309,7 @@ const flat: FaceBase["flat"] = (h, m): FlatLayout => {
     x += (g.x1 - g.x0 + (gaps[i] ?? 0)) * k;
     return at;
   });
-  return { box: [left, top, wide * k, cap], cap, stroke: 0, filled: true, dots: [], glyphs };
+  return { box: [left, top, span * k, cap], cap, stroke: 0, filled: true, dots: [], glyphs };
 };
 
 /** The whole face: the scene, and the flat numerals the board and the picker use. */

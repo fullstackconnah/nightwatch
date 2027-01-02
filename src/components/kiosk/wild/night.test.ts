@@ -234,10 +234,10 @@ describe("the edges", () => {
 // Ripe's darkened photographs, mean linear light, measured on the accepted pictures. The capture run is the real gate.
 const MEAN = { plum: 0.00036, apple: 0.00057, lemon: 0.00029, peach: 0.00029 };
 const RULED = {
-  plum: ["#060103", "#5c3d47", "#170d10", "#7f5663", 23],
-  apple: ["#010302", "#4f4437", "#120f0a", "#6d5f4e", 41],
-  lemon: ["#010207", "#3d465a", "#0c0f19", "#55617b", 19],
-  peach: ["#010302", "#3a4a38", "#0a1109", "#52674e", 17],
+  plum: ["#060103", "#603f4a", "#170d10", "#7f5663", 23],
+  apple: ["#010302", "#514638", "#120f0a", "#6d5f4e", 41],
+  lemon: ["#010207", "#3f485c", "#0c0f19", "#55617b", 19],
+  peach: ["#010302", "#3c4d3a", "#0a1109", "#52674e", 17],
 } as const;
 const held = (F: (typeof FRUITS)[number]) => ({ F, img: { mean: MEAN[F.id] }, dark: { mean: MEAN[F.id] } }) as unknown as Held;
 const calls = (S: LiveState, t = Infinity, P: LiveState | null = null) => {
