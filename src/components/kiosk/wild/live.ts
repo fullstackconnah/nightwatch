@@ -28,6 +28,12 @@ export interface LiveSpec {
   free?(): void;
 }
 
+/** Device pixels per CSS pixel of the canvas: at most 2, and less if it would pass the memory limit. */
+export function canvasRatio(vw: number, vh: number, dpr: number) {
+  const sharp = Math.min(2, dpr);
+  return sharp * Math.min(1, Math.sqrt((REST_BYTES * 0.95) / (vw * vh * 4 * sharp * sharp)));
+}
+
 export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
   let el: HTMLCanvasElement | null = null;
   let g: CanvasRenderingContext2D;
@@ -119,8 +125,7 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
       g = made;
       io.root.insertBefore(el, null);
     }
-    const sharp = Math.min(2, dpr);
-    const ratio = sharp * Math.min(1, Math.sqrt((REST_BYTES * 0.95) / (vw * vh * 4 * sharp * sharp)));
+    const ratio = canvasRatio(vw, vh, dpr);
     el.width = Math.floor(vw * ratio);
     el.height = Math.floor(vh * ratio);
     Object.assign(el.style, { position: "absolute", left: "0", top: "0", width: `${vw}px`, height: `${vh}px` });
