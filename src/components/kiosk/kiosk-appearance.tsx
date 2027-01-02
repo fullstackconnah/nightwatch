@@ -42,6 +42,9 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { aimCatch, SunCatch } from "@/components/kiosk/kiosk-sun-catch";
+import { useStoredClockFace } from "@/components/kiosk/kiosk-clock-face";
+import { KioskClockFacePicker } from "@/components/kiosk/kiosk-clock-face-picker";
+import { clearKioskClockFace } from "@/lib/kiosk-clock-face";
 import {
   KIOSK_THEME_GROUPS,
   KIOSK_THEME_LABELS,
@@ -389,11 +392,13 @@ function FontSlotSection({
   slot,
   theme,
   activeId,
+  note,
 }: {
   slotLabel: string;
   slot: KioskFontSlot;
   theme: KioskTheme;
   activeId: KioskFontId;
+  note?: string;
 }) {
   const defaultId = DEFAULT_THEME_FONTS[theme][slot];
   const rows = fontRows(KIOSK_FONTS, slot, defaultId);
@@ -401,6 +406,7 @@ function FontSlotSection({
   return (
     <div className="flex flex-col gap-2">
       <span className="microlabel">{slotLabel}</span>
+      {note && <p className="text-2xs text-ink-faint">{note}</p>}
       {rows.map((row) => (
         <div key={row.kind} className="flex flex-col gap-2">
           {slot === "sans" && <span className="microlabel">{row.kind}</span>}
@@ -427,6 +433,11 @@ function FontSlotSection({
 
 function TypefaceTab({ theme }: { theme: KioskTheme }) {
   const fonts = useKioskFonts(theme);
+  const face = useStoredClockFace();
+  const numeralsNote =
+    theme === "sunroom" && face !== "upright"
+      ? "The clock uses its own face. These change every other number."
+      : undefined;
 
   return (
     <div className="flex flex-col gap-4">
@@ -434,12 +445,17 @@ function TypefaceTab({ theme }: { theme: KioskTheme }) {
         Applies to {KIOSK_THEME_LABELS[theme]} only. Every theme keeps its own faces — this
         changes them for this device, not for the theme everywhere.
       </p>
+      {theme === "sunroom" && <KioskClockFacePicker />}
       <FontSlotSection slotLabel="text" slot="sans" theme={theme} activeId={fonts.sans} />
-      <FontSlotSection slotLabel="numerals" slot="mono" theme={theme} activeId={fonts.mono} />
+      <FontSlotSection slotLabel="numerals" slot="mono" theme={theme} activeId={fonts.mono} note={numeralsNote} />
       <div>
         <button
           type="button"
-          onClick={() => clearKioskThemeFonts(theme)}
+          onClick={() => {
+            clearKioskThemeFonts(theme);
+            // Its own call: clearKioskThemeFonts returns early when no font is stored.
+            if (theme === "sunroom") clearKioskClockFace();
+          }}
           className="flex h-11 items-center rounded-md border border-line px-3 text-xs text-ink-dim outline-none transition hover:border-line-bright hover:text-ink focus-visible:ring-1 focus-visible:ring-accent"
         >
           Reset to theme default

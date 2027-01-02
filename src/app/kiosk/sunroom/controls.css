@@ -219,6 +219,45 @@
   min-width: 0;
   color: var(--sr-ink);
 }
+/* Clock face tiles: a chip stood on end, its sample over its name (12 + 56 + 8 + 22 + 12 = 110 px). */
+[data-kiosk-theme="sunroom"] .sr-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sr-space-2);
+}
+@media (min-width: 640px) {
+  [data-kiosk-theme="sunroom"] .sr-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1180px) {
+  [data-kiosk-theme="sunroom"] .sr-tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+[data-kiosk-theme="sunroom"] button.sr-chip.sr-chip-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sr-space-2);
+  padding: var(--sr-space-3) var(--sr-space-2);
+}
+[data-kiosk-theme="sunroom"] .sr-tile-sample {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--sr-hit);
+}
+[data-kiosk-theme="sunroom"] .sr-tile-failed {
+  font: var(--sr-type-micro);
+  color: var(--sr-ink-dim);
+}
+[data-kiosk-theme="sunroom"] .sr-tile-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
 [data-kiosk-theme="sunroom"] .sr-pip {
   width: 14px;
   height: 14px;
