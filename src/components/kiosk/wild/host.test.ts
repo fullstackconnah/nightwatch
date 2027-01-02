@@ -23,6 +23,7 @@ function rig(over: Partial<WildFace> = {}) {
   const face: WildFace = {
     ms: 1300,
     digitBox: () => [0, 0, 1180, 700],
+    flat: () => ({ box: [0, 0, 1, 1], cap: 1, stroke: 1, glyphs: [], dots: [] }),
     layers: () => [
       { id: "wall", px: 2, fixed: true },
       { id: "digits", px: 2, box: [0, 0, 1180, 700] },

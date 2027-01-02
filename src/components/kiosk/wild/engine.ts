@@ -31,8 +31,18 @@ export interface ChangeTools {
   /** A 1x canvas that lasts for this change, drawn in stage units. */
   scratch(box: Box): Scratch;
 }
+/** The face's own numerals as one flat line, in stage units: stroked paths on a 100 x 300 grid, and the colon's two squares. */
+export interface FlatLayout {
+  box: Box;
+  /** Ink height of a numeral. */
+  cap: number;
+  stroke: number;
+  glyphs: { d: string; x: number; y: number; sx: number; sy: number }[];
+  dots: Box[];
+}
 export interface WildFace {
   ms: number;
+  flat(h: string, m: string): FlatLayout;
   layers(day: SceneDay): Layer[];
   draw(id: string, g: CanvasRenderingContext2D, day: SceneDay, view: View): void;
   /** The digits: where Sunroom's rain stays quieter. */
