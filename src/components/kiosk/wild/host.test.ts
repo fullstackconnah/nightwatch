@@ -319,3 +319,27 @@ describe("the host's one branch", () => {
     assert.doesNotMatch(host, /blinds|heron/i);
   });
 });
+
+describe("the weather layer under a live clock", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  it("marks a live scene, not a layered one, and says so once it is in", () => {
+    const host = read("./host.tsx");
+    assert.match(host, /const plain = !!ready && "mount" in ready\.face;/);
+    assert.match(host, /data-scene-plain=\{plain \? "" : undefined\}/);
+    assert.match(host, /if \(!on \|\| !plain\) return;/);
+    assert.match(host, /setScenePlain\(true\), beenAway\.current \? KIOSK_MOVE_MS : KIOSK_FADE_MS\)/);
+    assert.match(host, /clearTimeout\(timer\);\s*setScenePlain\(false\);/);
+  });
+  it("unmounts the layer after its hooks, so the memory of rain survives", () => {
+    const w = read("../kiosk-sunroom-weather.tsx");
+    const at = w.indexOf("if (plain) return null;");
+    assert.ok(at > w.indexOf("setWetHeld(false)") && w.indexOf("useScenePlain()") < w.indexOf("return null;"), String(at));
+  });
+  it("fades it with the scene, waits on the way back and rises as the scene leaves", () => {
+    const css = read("../../../app/kiosk/sunroom/surface.css");
+    assert.match(css, /\.kiosk-sr-weather \{\s*transition: opacity 180ms;/);
+    assert.match(css, /:has\(\[data-scene="on"\]\[data-scene-plain\]\) \.kiosk-sr-weather \{\s*opacity: 0;/);
+    assert.match(css, /:has\(\[data-scene-return\]\[data-scene-plain\]\) \.kiosk-sr-weather \{\s*transition-delay: 240ms;/);
+    assert.match(css, /:has\(\[data-scene-leaving\]\[data-scene-plain\]\) \.kiosk-sr-weather \{\s*animation: sr-plate 180ms;/);
+  });
+});

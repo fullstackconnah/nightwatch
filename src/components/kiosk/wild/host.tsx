@@ -13,7 +13,7 @@ import { wxSunPinned } from "@/lib/kiosk-weather-fx";
 import { useSunroomClock } from "@/lib/kiosk/use-sunroom-sun";
 import { useNow } from "@/lib/use-now";
 import type { Box } from "./engine";
-import { faces, setSceneStats, setSceneUp, useWildChoice } from "./state";
+import { faces, setScenePlain, setSceneStats, setSceneUp, useWildChoice } from "./state";
 
 interface Screen { vw: number; vh: number; dpr: number; hidden: boolean }
 
@@ -116,6 +116,16 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
     setSceneUp(on);
     return () => setSceneUp(false);
   }, [on]);
+  // A live clock has the whole picture; Sunroom's weather leaves once the scene has faded in, later after a return.
+  const plain = !!ready && "mount" in ready.face;
+  useEffect(() => {
+    if (!on || !plain) return;
+    const timer = setTimeout(() => setScenePlain(true), beenAway.current ? KIOSK_MOVE_MS : KIOSK_FADE_MS);
+    return () => {
+      clearTimeout(timer);
+      setScenePlain(false);
+    };
+  }, [on, plain]);
 
   if (broken) return null;
   const { s, ox } = ready?.engine.fitStage(screen.vw, screen.vh) ?? { s: 1, ox: 0 };
@@ -128,6 +138,7 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
         data-scene={on ? "on" : "off"}
         data-scene-return={on && beenAway.current ? "" : undefined}
         data-scene-leaving={!resting && wasOn.current ? "" : undefined}
+        data-scene-plain={plain ? "" : undefined}
         className="pointer-events-none fixed inset-0 overflow-hidden transition-[opacity,visibility] duration-[180ms] motion-reduce:!delay-0 motion-reduce:duration-[120ms]"
         // Gone at once after its fade; back only as the numerals land on it.
         style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on && beenAway.current ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms` : "0ms" }}

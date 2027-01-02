@@ -61,6 +61,15 @@ export function setSceneUp(next: boolean) {
 /** True while a scene covers the resting view: its own rain box stands in for the clock's. */
 export const useSceneUp = () => useSyncExternalStore(subscribe, () => up, () => false);
 
+let plain = false;
+export function setScenePlain(next: boolean) {
+  if (next === plain) return;
+  plain = next;
+  listeners.forEach((l) => l());
+}
+/** True once a live scene is fully up: it says its own weather, so Sunroom's layer stops. */
+export const useScenePlain = () => useSyncExternalStore(subscribe, () => plain, () => false);
+
 let stats: (() => { frames: number; fps: number; longestMs: number } | null) | null = null;
 export const setSceneStats = (read: typeof stats) => void (stats = read);
 /** ?perf=1: the last minute change. */

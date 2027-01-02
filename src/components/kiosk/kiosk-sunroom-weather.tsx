@@ -57,6 +57,7 @@ import { useState } from "react";
 import { useKioskWeather, useWxParams } from "@/lib/kiosk-client";
 import { fetcher } from "@/lib/client";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
+import { useScenePlain } from "@/components/kiosk/wild/state";
 import { sunroomIsDark } from "@/lib/sunroom-light";
 import { sunAt } from "@/lib/kiosk/sunroom-sun";
 import { useSunroomClock } from "@/lib/kiosk/use-sunroom-sun";
@@ -145,6 +146,7 @@ export function KioskSunroomWeather() {
   // Only a ?wx= preview times the first lightning strike, so a capture can land on it.
   const { wx, wxsun } = useWxParams();
   const reduced = usePrefersReducedMotion();
+  const plain = useScenePlain();
   // The particle layer stays mounted after rain stops, until it reports the last drops gone.
   const [wetHeld, setWetHeld] = useState(false);
   // Rain that follows a dry reading arrives; rain on the first reading is already there.
@@ -165,6 +167,8 @@ export function KioskSunroomWeather() {
   if (band === "none" && !sawDry) setSawDry(true);
   if (band !== "none" && !reduced && !wetHeld) setWetHeld(true);
   if (wetHeld && reduced) setWetHeld(false);
+  // A live clock is up: stop, but only after the updates above, so the memory of rain survives.
+  if (plain) return null;
   // Only the star fade still reads a 0..1 rain level.
   const rain01 = band === "none" ? 0 : clamp01(mmHr / RAIN_FULL_MM_HR);
   const windKmh = Math.max(0, ok.current?.windKmh ?? 0);
