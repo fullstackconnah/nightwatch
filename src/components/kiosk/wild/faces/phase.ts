@@ -1,6 +1,6 @@
 /** Phase: one closed curve of light that turns with the minute and opens into another on the hour, the time in front of it.
  *  A port of the accepted picture. All numbers are u: a 1180 x 820 wall. Time comes only from the state the driver gives. */
-import type { Box, SceneIo } from "../engine.ts";
+import type { Box, FlatLayout, LiveFace, SceneIo } from "../engine.ts";
 import { liveScene, type LiveState } from "../live.ts";
 import { DIGITS, KERN, LETTERS } from "./phase-glyphs.ts";
 import { clamp, hex, KNOTS, paint, smooth, type Mix, type Rect, type Tones } from "./phase-light.ts";
@@ -49,6 +49,26 @@ export function plan(h: string, m: string) {
 export const digitBox = (day: { h: string; m: string }): Box => {
   const row = plan(day.h, day.m), x = Math.min(...row.map((e) => e.x));
   return [x, LINE - HIGH, Math.max(...row.map((e) => e.x + DIGITS[e.ch].w)) - x, HIGH];
+};
+
+/** u between flat glyphs. */
+const GAP_FLAT = 40;
+
+/** One line in whole digits, real widths and ink-tight (the outlines have no side bearings), centred on the day digits so the
+ *  board's travel starts there. The colon is raised in the data. */
+const flat = (h: string, m: string): FlatLayout => {
+  const row = [...h, ":", ...m].map((ch) => DIGITS[ch]);
+  const wide = row.reduce((a, g) => a + g.w + GAP_FLAT, -GAP_FLAT);
+  const [bx, by, bw, bh] = digitBox({ h, m });
+  const k = Math.min(1, bw / wide), cap = HIGH * k, left = bx + (bw - wide * k) / 2, top = by + (bh - cap) / 2;
+  let x = left;
+  const glyphs = row.map((g) => {
+    // FlatClock's translate(-50 -150) is cancelled here.
+    const at = { d: g.d, x: x + 50 * k, y: top + cap + 150 * k, sx: k, sy: k };
+    x += (g.w + GAP_FLAT) * k;
+    return at;
+  });
+  return { box: [left, top, wide * k, cap], cap, stroke: 0, filled: true, dots: [], glyphs };
 };
 
 const set = (s: string) => {
@@ -340,4 +360,5 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
   };
 }
 
-export const phaseMount = (io: SceneIo) => liveScene(io, phaseWall(io.doc, io.now));
+/** The whole face: the scene, and the flat numerals the board and the picker use. Nothing to load before it. */
+export const phaseFace: LiveFace = { adminInk, apart: true, flat, digitBox, mount: (io: SceneIo) => liveScene(io, phaseWall(io.doc, io.now)) };

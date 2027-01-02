@@ -213,11 +213,13 @@ describe("phase long spells", () => {
   it("asks for a picture of the new size at once after a resize", () => {
     const over = { view: [0, 0, 1180, 820] as LiveState["view"] };
     const r = rig(T(10, 8, 20), over);
-    r.run(T(10, 8, 30));
+    // The 10:08:33 fade is over and the next picture is not due until :43: only the resize can ask for one here.
+    r.run(T(10, 8, 37));
+    assert.ok(r.a < T(10, 8, 39), `ran on to ${r.a}`);
     over.view = [0, 0, 1300, 904];
     r.wall.wake(at(r.a), false);
     assert.equal(drawn(r.draw()), 1);
-    r.run(r.a + 4);
+    r.run(r.a + 3);
     assert.equal((r.st().fade?.pic ?? r.st().shown)!.view[2], 1300);
   });
 });
@@ -350,6 +352,58 @@ describe("phase in the slot", () => {
     scene.destroy();
     assert.equal(wall.bytes(), 0);
     assert.equal(dom.made.reduce((n, el) => n + el.width * el.height * 4, 0), 0);
+  });
+
+  it("never leaves the canvas cleared and unpainted: a same-size resize, a wake, a board return", (ctx) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    ctx.after(() => mock.timers.reset());
+    const dom = standInDom();
+    let time = 0, clock = 0;
+    const wall = phaseWall(dom.doc as unknown as Document, () => clock++, SWEEPS);
+    const scene = liveScene({
+      root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document,
+      raf: () => 1, caf: () => {}, now: () => time, onFail: () => assert.fail("the face gave up"),
+    }, wall);
+    let env = { vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false, night: false };
+    const date = new Date(2027, 0, 2, 10, 8, 20);
+    const day = {
+      h: "10", m: "08", per: "AM", date, minute: 608, dark: false, sun01: 0.5, elevation: 60,
+      sky: "clear" as const, windy: false, temp: "24°", word: "clear",
+    };
+    scene.update(day, env);
+    // 20 s: the 10:08:33 fade is over, and from here the time stands, so a repaint has the same things to draw.
+    for (let i = 0; i < 20_000; i += 16) {
+      time += 16;
+      mock.timers.tick(16);
+    }
+    assert.ok(wall.state().shown && !wall.state().fade);
+    const canvas = dom.children[0];
+    // Setting a canvas's size clears it, to the same size too.
+    let width = canvas.width, cleared = 0;
+    Object.defineProperty(canvas, "width", { get: () => width, set: (v: number) => void ((width = v), cleared++, (canvas.calls.length = 0)) });
+    const update = (what: string, over: Partial<typeof env>, clears: boolean) => {
+      env = { ...env, ...over };
+      const before = cleared;
+      scene.update(day, env);
+      assert.equal(cleared > before, clears, what);
+      if (!clears) return;
+      assert.ok(canvas.calls.some((c) => c.name === "fillRect") && canvas.calls.some((c) => c.name === "drawImage"), `${what}: left blank`);
+    };
+    // dpr 3 is capped at 2: the same pixels, but the host's size string changes and the canvas is set again.
+    const pixels = canvas.width;
+    update("a same-size resize", { dpr: 3 }, true);
+    assert.equal(canvas.width, pixels);
+    update("the same again", {}, false);
+    update("hidden", { hidden: true }, false);
+    update("a wake", { hidden: false }, false);
+    update("hidden", { hidden: true }, false);
+    update("a wake at a new size", { hidden: false, dpr: 2 }, true);
+    update("the board", { blocked: true }, false);
+    update("a resize behind the board", { dpr: 3 }, true);
+    update("a board return", { blocked: false }, false);
+    update("the board", { blocked: true }, false);
+    update("a return at a new size", { blocked: false, dpr: 2 }, true);
+    scene.destroy();
   });
 });
 

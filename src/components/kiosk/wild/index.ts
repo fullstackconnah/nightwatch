@@ -21,4 +21,5 @@ export const WILD_LOADERS: Record<WildFaceId, (fallback: string) => Promise<Wild
   ripe: async () => (await import("./faces/ripe")).loadRipe(),
   tailwind: async () => (await import("./faces/tailwind")).tailwindFace,
   lastlight: async () => (await import("./faces/lastlight")).loadLastlight(),
+  phase: async () => (await import("./faces/phase")).phaseFace,
 };

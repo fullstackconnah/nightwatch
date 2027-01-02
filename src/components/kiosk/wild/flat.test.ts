@@ -11,6 +11,7 @@ import { cursorFace } from "./faces/cursor.ts";
 import { ripeFace } from "./faces/ripe.ts";
 import { tailwindFace } from "./faces/tailwind.ts";
 import { lastlightFace } from "./faces/lastlight.ts";
+import { phaseFace } from "./faces/phase.ts";
 import type { Box, FlatLayout } from "./engine.ts";
 import { boardRow, boardSvg, nightSvg, restingRoot, restingRow, restingSvg } from "./flat-layout.ts";
 
@@ -22,6 +23,7 @@ const ripe = (h: string, m: string) => ripeLive.flat(h, m);
 const tailwind = tailwindFace.flat;
 const lastlightLive = lastlightFace({} as Document);
 const lastlight = (h: string, m: string) => lastlightLive.flat(h, m);
+const phase = phaseFace.flat;
 const numbers = (s: string) => (s.match(/-?(\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
 type P = [number, number];
 
@@ -64,6 +66,24 @@ function inked(g: FlatLayout["glyphs"][number], stroke: number): Box {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
 }
 const overlaps = (a: Box, b: Box) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+
+describe("Phase's numerals", () => {
+  for (const time of ["1:11", "10:08", "12:59", "2:34", "4:48", "5:06", "7:00"])
+    it(`${time}: filled outlines on one baseline, colon raised, one gap, ink-tight`, () => {
+      const [h, m] = time.split(":");
+      const l = phase(h, m);
+      assert.deepEqual([l.filled, l.stroke, l.dots, l.glyphs.length], [true, 0, [], time.length]);
+      const [x, y, w, ht] = l.box, u = l.cap / 300;
+      assert.equal(ht, l.cap);
+      const boxes = l.glyphs.map((g) => inked(g, 0));
+      assert.ok(Math.abs(boxes[0][0] - x) <= 4 * u && Math.abs(Math.max(...boxes.map((b) => b[0] + b[2])) - x - w) <= 4 * u);
+      boxes.slice(1).forEach((b, i) => assert.ok(Math.abs(b[0] - boxes[i][0] - boxes[i][2] - 40 * u) <= 4 * u, `${time} gap ${i}`));
+      // The colon comes raised in the data: one baseline for every glyph, its ink about the digits' middle.
+      assert.equal(new Set(l.glyphs.map((g) => g.y)).size, 1);
+      const colon = boxes[h.length];
+      assert.ok(Math.abs(colon[1] + colon[3] / 2 - y - ht / 2) <= 4 * u, `colon ${colon[1]}`);
+    });
+});
 
 describe("flat numerals (1)", () => {
   const TIMES = ["1:11", "10:08", "12:59", "2:34", "5:06", "7:00"];
@@ -283,6 +303,11 @@ describe("the night form (3)", () => {
     console.log(`# lastlight flat 12:58: ${ratio.toFixed(2)} of 1.90; board 12:59 ${boardSvg(lastlight("12", "59")).width}`);
     assert.ok(ratio >= 0.55 && ratio <= 1, String(ratio));
   });
+  it("Phase: 12:58 is between 0.6 and 1.0 of Upright's measured light", () => {
+    const ratio = filledArea(phase("12", "58")) / 1.9;
+    console.log(`# phase flat 12:58: ${ratio.toFixed(2)} of 1.90; board 12:59 ${boardSvg(phase("12", "59")).width}`);
+    assert.ok(ratio >= 0.6 && ratio <= 1, String(ratio));
+  });
   it("cap height as Upright's night clock, 0.705 em", () => {
     const l = flat("10", "08");
     assert.ok(Math.abs(parseFloat(String(nightSvg(l).height)) * (l.cap / l.box[3]) - 0.705) < 1e-6);
@@ -308,7 +333,7 @@ describe("the flat form is drawn on the board and at night", () => {
 
 describe("the travel, both ways (4)", () => {
   const px = (v: unknown) => parseFloat(String(v));
-  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")], ["ripe", ripeLive], ["tailwind", tailwindFace], ["lastlight", lastlightLive]] as const)
+  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")], ["ripe", ripeLive], ["tailwind", tailwindFace], ["lastlight", lastlightLive], ["phase", phaseFace]] as const)
   for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
     it(`${name} ${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, (ctx) => {
       (globalThis as { window?: unknown }).window = { innerWidth: vw, innerHeight: vh, devicePixelRatio: 2 };
@@ -363,8 +388,8 @@ describe("the travel, both ways (4)", () => {
     assert.match(host, /KIOSK_MOVE_MS - KIOSK_FADE_MS/);
     assert.match(host, /motion-reduce:!delay-0/);
   });
-  it("fades through on a return where the scene's digits are apart from the flat ones (Ripe, Tailwind, Last Light)", () => {
-    assert.deepEqual([ripeLive.apart, tailwindFace.apart, lastlightLive.apart], [true, true, true]);
+  it("fades through on a return where the scene's digits are apart from the flat ones (Ripe, Tailwind, Last Light, Phase)", () => {
+    assert.deepEqual([ripeLive.apart, tailwindFace.apart, lastlightLive.apart, phaseFace.apart], [true, true, true, true]);
     for (const face of [blindsFace("Barlow"), heronFace("Barlow"), cursorFace("Mono")]) assert.ok(!("apart" in face));
     const css = read("../../../app/kiosk/sunroom/surface.css");
     const sel = '[data-kiosk-theme="sunroom"]:has([data-scene-return][data-scene-apart]) header[data-mode="glance"] > [data-wild-flat]';
