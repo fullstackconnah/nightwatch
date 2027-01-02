@@ -25,8 +25,8 @@ describe("Upright's sample cells (C)", () => {
 });
 
 describe("the picker (A, B, D, E)", () => {
-  it("lists the eleven faces from KIOSK_CLOCK_FACES, in order, by name", () => {
-    assert.deepEqual(KIOSK_CLOCK_FACES.map((id) => KIOSK_CLOCK_FACE_NAMES[id]), ["Upright", "Lean", "Almanac", "Sunbeam", "Arc", "Stairs", "Blinds", "Heron", "Cursor", "Ripe", "Tailwind"]);
+  it("lists the twelve faces from KIOSK_CLOCK_FACES, in order, by name", () => {
+    assert.deepEqual(KIOSK_CLOCK_FACES.map((id) => KIOSK_CLOCK_FACE_NAMES[id]), ["Upright", "Lean", "Almanac", "Sunbeam", "Arc", "Stairs", "Blinds", "Heron", "Cursor", "Ripe", "Tailwind", "Last Light"]);
     assert.match(picker(), /KIOSK_CLOCK_FACES\.filter/);
     assert.match(picker(), />\s*clock face\s*</);
     assert.ok(picker().includes("The resting clock shows the face in full. The small clock on the board can be a simpler version."));

@@ -500,3 +500,10 @@ export function lastlightFace(doc: Document = document, open?: () => HTMLImageEl
   const wall = lastlightWall(doc, open);
   return { adminInk, apart: true, flat, digitBox, preload: wall.preload, mount: (io: SceneIo) => liveScene(io, wall) };
 }
+
+/** For the loader list: the photo is decoded, if it comes within 3 s, before the scene first shows. */
+export async function loadLastlight(doc?: Document, open?: () => HTMLImageElement) {
+  const face = lastlightFace(doc, open);
+  await face.preload();
+  return face;
+}

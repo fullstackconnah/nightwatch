@@ -7,7 +7,7 @@ import { fitStage } from "../engine.ts";
 import { liveScene, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { DIGITS, LETTERS } from "./lastlight-glyphs.ts";
-import { adminInk, lamps, lastlightWall, nightAmount, OPEN, plan, span } from "./lastlight.ts";
+import { adminInk, lamps, lastlightWall, loadLastlight, nightAmount, OPEN, plan, span } from "./lastlight.ts";
 
 standInPath2D();
 
@@ -510,5 +510,19 @@ describe("a cleared canvas", () => {
     repaints("a wake", { ...env, dpr: 3, hidden: true }, { ...env, dpr: 3 });
     repaints("a board return", { ...env, dpr: 3, blocked: true }, { ...env, dpr: 3 });
     scene.destroy();
+  });
+});
+
+describe("the loader", () => {
+  it("hands the face over only once its photo is decoded", async () => {
+    const dom = standInDom(), o = opener();
+    let face: Awaited<ReturnType<typeof loadLastlight>> | null = null;
+    const done = loadLastlight(dom.doc as unknown as Document, o.open).then((f) => (face = f));
+    await flush();
+    assert.equal(face, null);
+    assert.equal(o.made[0].src, "/kiosk-lastlight.webp");
+    o.made[0].ok();
+    await done;
+    assert.equal(face!.apart, true);
   });
 });
