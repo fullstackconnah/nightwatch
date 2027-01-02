@@ -182,3 +182,33 @@ describe("wiring by source", () => {
     assert.doesNotMatch(src, /localStorage|setKioskClockFace/);
   });
 });
+
+describe("the resting view, sky and failure (H to L)", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const css = () => read("../../../app/kiosk/sunroom/surface.css");
+
+  it("is mounted by the surface, told when the board or a modal is up", () => {
+    assert.match(read("../kiosk-surface.tsx"), /<KioskWildHost resting=\{!full\} blocked=\{suspended\} \/>/);
+  });
+  it("keeps Upright's markup for the travel while ?face= applies", () => {
+    assert.match(read("../kiosk-clock-face.tsx"), /sunroom && !wild && stored !== "upright"/);
+  });
+  it("leaves the DOM clock and temperature readable and hides the rest of the resting view", () => {
+    const s = css();
+    assert.match(s, /:has\(\[data-scene="on"\]\) header\[data-mode="glance"\] > \* \{\s*opacity: 0;/);
+    assert.match(s, /header\[data-mode="glance"\] > :nth-child\(n \+ 3\),[^{]*\{\s*visibility: hidden;/);
+    assert.match(s, /\[data-glance-widget\],[^{]*\[data-bin-line\] \{\s*display: none;/);
+    assert.match(read("../kiosk-bins.tsx"), /data-bin-line/);
+  });
+  it("puts its own rain box in place of the clock's", () => {
+    assert.match(read("../kiosk-clock.tsx"), /data-rain-zone=\{sceneUp \? undefined : "clock"\}/);
+    assert.match(read("./host.tsx"), /data-rain-zone="clock"/);
+  });
+  it("hides stars and sky under a scene, and skips the dusk copy", () => {
+    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sky-layer,[^{]*\.kiosk-sr-star \{\s*visibility: hidden;/);
+    assert.match(read("../kiosk-sunroom.tsx"), /querySelector\('\[data-scene="on"\]'\)\) return null;/);
+  });
+  it("prints the last minute change under ?perf=1", () => {
+    assert.match(read("../kiosk-perf-readout.tsx"), /Minute change: /);
+  });
+});

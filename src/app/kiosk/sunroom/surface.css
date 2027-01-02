@@ -420,3 +420,25 @@
     letter-spacing: var(--sr-track-clock-night);
   }
 }
+
+/* A picture clock is up (wild/host.tsx). The DOM clock and temperature stay for a screen reader, unseen; the rest of the
+   resting view is not shown. Nothing here applies on the board. */
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > * {
+  opacity: 0;
+  transition: opacity 180ms;
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > :nth-child(n + 3),
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer,
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
+  visibility: hidden;
+}
+/* Out of the layout, so the rain keeps nothing quiet around text that is not there. */
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-glance-widget],
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-bin-line] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > * {
+    transition: opacity 120ms;
+  }
+}

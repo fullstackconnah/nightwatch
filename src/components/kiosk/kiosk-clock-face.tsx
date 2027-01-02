@@ -22,6 +22,7 @@ import {
   type FaceGlyph,
   type FaceLayout,
 } from "@/lib/kiosk-clock-face";
+import { useWildOverride } from "@/components/kiosk/wild/state";
 
 // Digits and the colon only. next/font reads these options at build time, so each call stays a literal.
 const lean = localFont({ src: "./fonts/lean.woff2", weight: "900", style: "italic", display: "block", preload: false, adjustFontFallback: false });
@@ -74,12 +75,14 @@ export function useFaceFont(face: DrawnClockFaceId) {
 /** The face to draw now, or null for Upright's own markup: another theme, nothing chosen, or the font not here yet. */
 export function useDrawnClockFace(sunroom: boolean): DrawnClockFaceId | null {
   const stored = useStoredClockFace();
-  const wanted = sunroom && stored !== "upright" ? stored : null;
+  // A ?face= picture clock stands on Upright: its markup is what loads, fails and travels.
+  const wild = useWildOverride();
+  const wanted = sunroom && !wild && stored !== "upright" ? stored : null;
   const ready = useSyncExternalStore(subscribeLoaded, () => wanted !== null && loaded.get(wanted) === true, () => false);
   useEffect(() => {
     if (wanted) loadFace(wanted);
   }, [wanted]);
-  return drawnFace(sunroom, stored, ready);
+  return drawnFace(sunroom, wild ? "upright" : stored, ready);
 }
 
 /** The digits. `old` and `moved` add the outgoing digits of a minute change. Each glyph moves by a wrapping g: a CSS

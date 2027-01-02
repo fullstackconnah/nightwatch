@@ -43,7 +43,7 @@ export function BinNightLine({ period }: { period: KioskPeriod }) {
   if (!names) return null;
   return (
     // Same rain-mask zone as the rest of the centre column (same-named rects union).
-    <div data-rain-zone="sentence" className="[@media(max-height:700px)]:hidden">
+    <div data-bin-line data-rain-zone="sentence" className="[@media(max-height:700px)]:hidden">
       <p data-bin-night="line" className="max-w-xl truncate text-center text-xl text-ink-dim">
         <Trash size={16} aria-hidden className="mr-2 inline-block align-middle" />
         <Sentence names={names} />
@@ -57,7 +57,7 @@ export function BinNightRow({ period }: { period: KioskPeriod }) {
   const names = useBinNight(period);
   if (!names) return null;
   return (
-    <p data-bin-night="row" className="truncate text-sm text-ink-dim">
+    <p data-bin-line data-bin-night="row" className="truncate text-sm text-ink-dim">
       <Trash size={12} aria-hidden className="mr-1.5 inline-block align-middle" />
       <Sentence names={names} />
     </p>

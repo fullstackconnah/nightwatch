@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { frameStats } from "@/components/kiosk/frame-stats";
 import { fadeFromOldStop } from "@/components/kiosk/kiosk-sunroom";
 import { sunroomCssVars, sunroomStateAt } from "@/lib/sunroom-light";
+import { sceneStats } from "@/components/kiosk/wild/state";
 
 const REST_MS = 10_000;
 /** Safety net only: the run normally ends when the fade layer removes itself. */
@@ -65,9 +66,11 @@ export function KioskPerfReadout() {
 
     const finish = () => {
       raf.current = 0;
+      const minute = sceneStats();
       setLines([
         `At rest: ${line(rest)}`,
         layer ? `Changeover: ${line(fade)}` : "No changeover",
+        ...(minute ? [`Minute change: ${minute.frames} frames, ${minute.fps.toFixed(1)} fps, longest gap ${Math.round(minute.longestMs)} ms`] : []),
         ...device(),
         "Tap to measure again",
       ]);
