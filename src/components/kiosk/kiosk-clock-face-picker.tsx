@@ -105,7 +105,7 @@ export function KioskClockFacePicker() {
               <span className="sr-tile-name">
                 <span>
                   {KIOSK_CLOCK_FACE_NAMES[id]}
-                  {id === "upright" && <span className="text-ink-dim max-sm:sr-only"> · default</span>}
+                  {id === "upright" && <span aria-hidden className="text-ink-dim max-sm:sr-only"> · default</span>}
                 </span>
                 {active && <Check aria-hidden size={16} />}
               </span>
