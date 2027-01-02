@@ -6,7 +6,7 @@ import { fitStage } from "../engine.ts";
 import type { LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { DIGITS, LETTERS } from "./lastlight-glyphs.ts";
-import { lamps, lastlightWall, OPEN, plan, span } from "./lastlight.ts";
+import { adminInk, lamps, lastlightWall, nightAmount, OPEN, plan, span } from "./lastlight.ts";
 
 standInPath2D();
 
@@ -60,6 +60,8 @@ const blits = (calls: Call[]) => {
 };
 const inks = (calls: Call[]) => blits(calls).filter((b) => b.el.height === 440);
 const halo = (calls: Call[]) => blits(calls).find((b) => b.el.width === 227);
+/** The dark windows' strengths, in lamp order. */
+const patches = (calls: Call[]) => blits(calls).filter((b) => b.el.width < 100 && b.el.height < 100).map((b) => b.alpha);
 const city = (calls: Call[]) => blits(calls).find((b) => b.el.width === 2720);
 const ghost = (calls: Call[]) => calls.filter((c) => c.name === "set fillStyle" && String(c.args[0]).startsWith("rgba(36,7,1"))
   .map((c) => Number(String(c.args[0]).split(",")[3].slice(0, -1)));
@@ -292,5 +294,81 @@ describe("the photo", () => {
     await flush();
     assert.equal(done, true);
     r.wall.free();
+  });
+});
+
+const called = (calls: Call[], name: string) => calls.filter((c) => c.name === name).map((c) => c.args as number[]);
+/** The digits' own transform, [k, dx, dy]: where night stands them. */
+const set = (calls: Call[]) => {
+  const k = called(calls, "scale")[0]?.[0] ?? 1, i = calls.findIndex((c) => c.name === "scale");
+  const [dx, dy] = i < 0 ? [0, 0] : (calls[i - 1].args as number[]);
+  return [k, dx, dy];
+};
+const round = (v: number[]) => v.map((n) => Math.round(n * 100) / 100);
+const FULL = [0.72, 333.2, 132.56];
+
+describe("by night", () => {
+  const N = state({ night: true }), D = state();
+
+  it("comes from the state, never from the hour", async () => {
+    const r = await rig();
+    assert.deepEqual(set(r.draw(state({ h: "2", min: 120 }))), [1, 0, 0]);
+    assert.deepEqual(round(set(r.draw(state({ night: true, min: 720 })))), FULL);
+  });
+  it("is calm night in its final place from the first frame", async () => {
+    const r = await rig(), calls = r.draw(state({ night: true, calm: true }), 0);
+    assert.deepEqual(round(set(calls)), FULL);
+    assert.deepEqual(inks(calls).map((b) => b.alpha), [1, 1, 1, 1, 1]);
+    assert.equal(span(state({ night: true, calm: true }), state({ calm: true })), 0, "one frame, as the other calm flips");
+  });
+  it("never lets the roofs hide which digit it is", async () => {
+    const r = await rig(), [k, dx, dy] = set(r.draw(N));
+    assert.equal(k, 0.72);
+    const least = leastSeen(k, dx, dy);
+    assert.ok(least >= 0.75, String(least));
+  });
+  it("scales only the digits: the roofs, city, haze and line stay", async () => {
+    const r = await rig(), calls = r.draw(N), scale = calls.findIndex((c) => c.name === "scale");
+    assert.ok(calls.findIndex((c) => c.name === "clip") < scale);
+    assert.ok(calls.findIndex((c) => c.name === "drawImage") < scale);
+    assert.equal(called(calls, "scale").length, 1);
+    assert.deepEqual(line(calls), line(r.draw(D)));
+  });
+  it("uses the night ink and the night line, with no windows, glow or haze", async () => {
+    const r = await rig(), calls = r.draw(state({ night: true, sec: 13 }));
+    const made = r.dom.made.find((el) => el.height === 440 && el.calls.some((c) => c.args[0] === "#684026"));
+    assert.ok(made, "night ink");
+    assert.ok(calls.some((c) => c.name === "set fillStyle" && c.args[0] === "rgb(150,95,62)"));
+    assert.equal(halo(calls), undefined);
+    assert.equal(r.wall.next(state({ night: true, sec: 13 })), Infinity);
+    const a = patches(r.draw(state({ night: true, sec: 13 }))), b = patches(r.draw(state({ night: true, sec: 55 })));
+    assert.deepEqual(a, b, "no window switches in the night");
+  });
+  it("swaps a minute in one frame, with no glow", () => {
+    assert.equal(span(later({ night: true }), N), 0);
+  });
+  it("turns in one eased change of 4,000 ms both ways, position and size together", async () => {
+    const r = await rig();
+    assert.equal(span(N, D), 4000);
+    assert.equal(span(D, N), 4000);
+    assert.deepEqual([nightAmount(N, 0, D), nightAmount(N, 2000, D), nightAmount(N, 4000, D)], [0, 0.5, 1]);
+    assert.deepEqual([nightAmount(D, 0, N), nightAmount(D, 2000, N), nightAmount(D, 4000, N)], [1, 0.5, 0]);
+    assert.ok(nightAmount(N, 400, D) < 0.05, "eased");
+    r.draw(D);
+    const half = set(r.draw(N, 2000, D));
+    assert.deepEqual(round(half), [0.86, 166.6, 66.28]);
+    assert.deepEqual(patches(r.draw(N, 0, D)), patches(r.draw(D)), "the windows do not jump at the start");
+    assert.deepEqual(patches(r.draw(N, 3999.9, D)).map((v) => Math.round(v * 1000)), patches(r.draw(N)).map((v) => Math.round(v * 1000)), "nor at the end");
+  });
+  it("draws no old digits and no strike when a minute lands with the turn", async () => {
+    const r = await rig(), calls = r.draw(later({ night: true }), 100, D);
+    assert.deepEqual(ghost(calls), []);
+    assert.equal(inks(calls).length, 10, "the new time, in both lights");
+  });
+  it("has a warm Admin ink at 4.5 to 1 where it stands", () => {
+    const lum = (c: number[]) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ink = [1, 3, 5].map((i) => parseInt(adminInk.slice(i, i + 2), 16)), sky = [3, 6, 10];
+    assert.ok(ink[0] > ink[2]);
+    assert.ok((lum(ink) + 0.05) / (lum(sky) + 0.05) >= 4.5);
   });
 });

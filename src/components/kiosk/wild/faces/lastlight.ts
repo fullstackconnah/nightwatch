@@ -7,7 +7,11 @@ import { DIGITS, KERN, LAMPS, LETTERS, LIT, ROOF, SKY } from "./lastlight-glyphs
 const PHOTO = "/kiosk-lastlight.webp", CITY: Box = [-90, 300, 1360, 556], FEET = 502, TALL = 425, UP = 101;
 const HU = 354, COLON = 534.5, MT = 715, MU = 958, H1 = 167;
 const SWAP = 110, AFTER = 600, GLOW = 1250, BEAT = 30, LAMP = 4, AT = [12, 50, 90]; // ms, ms, ms, ms a painted picture at least, s, s into two minutes
-const INK = ["#ffebc0", "#ffc869"], LINE = [250, 220, 168], RED = "36,7,1";
+const INK = { day: ["#ffebc0", "#ffc869"], night: ["#684026", "#684026"] }, LINE = { day: [250, 220, 168], night: [150, 95, 62] }, RED = "36,7,1";
+type Mode = keyof typeof INK;
+const FLIP = 4000, SMALL = 0.72, NIGHT_AT = [590 * 0.28 + 168, 494 - 502 * 0.72]; // ms, then the night digits: size and place behind the same roofs
+/** Where the dim shading of a white stands, `n` of the way into the night. */
+const dim = (to: number[], n: number) => `rgb(${to.map((v) => Math.round(255 + (v - 255) * n)).join(",")})`;
 const HAZE = [[7, 0.22], [17, 0.4]], WARM = [255, 98, 30]; // halation: two wide blurs in halo pixels, one colour
 const HALO = [-90, -60, 1360, 780, 6]; // x, y, w, h, u a pixel
 
@@ -16,6 +20,8 @@ const soft = (x: number) => { x = clamp(x); return x * x * (3 - 2 * x); };
 const ROOFS = `M${ROOF.map((p) => p.join(" ")).join("L")}`;
 /** The sky above the roofline. */
 export const OPEN = `${ROOFS}L1600 500L1600 -400L-400 -400L-400 495Z`;
+// Everything below the roofline but the windows left on after midnight: an even-odd shape.
+const ASLEEP = `${ROOFS}L1600 500L1600 1300L-400 1300L-400 495Z` + LIT.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}z`).join("");
 
 /** Where each digit stands: fixed centres. Only the units of :11 close up, and both of those ones are new at that minute. */
 export const plan = (h: string, m: string) =>
@@ -93,7 +99,19 @@ const changeBox = (S: LiveState, P: LiveState): Box => {
   return [x, S.view[1], S.view[2] - x, HALO[1] + HALO[3] - S.view[1]];
 };
 
-export const span = (S: LiveState, _P: LiveState) => (S.calm ? 0 : GLOW);
+/** The one change from day to night, or back. Calm has none. */
+const turns = (S: LiveState, t: number, P: LiveState | null) => !!P && t < FLIP && !S.calm && P.night !== S.night;
+/** How far into the night the wall is, 0 to 1. Night is what the state says, never the hour. */
+export function nightAmount(S: LiveState, t = Infinity, P: LiveState | null = null) {
+  const k = turns(S, t, P) ? soft(t / FLIP) : 1;
+  return S.night ? k : 1 - k;
+}
+
+// Calm swaps in one frame; a night flip is a change of its own; by night a new minute just appears.
+export const span = (S: LiveState, P: LiveState) => (S.calm ? 0 : S.night !== P.night ? FLIP : S.night ? 0 : GLOW);
+
+/** The Admin word over the night picture: the lab's warm ink. */
+export const adminInk = "#bc754b";
 
 export const digitBox = (day: { h: string; m: string }): Box => {
   const d = plan(day.h, day.m), x = d[0].x, last = d.at(-1)!;
@@ -155,17 +173,21 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
   };
 
   /** A digit at 1 px a u: drawn up on a Retina screen its edge is as soft as the photo's. */
-  const inkOf = (ch: string) => {
-    let c = inks.get(ch);
+  const inkOf = (ch: string, mode: Mode) => {
+    let c = inks.get(ch + mode);
     if (c) return c;
     c = sheet(Math.ceil(DIGITS[ch].w) + 8, 440);
-    const g = c.getContext("2d")!, f = g.createLinearGradient(0, -TALL, 0, 0), up = ch === ":" ? UP : 0;
-    f.addColorStop(0, INK[0]);
-    f.addColorStop(1, INK[1]);
-    g.fillStyle = f;
+    const g = c.getContext("2d")!, up = ch === ":" ? UP : 0, [top, foot] = INK[mode];
+    if (top === foot) g.fillStyle = top;
+    else {
+      const f = g.createLinearGradient(0, -TALL, 0, 0);
+      f.addColorStop(0, top);
+      f.addColorStop(1, foot);
+      g.fillStyle = f;
+    }
     g.translate(4, 430 - up);
     g.fill(path(DIGITS[ch].d));
-    inks.set(ch, c);
+    inks.set(ch + mode, c);
     return c;
   };
 
@@ -277,9 +299,10 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
     if (t === Infinity) shown = city;
     const [x0, y0, x1, y1] = S.view, W = x1 - x0, { width, height } = g.canvas;
     const same = !!last && last.S === S && last.P === P && last.w === width && last.h === height && last.city === shown;
-    const moving = !!P && t < GLOW && !S.calm;
-    if (same && moving && t > SWAP && t - last!.t < BEAT) return;
-    const { off, now } = lamps(S), lamp = shown ? now : -1;
+    const moving = !!P && t < GLOW && !S.calm && !S.night && !P.night, turning = turns(S, t, P), n = nightAmount(S, t, P);
+    if (same && (moving || turning) && t > SWAP && t - last!.t < BEAT) return;
+    // No window is on its way at night or while the light turns.
+    const live = lamps(S), lamp = shown && !S.night && !moving && !turning ? live.now : -1;
     let only: number[] | null = null;
     if (same) {
       if (moving) only = changeBox(S, P!);
@@ -307,8 +330,11 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
     g.fillRect(x0, 301, W, y1 - 301);
     if (shown) {
       g.drawImage(shown, ...CITY);
-      off.forEach((v, i) => {
-        if (!v) return;
+      // Into the night the windows drift back to one fixed pattern, so none switches and none jumps.
+      const base = n ? lamps({ ...S, calm: true }).off : null;
+      live.off.forEach((q, i) => {
+        const v = base ? (S.night && !turning ? base[i] : Math.round(q) * (1 - n) + base[i] * n) : q;
+        if (v < 1 / 255) return;
         const [x, y, w, h] = LAMPS[i];
         g.globalAlpha = v;
         g.drawImage(patchOf(i), x, y, w, h);
@@ -316,16 +342,33 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
       g.globalAlpha = 1;
     }
 
-    const e = moving ? soft(t / GLOW) : 1;
-    g.globalCompositeOperation = "lighter";
-    g.drawImage(e < 1 ? between(haloOf(P!.h, P!.m), haloOf(S.h, S.m), e) : haloOf(S.h, S.m), HALO[0], HALO[1], HALO[2], HALO[3]);
-    g.globalCompositeOperation = "source-over";
+    if (n) {
+      g.globalCompositeOperation = "multiply";
+      g.fillStyle = dim([156, 102, 92], n);
+      g.fillRect(x0, y0, W, y1 - y0);
+      g.fillStyle = dim([22, 36, 54], n);
+      g.fill(path(ASLEEP), "evenodd");
+      g.globalCompositeOperation = "source-over";
+    }
+    if (n < 1) {
+      const e = moving ? soft(t / GLOW) : 1;
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 1 - n;
+      g.drawImage(e < 1 ? between(haloOf(P!.h, P!.m), haloOf(S.h, S.m), e) : haloOf(S.h, S.m), HALO[0], HALO[1], HALO[2], HALO[3]);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    }
 
     const is = plan(S.h, S.m), was = moving ? plan(P!.h, P!.m) : [], need = new Set<string>();
     if (!only || only[1] < FEET) {
       g.save();
       // Without the photo there are no roofs, so nothing cuts the time.
       if (shown) g.clip(path(OPEN));
+      if (n) {
+        // Behind the same roofs, smaller: place and size ease together.
+        g.translate(NIGHT_AT[0] * n, NIGHT_AT[1] * n);
+        g.scale(1 - (1 - SMALL) * n, 1 - (1 - SMALL) * n);
+      }
       if (moving && t < AFTER) {
         g.globalCompositeOperation = "lighter";
         g.fillStyle = `rgba(${RED},${(1 - soft(t / AFTER)).toFixed(3)})`;
@@ -340,23 +383,28 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
       }
       // The lamp strikes: at once bright enough to cover the old digit's shape, then full.
       const strike = 0.8 + 0.2 * clamp(t / SWAP);
-      for (const d of is) {
-        const c = inkOf(d.ch);
-        need.add(d.ch);
-        g.globalAlpha = moving && !has(was, d) ? strike : 1;
-        g.drawImage(c, d.x - 4, FEET - 430, c.width, c.height);
-      }
+      // Day lies whole under the night as it comes over.
+      const lights: [Mode, number][] = [["day", n < 1 ? 1 : 0], ["night", n]];
+      for (const d of is)
+        for (const [mode, q] of lights) {
+          if (!q) continue;
+          const c = inkOf(d.ch, mode);
+          need.add(d.ch + mode);
+          g.globalAlpha = (moving && !has(was, d) ? strike : 1) * q;
+          g.drawImage(c, d.x - 4, FEET - 430, c.width, c.height);
+        }
       g.restore();
     }
 
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = g.createPattern(grainOf(), "repeat")!;
+    g.globalAlpha = 1 - 0.45 * n;
     g.fillRect(0, 0, width, height);
     g.restore();
 
     const line = set(words(S));
-    g.fillStyle = `rgb(${LINE.join(",")})`;
+    g.fillStyle = `rgb(${LINE.day.map((v, i) => Math.round(v + (LINE.night[i] - v) * n)).join(",")})`;
     for (const [d, x] of line.d) {
       g.save();
       g.translate(1133 - line.w + x, 716);
@@ -368,7 +416,7 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
 
   /** ms until the next picture at rest: the next window, or nothing until the minute. */
   const next = (S: LiveState) => {
-    if (S.calm || !city) return Infinity;
+    if (S.calm || S.night || !city) return Infinity;
     const sec = into(S);
     if (AT.some((a) => sec >= a && sec < a + LAMP + 0.07)) return 1000 / 15;
     return Math.min(Infinity, ...AT.map((a) => (a - sec) * 1000).filter((d) => d > 0));
@@ -390,7 +438,7 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
   };
 
   return {
-    draw, next, span, digitBox, load, free,
+    draw, next, span, digitBox, adminInk, load, free,
     /** For the loader list: the photo, if it comes within 3 s, is decoded before the scene first shows. */
     async preload() {
       let timer: ReturnType<typeof setTimeout> | undefined;
