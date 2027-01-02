@@ -4,7 +4,8 @@ import { describe, it, mock } from "node:test";
 import { liveScene, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { DIGITS } from "./phase-glyphs.ts";
-import { digitBox, phaseWall, plan, span, words } from "./phase.ts";
+import { hex } from "./phase-light.ts";
+import { adminInk, digitBox, inks, LOOK, phaseWall, plan, span, words } from "./phase.ts";
 
 standInPath2D();
 
@@ -233,6 +234,7 @@ describe("phase in the slot", () => {
         // The old knot stands until the opening starts, 0.7 s past the hour, and the first quick picture is in.
         assert.ok(h === hour || (h === (hour + 11) % 12 && a % 3600 < 2) || h === (hour + 1) % 12 && a % 3600 >= 3597, `${what}: hour ${h} at ${a % 3600} of ${hour}`);
         assert.notEqual(p.cv, s.job?.cv, `${what}: unfinished`);
+        if (what.startsWith("after")) assert.equal(p.night, env.night, `${what}: the wrong light`);
       }
     };
     const update = (what: string) => {
@@ -290,8 +292,90 @@ describe("phase in the slot", () => {
     pass(8000, "after the return");
     assert.ok(wall.state().shown);
 
+    for (const dark of [true, false]) {
+      env = { ...env, night: dark };
+      made = slices();
+      update("a flip");
+      pass(3900, "in the flip");
+      assert.equal(slices(), made, "no work in a change");
+      pass(8000, "after the flip");
+      assert.equal(wall.state().shown!.night, dark);
+    }
+
     scene.destroy();
     assert.equal(wall.bytes(), 0);
     assert.equal(dom.made.reduce((n, el) => n + el.width * el.height * 4, 0), 0);
+  });
+});
+
+const lum = (c: number[]) => {
+  const [r, g, b] = c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (a: number[], b: number[]) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+const night = { night: true };
+
+describe("phase night", () => {
+  it("takes night from the state alone and stands in the lead's look, the digits smaller about their right end", () => {
+    // Half past two in the afternoon, dark because the host says so.
+    const r = rig(T(14, 30, 20), night);
+    const calls = r.draw();
+    const fills = calls.filter((c) => c.name === "set fillStyle").map((c) => c.args[0]);
+    assert.deepEqual([fills[0], fills[1], fills.at(-1)], ["rgba(2,7,6,1)", "rgba(59,81,68,1)", "rgba(72,101,85,1)"]);
+    const [x, y] = calls.find((c) => c.name === "translate")!.args as number[];
+    assert.deepEqual([x, y].map(Math.round), [181, 69]);
+    assert.deepEqual(calls.find((c) => c.name === "scale")!.args, [0.84, 0.84]);
+    assert.ok(ratio(hex(adminInk), hex(LOOK.night.ramp[2])) >= 4.5);
+    assert.equal(rig(T(23, 0, 20)).draw().some((c) => c.name === "scale"), false);
+  });
+
+  it("makes one picture a minute in its second half and fades it from 3 s in", () => {
+    const r = rig(T(23, 8, 10), night);
+    r.run(T(23, 8, 29));
+    const held = r.st().shown!;
+    assert.deepEqual([held.n, held.night], [T(23, 8), true]);
+    r.run(T(23, 8, 29.9), () => assert.equal(r.st().job, null));
+    r.run(T(23, 8, 55));
+    assert.equal(r.st().ready!.pic.n, T(23, 9));
+    let from = 0;
+    r.run(T(23, 9, 12), () => void (from ||= r.st().fade ? r.a - T(23, 9) : 0));
+    assert.ok(from >= 2.99 && from < 3.2, `fade at ${from}`);
+    assert.equal(r.st().shown!.n, T(23, 9));
+  });
+
+  it("cross-fades the hour, with no opening", () => {
+    const r = rig(T(22, 59, 20), night);
+    r.run(T(23, 0, 20), () => assert.equal(r.st().shown?.m ?? null, null));
+    assert.equal(r.st().shown!.n, T(23, 0));
+  });
+
+  it("flips over 4 s both ways: the figure gone by 1.2 s, the ink never lost and never brighter than it needs", () => {
+    assert.equal(span(state(night), state()), 4000);
+    assert.equal(span(state(), state(night)), 4000);
+    assert.equal(span(state(night), state(night)), 510);
+    assert.equal(span(state({ night: true, calm: true }), state({ calm: true })), 0);
+    for (let i = 0; i <= 40; i++) {
+      const c = inks(i / 40);
+      assert.ok(ratio(c.ink, c.ground) >= 2, `digits ${ratio(c.ink, c.ground).toFixed(2)} at ${i}`);
+      assert.ok(ratio(c.text, c.ground) >= 3, `text ${ratio(c.text, c.ground).toFixed(2)} at ${i}`);
+      if (lum(c.ground) <= 0.179) for (const k of [c.ink, c.text]) assert.ok(lum(k) < lum(c.ground) || ratio(k, c.ground) <= 4.55, `bright ${ratio(k, c.ground).toFixed(2)} at ${i}`);
+    }
+    const r = rig(T(21, 59, 20));
+    r.run(T(21, 59, 30));
+    const P = at(r.a), S = at(r.a, night);
+    const g = standInContext(r.calls, { width: 1180, height: 820 });
+    const frame = (t: number, from: LiveState, to: LiveState) => {
+      r.calls.length = 0;
+      r.wall.draw(g, to, t, from);
+      return { pictures: drawn(r.calls), scale: r.calls.find((c) => c.name === "scale")?.args[0] as number | undefined };
+    };
+    assert.equal(frame(600, P, S).pictures, 1);
+    assert.equal(frame(1200, P, S).pictures, 0);
+    const half = frame(2000, P, S).scale!;
+    assert.ok(half < 1 && half > 0.84, `size ${half}`);
+    r.wall.draw(g, S);
+    assert.equal(r.st().shown, null);
+    r.wall.prep(S);
+    assert.equal(r.st().job!.pic.night, true);
   });
 });

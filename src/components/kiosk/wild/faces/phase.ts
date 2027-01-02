@@ -9,9 +9,14 @@ const LINE = 566, HIGH = 300, EDGE = 1132, CELL = 194, GAP = 24, TEXT = { x: 113
 const MS = 510, WRITE = 120, SOFT = 220; // ms, ms, u: the digits' change
 const FADE = 4, LEAD = 3, STEP = { day: 10, minute: 60 }, MORPH = 5, HOUR = 0.7; // s
 const BACK = 0.42, DAY = 86400, TAU = Math.PI * 2;
+const FLIP = 4000, LEAVE = 1200, SMALL = 0.84, PIN = [1132, 434]; // ms, ms, then the night digits' size and the point it shrinks about
 export const LOOK = {
   day: { ramp: ["#f3f1a6", "#6fd6ae", "#0a9aa6", "#1746a0"], ink: "#0c1544", text: "#0c1544", beam: "#0a9aa6", wet: "#172e80", calm: 0.45, g: 1.1, e: 0.55 },
+  // The beam and the wet ink stay under the text's light: a minute written at night never flashes.
+  night: { ramp: ["#020706", "#051c1b", "#0e3a36", "#2a6052"], ink: "#3b5144", text: "#486555", beam: "#2a6052", wet: "#486555", calm: 0.72, g: 1.3, e: 0.5 },
 };
+/** The host's Admin word over the night picture. */
+export const adminInk = "#a2e0c0";
 export interface Sweeps { fine: readonly number[]; quick: readonly number[] }
 /** [sweeps, points a sweep]. */
 export const SWEEPS: Sweeps = { fine: [5000, 2400], quick: [1100, 900] };
@@ -65,13 +70,42 @@ export function words(S: LiveState) {
   return set(forms.find((v) => set(v).w <= TEXT.widest) ?? forms[2]);
 }
 
-/** Only a minute that turns is written: the changed digits, in slots. */
-export const span = (S: LiveState, P: LiveState) => (S.calm || S.night !== P.night ? 0 : MS);
+/** Calm swaps in one frame; a night flip is a change of its own; else a minute is written. */
+export const span = (S: LiveState, P: LiveState) => (S.calm ? 0 : S.night !== P.night ? FLIP : MS);
 
 const rgb = (c: number[], a = 1) => `rgba(${c.map(Math.round).join(",")},${+a.toFixed(3)})`;
 const mix3 = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
 export interface Ink { ground: number[]; ink: number[]; text: number[]; beam: number[]; wet: number[] }
-const DAY_INK: Ink = { ground: hex(LOOK.day.ramp[0]), ink: hex(LOOK.day.ink), text: hex(LOOK.day.text), beam: hex(LOOK.day.beam), wet: hex(LOOK.day.wet) };
+const inkOf = (L: typeof LOOK.day): Ink => ({ ground: hex(L.ramp[0]), ink: hex(L.ink), text: hex(L.text), beam: hex(L.beam), wet: hex(L.wet) });
+const DAY_INK = inkOf(LOOK.day), NIGHT_INK = inkOf(LOOK.night);
+// From butter to the night's green-black through the figure's own hues.
+const GROUNDS = ["#f3f1a6", "#7fd6ae", "#1f8f8a", "#0b3a3a", LOOK.night.ramp[0]].map(hex);
+const lum = (c: number[]) => {
+  const [r, g, b] = c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** `from` moved toward `to` just far enough to satisfy `ok`. */
+const bend = (from: number[], to: number[], ok: (c: number[]) => boolean) => {
+  let a = 0, b = 1;
+  for (let i = 0; i < 12; i++) ok(mix3(from, to, (a + b) / 2)) ? (b = (a + b) / 2) : (a = (a + b) / 2);
+  return mix3(from, to, b);
+};
+/** Ground and inks `n` of the way into the night. Navy cannot hold on a half-dark ground, so the ink goes to black,
+ *  changes over where black and white are equal, and comes back as phosphor. */
+export function inks(n: number): Ink {
+  if (n <= 0) return DAY_INK;
+  if (n >= 1) return NIGHT_INK;
+  const v = n * 4, j = Math.min(3, v | 0), ground = mix3(GROUNDS[j], GROUNDS[j + 1], v - j), L = lum(ground);
+  const on = (kind: "ink" | "text", least: number) => {
+    if (L > 0.179) return mix3([0, 0, 0], DAY_INK[kind], clamp((L - 0.2) / 0.5));
+    const c = mix3([255, 255, 255], NIGHT_INK[kind], clamp((0.12 - L) / 0.1)), over = (k: number[]) => (lum(k) + 0.05) / (L + 0.05);
+    // No brighter than 4.5:1 needs, so the room does not light up halfway; never under the floor.
+    if (over(c) > 4.5) return bend(c, ground, (k) => over(k) <= 4.5);
+    return over(c) < least ? bend(c, [255, 255, 255], (k) => over(k) >= least) : c;
+  };
+  const ink = on("ink", 2.05);
+  return { ground, ink, text: on("text", 3.05), beam: ink, wet: ink };
+}
 
 /** The digits `ms` after a change: every changed one is cleared at once and written left to right in its own slot; the
  *  fresh ink then settles, left first. `prev` null draws them whole. */
@@ -102,7 +136,7 @@ export interface Pic { cv: HTMLCanvasElement; id: number; n: number; night: bool
 export type Want = Pick<Pic, "n" | "night" | "fine" | "m"> & { at: number; dur: number };
 
 const poseOf = (a: number, S: LiveState) => {
-  const step = S.calm ? STEP.minute : STEP.day, lead = S.calm ? 0 : LEAD;
+  const step = S.calm || S.night ? STEP.minute : STEP.day, lead = S.calm ? 0 : LEAD;
   return wrap(Math.floor((a - lead) / step) * step);
 };
 /** What a figure made now from nothing stands for: never an hour that is about to be old. */
@@ -118,16 +152,16 @@ export function want(S: LiveState, have: Pic | null): Want | { wait: number } {
   if (!have || have.night !== night) return w(first, false, 0.12);
   if (have.m !== null) return have.m < 1 ? w(have.n, false, 0, clamp((diff(a, have.n) - HOUR) / MORPH)) : w(have.n, true, 1.1);
   if (!have.fine) return w(first, true, 1);
-  const step = calm ? STEP.minute : STEP.day, next = wrap((Math.floor(have.n / step) + 1) * step);
-  if (!calm && next % 3600 === 0) {
+  const step = calm || night ? STEP.minute : STEP.day, next = wrap((Math.floor(have.n / step) + 1) * step);
+  if (!calm && !night && next % 3600 === 0) {
     const late = diff(a, next) - HOUR;
     if (late < 0) return { wait: -late };
     if (late < MORPH) return w(next, false, 0.3, clamp(late / MORPH));
   }
   const due = poseOf(a, S);
   if (diff(have.n, due) < 0) return w(first, true, FADE);
-  // A picture is held until its time comes up before the next is made; in calm it is made in the half minute before.
-  const early = calm ? diff(next - 30, a) : diff(have.n, due) > 0 ? diff(have.n + LEAD, a) : 0;
+  // A picture is held until its time comes up before the next is made; in calm and at night, in the half minute before.
+  const early = calm || night ? diff(next - 30, a) : diff(have.n, due) > 0 ? diff(have.n + LEAD, a) : 0;
   return early > 0 ? { wait: early } : w(next, true, FADE, null, wrap(next + (calm ? 0 : LEAD)));
 }
 
@@ -160,7 +194,7 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
     let cv = cvs.find((c) => c !== shown?.cv);
     if (!cv) cvs.push((cv = doc.createElement("canvas")));
     const pic: Pic = { cv, id: ++ids, n: w.n, night: w.night, fine: w.fine, m: w.m, view };
-    const L: Tones = LOOK.day;
+    const L: Tones = w.night ? LOOK.night : LOOK.day;
     return { want: w, pic, cv, gen: paint(cv, den, mixOf(w.n, w.m), L, view, s, sweeps[w.fine ? "fine" : "quick"]) };
   }
 
@@ -207,7 +241,10 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
   };
 
   /** What is due at `a` takes its place: a fade ends, a finished picture comes in. */
-  const settle = (a: number) => {
+  const settle = (a: number, night: boolean) => {
+    if (shown && shown.night !== night) shown = null;
+    if (ready && ready.pic.night !== night) ready = null;
+    if (fade && fade.pic.night !== night) fade = null;
     if (fade && diff(a, fade.start) >= fade.dur) {
       shown = fade.pic;
       fade = null;
@@ -224,25 +261,36 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
     screen = g.canvas.width * g.canvas.height * 4;
     const a = time(S);
     // A change keeps the figure still: the fade stands where it was.
+    const flip = !!P && P.night !== S.night && t < FLIP;
     if (!P) {
-      settle(a);
+      settle(a, S.night);
       q = fade ? smooth(diff(a, fade.start) / fade.dur) : 0;
     }
     const line = words(S);
     const key = [S.h, S.m, line.s, shown?.id, fade?.pic.id, q.toFixed(3), P ? t : ""].join();
     if (key === last) return;
     last = key;
-    const ink = DAY_INK, [x0, y0, x1, y1] = S.view;
+    const into = flip ? smooth(t / FLIP) : 1, n = S.night ? into : 1 - into;
+    // The old light's figure leaves first; the new one comes once the change is over.
+    const away = flip ? 1 - smooth(t / LEAVE) : 1;
+    const ink = inks(n), [x0, y0, x1, y1] = S.view;
     g.save();
     g.fillStyle = rgb(ink.ground);
     g.fillRect(x0, y0, x1 - x0, y1 - y0);
     for (const [pic, alpha] of [[shown, 1], [fade?.pic, q]] as const) {
-      if (!pic || !alpha) continue;
-      g.globalAlpha = alpha;
+      if (!pic || !(alpha * away)) continue;
+      g.globalAlpha = alpha * away;
       g.drawImage(pic.cv, ...pic.view);
     }
     g.globalAlpha = 1;
-    paintDigits(g, path, S.h, S.m, P, t, ink);
+    g.save();
+    if (n > 0) {
+      const k = 1 - (1 - SMALL) * n;
+      g.translate(PIN[0] * (1 - k), PIN[1] * (1 - k));
+      g.scale(k, k);
+    }
+    paintDigits(g, path, S.h, S.m, flip ? null : P, t, ink);
+    g.restore();
     g.fillStyle = rgb(ink.text);
     for (const [ch, x] of line.d) {
       g.save();
