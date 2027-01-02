@@ -23,6 +23,9 @@ export interface SceneDay {
   word: string | null;
 }
 
+/** The feed's reading, with the fields the kiosk client type leaves out. */
+export type SceneWeather = KioskWeatherOk & { current?: { tempC?: number | null; label?: string } };
+
 const SKY: Record<string, SceneSky> = {
   clear: "clear",
   "partly-cloudy": "partly",
@@ -39,7 +42,7 @@ const WINDY_KMH = 30;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** `minutes` is how long ago the feed's sun was read, from the shared sunroom clock. No weather: cloudy, which claims least. */
-export function sceneDay(now: number, ok: KioskWeatherOk | null, minutes: number): SceneDay {
+export function sceneDay(now: number, ok: SceneWeather | null, minutes: number): SceneDay {
   const date = new Date(now);
   const { time, period } = formatWallClock(date);
   const [h, m] = time.split(":");
@@ -65,11 +68,11 @@ export function sceneDay(now: number, ok: KioskWeatherOk | null, minutes: number
     dark,
     sun01,
     elevation,
-    sky: (current && SKY[current.code]) || "cloudy",
+    sky: SKY[current?.code ?? ""] ?? "cloudy",
     windy: (current?.windKmh ?? 0) >= WINDY_KMH,
     // + 0 turns -0 into 0.
     temp: tempC == null ? null : `${String(Math.round(tempC) + 0).replace("-", "\u2212")}°`,
-    word: current ? conditionWord(current.label) : null,
+    word: current?.label ? conditionWord(current.label) : null,
   };
 }
 
