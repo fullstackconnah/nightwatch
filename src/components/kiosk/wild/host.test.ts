@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import type { SceneDay } from "../../../lib/kiosk-scene-day.ts";
 import { createScene, fitStage, REST_BYTES, type SceneEnv, type WildFace } from "./engine.ts";
 import { standInDom } from "./stand-in.ts";
+import { fontArrives } from "./kit.ts";
 
 const day = (minute: number, over: Partial<SceneDay> = {}): SceneDay => ({
   h: "10", m: String(minute % 60).padStart(2, "0"), per: "AM", date: new Date(2027, 0, 2), minute, dark: false, sun01: 0.5,
@@ -104,6 +105,32 @@ describe("drawing and stopping", () => {
 });
 
 describe("the minute change", () => {
+  it("runs when a sun step lands on the minute tick, and repaints the wall after it", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.drawn.length = 0;
+    r.scene.update(day(609, { sun01: 0.6 }), env());
+    assert.equal(r.dom.root.dataset.sceneState, "changing");
+    r.run(2000);
+    assert.ok(r.drawn.includes("wall 09"), "the slats turned");
+  });
+  it("cross-fades on a sun step alone, but never cuts a running change for one", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.scene.update(day(608, { sun01: 0.6 }), env());
+    assert.equal(r.dom.root.dataset.sceneState, "veil");
+    r.scene.update(day(609, { sun01: 0.6 }), env());
+    r.scene.update(day(609, { sun01: 0.7 }), env());
+    assert.equal(r.dom.root.dataset.sceneState, "changing");
+    r.run(2000);
+    r.scene.update(day(609, { sun01: 0.7 }), env());
+    assert.equal(r.dom.root.dataset.sceneState, "veil", "the held step fades in after");
+  });
+  it("gives the face up when digitBox throws", () => {
+    const r = rig({ digitBox: () => { throw new Error("box"); } });
+    r.scene.update(day(608), env());
+    assert.equal(r.failed(), 1);
+  });
   it("runs on its own canvas, ends on a sharp draw and frees the canvas", () => {
     const r = rig();
     r.scene.update(day(608), env());
@@ -134,11 +161,11 @@ describe("the minute change", () => {
   it("veils a change of weather instead", () => {
     const r = rig();
     r.scene.update(day(608), env());
-    r.scene.update(day(609, { sky: "rain", word: "rain" }), env());
+    r.scene.update(day(608, { sky: "rain", word: "rain" }), env());
     assert.equal(r.dom.root.dataset.sceneState, "veil");
     assert.equal(r.layers().at(-1), "veil");
     assert.equal(r.frames.length, 0);
-    assert.ok(r.drawn.includes("wall 09"));
+    assert.ok(r.drawn.includes("wall 08"));
   });
 });
 
@@ -230,5 +257,24 @@ describe("the resting view, sky and failure (H to L)", () => {
   });
   it("prints the last minute change under ?perf=1", () => {
     assert.match(read("../kiosk-perf-readout.tsx"), /Minute change: /);
+  });
+});
+
+describe("the face's font", () => {
+  const waits: number[] = [];
+  const wait = async (ms: number) => void waits.push(ms);
+  it("asks again while the list is empty", async () => {
+    waits.length = 0;
+    let n = 0;
+    assert.equal(await fontArrives(async () => (++n < 3 ? [] : [{}]), wait), true);
+    assert.deepEqual(waits, [100, 100]);
+  });
+  it("gives up after 4 s of empty lists, and at once on a rejection", async () => {
+    waits.length = 0;
+    assert.equal(await fontArrives(async () => [], wait), false);
+    assert.equal(waits.reduce((a, b) => a + b, 0), 4000);
+    waits.length = 0;
+    assert.equal(await fontArrives(() => Promise.reject(new Error("no")), wait), false);
+    assert.equal(waits.length, 0);
   });
 });

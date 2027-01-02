@@ -6,11 +6,17 @@ import { STAGE_H, STAGE_W, type Box, type Layer, type View, type WildFace } from
 import { pen, rng, row, SLAB } from "../kit.ts";
 
 const SX = 1.38, SY = 1.72, STROKE = 68, CY = 336, PITCH = 43, SILL = 722;
+/** The sill words: baseline 786 at 44 px, from the date's left edge to am/pm's right. */
+const WORDS: Box = [46, 750, 1088, 46];
 // 20 u past each side: at sunrise and sunset the sides of a two-digit hour reach 48 u out.
 const DIGITS: Box = [-20, 0, STAGE_W + 40, 700];
-const TAIL: Box = [1020, 660, 100, 80];
-/** Small enough to sit under the digits (ears at 655, digits end at 652). */
-const CAT = { x: 1096, y: 726, k: 0.32 };
+/** Past the stage's 1180: the cat's back reaches 1200. */
+const FRONT: Box = [0, 560, STAGE_W + 24, STAGE_H - 560];
+const TAIL: Box = [1065, 655, 90, 85];
+/** Right of the last digit: the head (48 u wide each side) starts past 1137, the widest digit's ink. */
+const CAT = { x: 1159, y: 726, k: 0.448 };
+/** The tail's root, mirrored like the cat, as a share of its layer. */
+const TAIL_ORIGIN = [(CAT.x - 48 * CAT.k - TAIL[0]) / TAIL[2], (CAT.y - 14 * CAT.k - TAIL[1]) / TAIL[3]].map((v) => `${Math.round(v * 100)}%`).join(" ");
 const TAU = Math.PI * 2;
 const FRINGE = 6;
 const MINUS = "\u2212";
@@ -18,11 +24,11 @@ const MINUS_W = 18;
 
 interface Palette { dark: string; lit: string; deep: string; top: string; hot: string }
 const PAL = {
-  day: { dark: "#c2185b", lit: "#ffb300", deep: "#7d0f45", top: "#e8265f", hot: "#ffe45c" },
+  day: { dark: "#b01454", lit: "#ff9a00", deep: "#7d0f45", top: "#e8265f", hot: "#ffe45c" },
   low: { dark: "#a3124c", lit: "#ff7a1a", deep: "#5c0a3a", top: "#c41c50", hot: "#ffc23d" },
   night: { dark: "#090c18", lit: "#4a3315", deep: "#020308", top: "#0e1222", hot: "#d99238" },
-  cloud: { dark: "#6d5a78", lit: "#b9a4ae", deep: "#45374f", top: "#7c6886", hot: "#f0dcd2" },
-  fog: { dark: "#8b7891", lit: "#b7a7b3", deep: "#4c3f56", top: "#9a87a0", hot: "#f6ebe4" },
+  cloud: { dark: "#6d5a78", lit: "#ae9aa4", deep: "#45374f", top: "#7c6886", hot: "#f0dcd2" },
+  fog: { dark: "#8b7891", lit: "#ac9da8", deep: "#4c3f56", top: "#9a87a0", hot: "#f6ebe4" },
   storm: { dark: "#3d3250", lit: "#6a5a76", deep: "#1c1529", top: "#4a3e60", hot: "#d8c6cf" },
   snow: { dark: "#3f5d8c", lit: "#a9c4e6", deep: "#203556", top: "#5b78a6", hot: "#f4f9ff" },
 } satisfies Record<string, Palette>;
@@ -36,12 +42,10 @@ const palette = (d: SceneDay): Palette =>
   : d.elevation < 24 ? PAL.low
   : PAL.day;
 
-/** The sun turns the slats and the way the shadows fall; wind tips them 3 degrees further. */
+/** By day the slats always lean the same way, easing with the sun, and shadows fall down right; wind tips 3 degrees more. */
 function light(d: SceneDay) {
-  const side = d.dark ? -0.72 : (d.sun01 - 0.5) * 2;
-  let tilt = d.dark ? 0.2 : -side * 0.24;
-  if (d.windy) tilt += (Math.sign(tilt) || 1) * ((3 * Math.PI) / 180);
-  return { tilt, shadow: [d.dark ? 34 : -side * 40 + (side < 0 ? 8 : -8), 30] };
+  const tilt = (d.dark ? 0.2 : 0.24 - 0.12 * d.sun01) + (d.windy ? (3 * Math.PI) / 180 : 0);
+  return { tilt, shadow: [d.dark ? 28 : 40 - 16 * d.sun01, 30] };
 }
 
 const digitRow = (d: SceneDay) => row(d.h, d.m, 262, 84, STAGE_W / 2 - 4, CY);
@@ -93,12 +97,15 @@ function wall(g: CanvasRenderingContext2D, d: SceneDay, view: View, shut: number
   g.restore();
   if (d.sky === "partly") {
     g.save();
-    g.globalAlpha = 0.22;
+    // Four faint rings each, so the edge is soft.
+    g.globalAlpha = 0.06;
     g.fillStyle = c.deep;
     for (const [x, y, rx] of [[150, 130, 190], [310, 100, 150], [420, 150, 130]]) {
-      g.beginPath();
-      g.ellipse(x, y, rx, rx * 0.45, 0, 0, TAU);
-      g.fill();
+      for (const grow of [24, 12, 0, -12]) {
+        g.beginPath();
+        g.ellipse(x, y, rx + grow, rx * 0.45 + grow, 0, 0, TAU);
+        g.fill();
+      }
     }
     g.restore();
   }
@@ -106,14 +113,21 @@ function wall(g: CanvasRenderingContext2D, d: SceneDay, view: View, shut: number
     // Drops' shadows running down the wall.
     const next = rng(11);
     g.save();
-    g.globalAlpha = 0.5;
     g.fillStyle = c.deep;
     for (let i = 0; i < 70; i++) {
-      const x = view.x0 + next() * w, y = next() * SILL, len = 24 + next() * 80, size = 4 + next() * 5;
-      g.fillRect(x - size / 4, y - len, size / 2, len);
+      const x = view.x0 + next() * w, y = next() * SILL, len = 14 + next() * 36, size = 3 + next() * 4;
+      // A streak that tapers to nothing, then a head: a faint rim round a firmer middle.
+      g.globalAlpha = 0.35;
       g.beginPath();
-      g.ellipse(x, y, size, size * 1.4, 0, 0, TAU);
+      g.moveTo(x, y - len);
+      g.lineTo(x + size * 0.6, y);
+      g.lineTo(x - size * 0.6, y);
       g.fill();
+      for (const grow of [1.4, 0.8]) {
+        g.beginPath();
+        g.ellipse(x, y, size * 0.7 * grow, size * 1.3 * grow, 0, 0, TAU);
+        g.fill();
+      }
     }
     g.restore();
   }
@@ -168,6 +182,10 @@ function cat(g: CanvasRenderingContext2D, d: SceneDay) {
   g.closePath();
   g.fill();
   if (d.sky === "storm") {
+    // A 1 px lighter rim, or the cat is dark on dark.
+    g.strokeStyle = c.lit;
+    g.lineWidth = 1 / CAT.k;
+    g.stroke();
     // Fur up along the back and the chest.
     for (const [x, y, side] of [[-70, -36, -1], [-68, -68, -1], [-54, -100, -1], [56, -92, 1], [65, -60, 1], [64, -30, 1]]) {
       g.beginPath();
@@ -238,14 +256,15 @@ const LAYERS: Layer[] = [
   { id: "wall", px: 2, fixed: true },
   { id: "digits", px: 2, box: DIGITS },
   { id: "move", px: 1, change: true },
-  { id: "front", px: 2, box: [0, 560, STAGE_W, STAGE_H - 560] },
-  { id: "tail", px: 2, box: TAIL, live: { frames: [0, 5.5, 0, -5.5, 0].map((a) => ({ transform: `rotate(${a}deg)`, easing: "ease-in-out" })), ms: 5200, origin: "61% 76%" } },
+  { id: "front", px: 2, box: FRONT },
+  { id: "tail", px: 2, box: TAIL, live: { frames: [0, 5.5, 0, -5.5, 0].map((a) => ({ transform: `rotate(${a}deg)`, easing: "ease-in-out" })), ms: 5200, origin: TAIL_ORIGIN } },
 ];
 
 export function blindsFace(font: string): WildFace {
   return {
     ms: 1300,
     layers: () => LAYERS,
+    wordsBox: WORDS,
     digitBox: (d) => {
       const r = digitRow(d);
       return [r.x0, CY - 317, r.w, 634];
@@ -295,7 +314,7 @@ export function blindsFace(font: string): WildFace {
           if (p >= 0.5 && !swapped) {
             swapped = true;
             const front = tools.g("front");
-            front.clearRect(0, 560, STAGE_W, STAGE_H - 560);
+            front.clearRect(...FRONT);
             cat(front, to);
             words(front, to, font);
           }

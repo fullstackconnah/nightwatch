@@ -26,6 +26,19 @@ export function row(h: string, m: string, pitch: number, colon: number, cx: numb
   return { x0, w, colon: x0 + n * pitch + colon / 2, cells };
 }
 
+/** True once the font is there. An empty list means its CSS is not registered yet: ask again for up to 4 s. */
+export async function fontArrives(load: () => Promise<ArrayLike<unknown>>, wait = (ms: number) => new Promise<unknown>((done) => setTimeout(done, ms))) {
+  try {
+    for (let tries = 0; ; tries++) {
+      if ((await load()).length) return true;
+      if (tries === 40) return false;
+      await wait(100);
+    }
+  } catch {
+    return false;
+  }
+}
+
 /** The same numbers every time for the same seed. */
 export function rng(seed: number) {
   let s = Math.imul(seed + 1, 2654435761) >>> 0;

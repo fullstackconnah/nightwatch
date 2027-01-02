@@ -37,6 +37,8 @@ export interface WildFace {
   draw(id: string, g: CanvasRenderingContext2D, day: SceneDay, view: View): void;
   /** The digits: where Sunroom's rain stays quieter. */
   digitBox(day: SceneDay): Box;
+  /** Small text drawn on the canvas, kept free of rain rings. */
+  wordsBox?: Box;
   change(from: SceneDay, to: SceneDay, view: View, tools: ChangeTools): { frame(p: number): void };
 }
 export interface SceneEnv { vw: number; vh: number; dpr: number; hidden: boolean; blocked: boolean; reduced: boolean }
@@ -65,6 +67,8 @@ export function createScene(io: {
   let env: SceneEnv | null = null;
   let day: SceneDay | null = null;
   let look = "";
+  let weather = "";
+  let zone: Box | null = null;
   let size = "";
   let k = 1;
   let missed = false;
@@ -222,7 +226,8 @@ export function createScene(io: {
     end();
   };
 
-  function startChange(from: SceneDay, to: SceneDay) {
+  /** `all`: the look moved with the minute, so the fixed layers are redrawn too. */
+  function startChange(from: SceneDay, to: SceneDay, all: boolean) {
     dropVeil();
     const began = io.now();
     face.layers(to).filter((l) => l.change).forEach(add);
@@ -242,7 +247,7 @@ export function createScene(io: {
         face.layers(to).filter((l) => l.change).forEach((l) => drop(l.id));
         scratches.forEach(free);
         scratches = [];
-        paintAll(to, false);
+        paintAll(to, all);
         // The frame after the sharp redraw, so its cost is in the gap.
         io.raf((t) => {
           c.frames.push(t);
@@ -290,6 +295,7 @@ export function createScene(io: {
 
   function update(next: SceneDay, nextEnv: SceneEnv) {
     env = nextEnv;
+    zone = face.digitBox(next);
     if (env.hidden) {
       missed = true;
       endChange();
@@ -298,6 +304,7 @@ export function createScene(io: {
     }
     const nextSize = `${env.vw}x${env.vh}@${env.dpr}`;
     const nextLook = [next.sky, next.windy, next.dark, Math.round(next.sun01 * 60), next.elevation < 24, next.temp, next.word].join("|");
+    const nextWeather = [next.sky, next.windy, next.dark].join("|");
     const prev = day;
     const newMinute = !!prev && (prev.minute !== next.minute || prev.date.toDateString() !== next.date.toDateString());
     const quiet = env.blocked || env.reduced;
@@ -306,6 +313,13 @@ export function createScene(io: {
       dropVeil();
       day = next;
       build(next);
+    } else if (newMinute && !missed && !quiet && next.minute === (prev.minute + 1) % 1440) {
+      endChange();
+      day = next;
+      startChange(prev, next, nextLook !== look);
+    } else if (nextLook !== look && change && !newMinute && !quiet && nextWeather === weather) {
+      // A sun step just behind the tick: it waits, and fades in once the change has ended.
+      return;
     } else if (nextLook !== look) {
       endChange();
       startVeil();
@@ -314,11 +328,11 @@ export function createScene(io: {
     } else if (newMinute) {
       endChange();
       day = next;
-      if (!missed && !quiet && next.minute === (prev.minute + 1) % 1440) startChange(prev, next);
-      else paintAll(next, false);
+      paintAll(next, false);
     } else if (quiet) endChange();
     size = nextSize;
     look = nextLook;
+    weather = nextWeather;
     missed = false;
     live();
     report();
@@ -328,6 +342,8 @@ export function createScene(io: {
     update: (next: SceneDay, nextEnv: SceneEnv) => guard(() => update(next, nextEnv)),
     finish: () => guard(endChange),
     stats: () => stats,
+    /** The digits as last updated; read here so a throwing face falls back like any other. */
+    box: () => zone,
     destroy,
   };
 }

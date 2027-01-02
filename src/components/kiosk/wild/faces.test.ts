@@ -85,13 +85,15 @@ describe("blinds words and cat", () => {
     const long = "thunderstorm with heavy hail and more besides";
     assert.equal(texts(draw("front", { word: long }))[1], "Wed 30 Sep");
   });
-  it("keeps the cat and its tail below every digit", () => {
+  it("keeps the cat beside the last digit and its tail below every digit", () => {
     for (const id of ["front", "tail"]) {
       const calls = draw(id);
       const seat = calls.find((c) => c.name === "translate")!.args as number[];
       const scale = calls.find((c) => c.name === "scale")!.args as number[];
-      // Highest point of the drawing: the ears at -222.
-      assert.ok(seat[1] - 222 * scale[1] > 652, `${id} top`);
+      // Digit ink ends at x 1137 (the 2's foot, h:mm with two hour digits) and y 652.5.
+      // The head and ears reach 48 u each side of the seat; the tail rises to about -108.
+      if (id === "front") assert.ok(seat[0] - 48 * scale[1] >= 1137, "head clears the ink");
+      else assert.ok(seat[1] - 108 * scale[1] > 652.5, "tail top");
     }
   });
   it("draws no new canvas and no tail outside its own layer", () => {
