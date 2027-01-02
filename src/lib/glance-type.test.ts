@@ -121,35 +121,44 @@ describe("board and night clocks (F, G)", () => {
 describe("T1 fix round 1", () => {
   const fake = () => {
     const running: { keys: Keyframe[]; timing: KeyframeAnimationOptions; live: boolean; cancel(): void }[] = [];
-    const marker = {
-      animate(keys: Keyframe[], timing: KeyframeAnimationOptions) {
-        const a = { keys, timing, live: true, cancel() { this.live = false; } };
-        running.push(a);
-        return a;
-      },
-      getAnimations: () => running.filter((a) => a.live),
+    const mk = () => {
+      const own: typeof running = [];
+      return {
+        animate(keys: Keyframe[], timing: KeyframeAnimationOptions) {
+          const a = { keys, timing, live: true, cancel() { this.live = false; } };
+          own.push(a);
+          running.push(a);
+          return a;
+        },
+        getAnimations: () => own.filter((a) => a.live),
+      };
     };
-    const node = { querySelector: (s: string) => (s === "[data-flip-font] [data-flip-marker]" ? marker : null) };
-    return { node: node as unknown as HTMLElement, running, marker };
+    const [marker, date] = [mk(), mk()]; // am/pm and the date
+    const node = { querySelectorAll: (s: string) => (s === "[data-flip-marker]" ? [marker, date] : []) };
+    return { node: node as unknown as HTMLElement, running, marker, date };
   };
   const timing = { duration: 600 };
   it("the am/pm marker is hidden until 60% of the travel, then fades in, opacity only", () => {
     const { node, running } = fake();
     fadeFlipMarker(node, timing);
-    assert.deepEqual(running[0].keys, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
-    assert.deepEqual(running[0].timing, timing); // no fill: it rests at its own opacity, 1
+    assert.equal(running.length, 2); // the am/pm and the date
+    for (const a of running) {
+      assert.deepEqual(a.keys, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }]);
+      assert.deepEqual(a.timing, timing); // no fill: it rests at its own opacity, 1
+    }
   });
   it("a reversal leaves no stale fade, with or without a second travel", () => {
-    const { node, marker } = fake();
+    const { node, marker, date } = fake();
     fadeFlipMarker(node, timing);
     fadeFlipMarker(node, timing);
-    assert.equal(marker.getAnimations().length, 1);
+    for (const m of [marker, date]) assert.equal(m.getAnimations().length, 1);
     fadeFlipMarker(node);
-    assert.equal(marker.getAnimations().length, 0);
+    for (const m of [marker, date]) assert.equal(m.getAnimations().length, 0);
   });
   it("a node with no marker is left alone, and the clock and the FLIP are wired to it", () => {
-    fadeFlipMarker({ querySelector: () => null } as unknown as HTMLElement, timing);
+    fadeFlipMarker({ querySelectorAll: () => [] } as unknown as HTMLElement, timing);
     assert.match(src("../components/kiosk/kiosk-clock.tsx"), /<span data-flip-marker=\{sr \|\| undefined\}/);
+    assert.match(src("../components/kiosk/kiosk-clock.tsx"), /data-hero="date"\s+data-flip-marker=\{sr \|\| undefined\}/);
     const m = src("./kiosk-motion.ts");
     assert.match(m, /inFlight\?\.cancel\(\);\s*fadeFlipMarker\(node\);/);
     assert.match(m, /fadeFlipMarker\(node, \{ duration: KIOSK_MOVE_MS \}\);/);

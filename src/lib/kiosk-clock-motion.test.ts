@@ -150,6 +150,12 @@ describe("wiring of the drawing", () => {
     assert.match(copy, /aria-hidden/);
     assert.doesNotMatch(copy, /data-clock-face|data-flip|sr-only/);
   });
+  it("a new digit count fades the am/pm in with the new drawing; digits and forms leave it", () => {
+    const branch = draw.slice(draw.indexOf("} else if (copyRef.current) {"), draw.indexOf("// The last one started"));
+    // Only under "count", and before the drawings: a view change may cancel this fade, so it must not be the one with onfinish.
+    assert.match(branch, /ghost\.kind === "count" && svg\.parentElement\?\.querySelector\("\[data-flip-marker\]"\);\s*if \(marker\) fade\(marker, 0, 1\);\s*fade\(svg,/);
+    assert.equal(draw.match(/data-flip-marker/g)?.length, 1);
+  });
   it("digits move in a wrapping g, 180 ms fades, 320 ms moves, 120 ms reduced; a new face is a new mount", () => {
     assert.match(draw, /data-digit=/);
     assert.match(draw, /KIOSK_REEL_MS/);

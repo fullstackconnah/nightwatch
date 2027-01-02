@@ -158,6 +158,9 @@ export function KioskClockFace({ face, form, time }: { face: DrawnClockFaceId; f
         anims.push(el.animate(keys, { duration: KIOSK_REEL_MS, easing: KIOSK_EASE_OUT, fill: "forwards" }));
       });
     } else if (copyRef.current) {
+      // A new digit count moves am/pm at once, so it comes in with the new drawing. First: a view change may cancel it.
+      const marker = ghost.kind === "count" && svg.parentElement?.querySelector("[data-flip-marker]");
+      if (marker) fade(marker, 0, 1);
       fade(svg, ghost.live?.real ?? 0, 1);
       fade(copyRef.current, ghost.live?.copy ?? 1, 0);
     }

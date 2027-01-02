@@ -120,6 +120,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
       </div>
       <div
         data-hero="date"
+        data-flip-marker={sr || undefined}
         className={cn(
           full ? "hidden text-2xs text-ink-dim sm:inline" : "mt-2 text-sm md:text-base text-ink-dim",
         )}
