@@ -56,6 +56,7 @@ import { KioskHub } from "@/components/kiosk/kiosk-hub";
 import { KioskAppearance, type KioskLayoutChoice } from "@/components/kiosk/kiosk-appearance";
 import { KioskAdminPanel } from "@/components/kiosk/kiosk-admin-panel";
 import { KioskAlerts } from "@/components/kiosk/kiosk-alerts";
+import { LedgeNote } from "@/components/kiosk/wild/ledge";
 import { KioskDownloads } from "@/components/kiosk/kiosk-downloads";
 import { KioskNowPlaying } from "@/components/kiosk/kiosk-now-playing";
 import { KioskDoorbellButton } from "@/components/kiosk/kiosk-doorbell";
@@ -873,7 +874,8 @@ export function KioskSurface({
             <KioskGlance
               period={period}
               onDoorbellClick={onDoorbellClick}
-              lifted={npOn}
+              lifted={npOn && !sceneUp}
+              besidePill={npOn && sceneUp}
               onMore={onInteraction}
             />
           </RevealBlock>
@@ -893,8 +895,9 @@ export function KioskSurface({
         data-rain-zone="corner"
         className="fixed z-(--z-sticky) flex items-end gap-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1.25rem+env(safe-area-inset-right))] max-[640px]:bottom-[calc(5.25rem+env(safe-area-inset-bottom))] data-[lifted]:bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
         // Lifted over the now-playing pill at every width (a variant, so it beats the base row whatever the arbitrary-value order).
-        data-lifted={npOn || undefined}
+        data-lifted={(npOn && !sceneUp) || undefined}
       >
+        <LedgeNote period={period} playing={npOn} news={glanceBandIds.includes("news")} pollMs={HEALTH_POLL_MS} onOpen={onInteraction} />
         <KioskDownloads />
         <KioskAlerts onOverlayStateChange={setAlertOverlayOpen} />
       </div>

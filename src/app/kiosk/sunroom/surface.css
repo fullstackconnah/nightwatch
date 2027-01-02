@@ -185,6 +185,33 @@
   }
 }
 
+/* Ledge chips: solid keys over a picture, no see-through. A finished timer keeps its warn gradient. */
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) :is([data-rain-zone="tiles"], [data-rain-zone="corner"]) button:not([data-sr-face] *) {
+  box-shadow: var(--sr-shadow-bevel), var(--sr-shadow-control);
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) :is([data-rain-zone="tiles"], [data-rain-zone="corner"]) button:not([data-sr-face] *):not([class*="bg-bad"]) {
+  background-color: var(--sr-panel);
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) :is([data-rain-zone="tiles"], [data-rain-zone="corner"]) button:not([data-sr-face] *):is([class*="bg-accent/10"], [class*="from-accent/10"]) {
+  background-color: color-mix(in srgb, var(--sr-accent) 8%, var(--sr-panel));
+  background-image: none;
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) :is([data-rain-zone="tiles"], [data-rain-zone="corner"]) button:not([data-sr-face] *)[class*="bg-warn/10"] {
+  background-color: color-mix(in srgb, var(--sr-warn) 10%, var(--sr-panel));
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) :is([data-rain-zone="tiles"], [data-rain-zone="corner"]) button:not([data-sr-face] *):disabled {
+  color: var(--sr-ink-faint);
+  opacity: 1;
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) :is([data-rain-zone="tiles"], [data-rain-zone="corner"]) button:not([data-sr-face] *):focus-visible {
+  outline: 3px solid var(--sr-focus);
+  outline-offset: 3px;
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-sr-np] {
+  max-width: 26rem;
+  min-height: 56px;
+}
+
 /* T1 glance type (TYPE.md direction A). The inks come from the sky model (sunroom-light.ts) and apply at every size; the
    sizes only where they were designed: landscape, at least 900 x 740, nothing playing. */
 [data-kiosk-theme="sunroom"] header[data-mode="glance"] [data-hero="time"] {

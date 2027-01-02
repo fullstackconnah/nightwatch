@@ -39,7 +39,7 @@ import { type KioskPeriod } from "@/components/kiosk/kiosk-display";
 import { BinNightLine } from "@/components/kiosk/kiosk-bins";
 import { KioskTimersButton } from "@/components/kiosk/kiosk-timers";
 import { useKioskHa } from "@/components/kiosk/kiosk-hub";
-import { fitChips, foldedOn } from "@/components/kiosk/glance-fit";
+import { fitChips, limitBesidePill, foldedOn } from "@/components/kiosk/glance-fit";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { useKioskFonts } from "@/lib/kiosk-fonts";
 
@@ -88,7 +88,7 @@ const MORE_W = 56; // the "+n" chip is a w-14 square
  *  One row, and it never runs under the centred scene chips: the chips that do not fit between the cluster's left edge and the
  *  nearest scene chip on its row fold into one "+n" chip, which opens the Full view (it lists every light). Widths are measured
  *  once per light set in a layout effect (before paint) and cached; a resize only recomputes the count. */
-function GlanceCluster({ lifted, onMore }: { lifted: boolean; onMore: () => void }) {
+function GlanceCluster({ lifted, besidePill, onMore }: { lifted: boolean; besidePill: boolean; onMore: () => void }) {
   const ha = useKioskHa();
   const entities = ha.data?.status === "ok" ? ha.data.entities : null;
   const lights = useMemo(() => entities?.lights ?? [], [entities]);
@@ -114,6 +114,14 @@ function GlanceCluster({ lifted, onMore }: { lifted: boolean; onMore: () => void
     };
   }, []);
 
+  // On a picture clock the row stays down beside the pill, so a new track or a running timer changes the room.
+  useEffect(() => {
+    if (!besidePill) return;
+    const ro = new ResizeObserver(() => setTick((t) => t + 1));
+    [ref.current, document.querySelector('[data-rain-zone="playing"]')].forEach((n) => n && ro.observe(n));
+    return () => ro.disconnect();
+  }, [besidePill]);
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || lights.length === 0) return;
@@ -128,10 +136,13 @@ function GlanceCluster({ lifted, onMore }: { lifted: boolean; onMore: () => void
       const r = b.getBoundingClientRect();
       if (r.top < box.bottom && r.bottom > box.top) right = Math.min(right, r.left - CLUSTER_GAP - box.left);
     });
+    // offsetWidth, not the rect: the pill is centred and its entry transform must not count.
+    const pill = besidePill ? document.querySelector<HTMLElement>('[data-rain-zone="playing"]') : null;
+    if (pill) right = Math.min(right, limitBesidePill(window.innerWidth, pill.offsetWidth, box.left, CLUSTER_GAP));
     const timersW = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
     const next = fitChips(lights.map((l) => widths.current.get(l.entityId) ?? 0), right - timersW - CLUSTER_GAP, CLUSTER_GAP, MORE_W);
     setFit((f) => (f && f.key === key && f.k === next ? f : { key, k: next }));
-  }, [key, entities, lifted, tick, fit, lights]);
+  }, [key, entities, lifted, besidePill, tick, fit, lights]);
 
   const foldOn = foldedOn(lights, k);
   const foldOnTone = foldOn > 0 ? "border-accent/40 bg-accent/10 text-accent" : CHIP_OFF;
@@ -190,6 +201,7 @@ export function KioskGlance({
   period,
   onDoorbellClick,
   lifted,
+  besidePill,
   onMore,
 }: {
   period: KioskPeriod;
@@ -200,6 +212,8 @@ export function KioskGlance({
   onDoorbellClick: () => void;
   /** The now-playing pill is on screen: the bottom-left cluster lifts above it at every width. */
   lifted: boolean;
+  /** The pill is on screen over a picture clock: nothing lifts, so the lights fold short of it. */
+  besidePill: boolean;
   /** The "+n" chip's destination: the surface's promote-to-Full handler (Full lists every light). */
   onMore: () => void;
 }) {
@@ -248,7 +262,7 @@ export function KioskGlance({
         );
       })}
       {/* `fixed` escapes KioskThemeScope's safe-area padding (the inset is baked into the cluster's own offset) and sits last. */}
-      <GlanceCluster lifted={lifted} onMore={onMore} />
+      <GlanceCluster lifted={lifted} besidePill={besidePill} onMore={onMore} />
     </>
   );
 }

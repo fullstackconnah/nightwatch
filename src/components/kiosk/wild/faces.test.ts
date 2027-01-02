@@ -102,3 +102,64 @@ describe("blinds words and cat", () => {
     assert.ok(draw("tail").some((c) => c.name === "set lineCap" && c.args[0] === "round"));
   });
 });
+
+// W1b G, from the finish review: rooms away, not close up.
+describe("blinds cat rim, storm spikes and cloud", () => {
+  const face = FACES[0][1];
+  const view = fitStage(1180, 820).view;
+  const draw = (id: string, over: Partial<SceneDay>) => {
+    const calls: Call[] = [];
+    face.draw(id, standInContext(calls), day("10:08", over), view);
+    return calls;
+  };
+  const rimmed = (calls: Call[]) => calls.some((c) => c.name === "set lineWidth" && c.args[0] === 1 / 0.448);
+  it("rims the cat by day in the light slat colour, and not on a dry night", () => {
+    const calls = draw("front", {});
+    assert.ok(rimmed(calls));
+    assert.ok(calls.some((c) => c.name === "set strokeStyle" && c.args[0] === "#ff9a00"));
+    assert.ok(!rimmed(draw("front", { dark: true })));
+    assert.ok(rimmed(draw("front", { dark: true, sky: "storm" })));
+  });
+  it("draws no rim line across the sill, and rims the tail like the body", () => {
+    for (const [over, ink] of [[{}, "#ff9a00"], [{ dark: true }, "#80561f"]] as const) {
+      const calls = draw("front", over);
+      const foot = calls.findIndex((c) => c.name === "bezierCurveTo" && c.args[4] === 62 && c.args[5] === 0);
+      assert.ok(foot > 0);
+      assert.notEqual(calls[foot + 1].name, "closePath");
+      const tail = draw("tail", over);
+      assert.ok(tail.some((c) => c.name === "set strokeStyle" && c.args[0] === ink), ink);
+      assert.equal(tail.filter((c) => c.name === "stroke").length, 2);
+    }
+  });
+  // The body's own points: lineTo below the neck (the head's are above -150).
+  const flank = (sky: SceneSky) =>
+    draw("front", { sky }).filter((c) => c.name === "lineTo" && Number(c.args[1]) > -150).map((c) => c.args as [number, number]);
+  it("furs both flanks of a storm cat as part of its outline, and of no other", () => {
+    for (const sky of SKIES) if (sky !== "storm") assert.equal(flank(sky).length, 0, sky);
+    const fur = flank("storm");
+    for (const [side, points] of [[-1, 12], [1, 11]]) assert.equal(fur.filter(([x]) => x * side > 0).length, points, `side ${side}`);
+    assert.ok(fur.every(([, y]) => y <= 0), "nothing below the sill");
+    assert.ok(fur.every(([x]) => x >= -95 && x <= 85), "inside FRONT and no nearer the digits");
+    const calls = draw("front", { sky: "storm" });
+    assert.ok(calls.findLastIndex((c) => c.name === "lineTo" && Number(c.args[1]) > -150) < calls.findIndex((c) => c.name === "fill"));
+  });
+  it("puffs the tail to 28 u only in a storm", () => {
+    for (const sky of SKIES) {
+      const widths = draw("tail", { sky }).filter((c) => c.name === "set lineWidth").map((c) => c.args[0]);
+      const w = sky === "storm" ? 28 : 19;
+      assert.deepEqual(widths, [w + 1 / 0.448, w - 1 / 0.448], sky);
+    }
+  });
+  it("covers the body rim at the root of the tail", () => {
+    for (const sky of SKIES) {
+      const calls = draw("front", { sky });
+      const patch = calls.findIndex((c) => c.name === "fillRect" && c.args[0] === 58 && c.args[1] === -19);
+      assert.ok(patch > calls.findIndex((c) => c.name === "stroke"), sky);
+      const [, top, , height] = calls[patch].args as number[];
+      assert.ok(top <= -19 && top + height >= 0, "down to the sill, or a hook of rim shows under the tail");
+    }
+  });
+  it("draws no cloud blot on the wall: at some time it always sat on a 1", () => {
+    assert.equal(draw("wall", { sky: "partly", windy: true }).filter((c) => c.name === "ellipse").length, 0);
+  });
+});

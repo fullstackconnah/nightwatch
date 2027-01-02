@@ -89,3 +89,27 @@ export function pickDate(date: Date, fits: (text: string) => boolean): string {
   const forms = [`${week} ${day} ${month}`, `${week.slice(0, 3)} ${day} ${month}`, `${week.slice(0, 3)} ${day} ${month.slice(0, 3)}`];
   return forms.find(fits) ?? forms[2];
 }
+
+type Feed = "loading" | "ready" | "ready-stale" | "unreachable-empty" | "unconfigured";
+
+/** A dead feed reads "loading" again on every retry: that is not an answer, so the last one stands. */
+export const settled = <T extends string>(last: T, next: T): T => (next === "loading" ? last : next);
+
+export type NoteKind = "server" | "bins" | "weather" | "briefing" | "headline";
+
+/** The ledge's one line, first match wins: server trouble, bins tonight, old weather, briefing, headline; the two serious
+ *  ones join. A feed past its max age turns "unreachable-empty", which must still be said: a dead feed never looks healthy. */
+export function noteFor(s: { server: Feed; weather: Feed; bins: string | null; briefing: string | null; headline: string | null }): { text: string; trouble: boolean; kind: NoteKind } | null {
+  const server = s.server === "unreachable-empty" ? "Server unreachable" : s.server === "ready-stale" ? "Server status is old" : null;
+  const weather = s.weather === "unreachable-empty" ? "Weather unreachable" : s.weather === "ready-stale" ? "Weather is old" : null;
+  // Only "Weather is old" is short enough to join: "Weather unreachable" overruns the 448 px note at 20 px.
+  if (server) return { text: weather === "Weather is old" ? `${server} · ${weather}` : server, trouble: true, kind: "server" };
+  const [kind, text] = ([["bins", s.bins], ["weather", weather], ["briefing", s.briefing], ["headline", s.headline]] as const).find(([, t]) => t) ?? [];
+  return kind && text ? { text, trouble: false, kind } : null;
+}
+
+/** The note's insets: equal, so it centres on the screen, when that leaves its 448 px; otherwise between the clusters. */
+export function noteInsets(from: number, right: number, width: number): { left: number; right: number } {
+  const both = Math.max(from, right) + 12;
+  return width - 2 * both >= 448 ? { left: both, right: both } : { left: from + 12, right: right + 12 };
+}
