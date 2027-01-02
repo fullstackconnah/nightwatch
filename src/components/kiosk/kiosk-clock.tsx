@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef } from "react";
+import { forwardRef, useLayoutEffect, useRef } from "react";
 import { formatWallClock } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -58,8 +58,8 @@ export function ClockDigits({ time }: { time: string }) {
  *  across (see kiosk-surface.tsx). "full" mirrors the old status strip's
  *  compact inline baseline (time + date on one line); "glance" is the
  *  original huge stacked wall-clock reading, unchanged. */
-export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }>(function KioskClock(
-  { size },
+export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; onRedraw?: () => void }>(function KioskClock(
+  { size, onRedraw },
   ref,
 ) {
   const now = useNow(true);
@@ -71,6 +71,14 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
   const drawn = useDrawnClockFace(sr);
   const face = clock ? drawn : null;
   const form = full ? "board" : "glance";
+  // The tick re-renders only this component, so the travel's stored rect is refreshed from here. Not on a size change:
+  // child effects run first, and the stored rect is then the "from" of the travel about to start.
+  const lastSize = useRef(size);
+  useLayoutEffect(() => {
+    if (lastSize.current === size) onRedraw?.();
+    lastSize.current = size;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onRedraw is a new function every parent render
+  }, [size, clock?.time, face]);
 
   return (
     <div ref={ref} data-rain-zone="clock" className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")}>
@@ -95,7 +103,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
         )}
         style={face ? faceRowStyle(face, form) : undefined}
       >
-        {face && clock ? <KioskClockFace face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
+        {face && clock ? <KioskClockFace key={face} face={face} form={form} time={clock.time} /> : clock ? <ClockDigits time={clock.time} /> : "--:--"}
         {/* Sized off the digits it trails rather than the ramp: the am/pm marker
             is a qualifier on the reading, and at the glance clock's scale it has
             to stay subordinate or it competes with the hour for the eye. `ml`
@@ -112,6 +120,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full" }
       </div>
       <div
         data-hero="date"
+        data-flip-marker={sr || undefined}
         className={cn(
           full ? "hidden text-2xs text-ink-dim sm:inline" : "mt-2 text-sm md:text-base text-ink-dim",
         )}
