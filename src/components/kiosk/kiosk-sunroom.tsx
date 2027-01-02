@@ -55,6 +55,8 @@ const MOVING = ".kiosk-sr-cloud, .kiosk-sr-star";
 /** Copies the themed scope as it looks NOW, carrying the old stop's variables inline. The returned call lays the copy
  *  over the page and fades its opacity, so the copy can be taken before the DOM changes and shown after. */
 function snapshotStop(oldVars: Record<string, string>, oldDark: boolean): (() => void) | null {
+  // A copied canvas is blank, so a picture clock would vanish under the copy.
+  if (document.querySelector('[data-scene="on"]')) return null;
   const scope = document.querySelector<HTMLElement>("[data-kiosk-theme=\"sunroom\"]");
   if (!scope) return null;
   // Where each cloud and star is in its drift, so the copy holds the same frame.

@@ -63,6 +63,8 @@ import { KioskListButton } from "@/components/kiosk/kiosk-list";
 import { KioskStatusStripExtras } from "@/components/kiosk/kiosk-status-strip";
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
+import { KioskWildHost } from "@/components/kiosk/wild/host";
+import { useSceneUp } from "@/components/kiosk/wild/state";
 import { runningHidden } from "@/lib/sunroom-controls";
 import { tempHue, type TempHue } from "@/lib/temp-hue";
 import { KioskRadarModal, useKioskRadar } from "@/components/kiosk/kiosk-radar";
@@ -557,6 +559,7 @@ export function KioskSurface({
   // The floating now-playing pill is on screen: it takes the bottom row, so the corner clusters and the Glance column sit above it.
   const [npOn, setNpOn] = useState(false);
   const sr = useKioskTheme() === "sunroom";
+  const sceneUp = useSceneUp();
   const modalOpenDom = useDomModalOpen();
   // Elevation is handled as a pin (forces "full" outright, below) rather
   // than folded into `suspended`: the mode musn't just pause its return
@@ -679,6 +682,9 @@ export function KioskSurface({
           pointer propagation. */}
       {!full && <KioskNowPlaying onVisibleChange={setNpOn} />}
 
+      {/* The picture clock behind the glass (?face=): renders nothing without one. */}
+      <KioskWildHost resting={!full} blocked={suspended} />
+
       {/* THE shared container — same clock/temp/forecast/server-line nodes
           in both modes, only the wrapping classes (and the full-only extras
           nested inside) change. */}
@@ -736,7 +742,7 @@ export function KioskSurface({
             advance — the exact class of layout-moves-mid-animation bug the
             jitter fix removed. Every pane gets the same reserved height and
             centres inside it. */}
-        <div ref={flip.register("forecast")} data-testid="kiosk-forecast-slot" data-rain-panel={full ? undefined : ""} className={cn(full && "order-1 ml-auto")}>
+        <div ref={flip.register("forecast")} data-testid="kiosk-forecast-slot" data-rain-panel={full || sceneUp ? undefined : ""} className={cn(full && "order-1 ml-auto")}>
           {full
             ? days.length > 0 && (
                 <KioskForecastRail

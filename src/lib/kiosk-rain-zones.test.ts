@@ -83,7 +83,7 @@ describe("rain zones: floor-band controls", () => {
 describe("rain zones: the full-view dock", () => {
   it("has its own slot (5), not Glance's tiles slot, and the zone count follows", () => {
     assert.equal(RAIN_ZONE_SLOT.dock, 5);
-    assert.equal(RAIN_ZONE_COUNT, 6);
+    assert.equal(RAIN_ZONE_COUNT, 7);
     assert.notEqual(RAIN_ZONE_SLOT.dock, RAIN_ZONE_SLOT.tiles);
   });
   it("the dock row is a sibling after the header, carries data-rain-zone=dock and never `tiles`", () => {

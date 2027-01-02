@@ -5,6 +5,7 @@ import { formatWallClock } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
+import { useSceneUp } from "@/components/kiosk/wild/state";
 import { KioskClockFace, KioskClockFaceTail, useDrawnClockFace } from "@/components/kiosk/kiosk-clock-face";
 import { facePeriodStyle, faceRowStyle } from "@/lib/kiosk-clock-face";
 
@@ -66,6 +67,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
   const date = now === 0 ? null : new Date(now);
   const full = size === "full";
   const sr = useKioskTheme() === "sunroom";
+  const sceneUp = useSceneUp();
   const clock = date ? formatWallClock(date) : null;
   // "--:--" is always Upright's own markup.
   const drawn = useDrawnClockFace(sr);
@@ -81,7 +83,7 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
   }, [size, clock?.time, face]);
 
   return (
-    <div ref={ref} data-rain-zone="clock" className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")}>
+    <div ref={ref} data-rain-zone={sceneUp ? undefined : "clock"} className={cn("select-none", full ? "flex items-baseline gap-2.5" : "text-center")}>
       <div
         data-sr-live
         data-hero="time"

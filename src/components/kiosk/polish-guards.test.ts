@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -252,4 +252,13 @@ test("Thermostat: a disabled Raise at max and Lower at min say why in a title (P
   const src = read("../smarthome/climate.tsx");
   assert.match(src, /title=\{can\.nudge && atMax \? "At maximum" : undefined\}/);
   assert.match(src, /title=\{can\.nudge && atMin \? "At minimum" : undefined\}/);
+});
+
+test("Wild faces: only wild/index.ts names them, so no face, font or picture is in the board's first load", () => {
+  const src = fileURLToPath(new URL("../../", import.meta.url));
+  const naming = (readdirSync(src, { recursive: true }) as string[])
+    .map((p) => p.replaceAll("\\", "/"))
+    .filter((p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p) && !p.startsWith("components/kiosk/wild/faces/"))
+    .filter((p) => /["'`/]faces\/|wild\/faces/.test(readFileSync(`${src}/${p}`, "utf8")));
+  assert.deepEqual(naming, ["components/kiosk/wild/index.ts"]);
 });
