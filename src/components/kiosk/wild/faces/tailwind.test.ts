@@ -222,7 +222,7 @@ describe("the face in the slot", () => {
         const pic = all.slice(all.slice(0, from).findLastIndex((c) => c.name === "save"));
         assert.ok(from >= 0 && !pic.some((c) => c.name === "clip"), what + ": clipped");
         const drawn = pic.filter((c) => c.name === "fill").map((c) => (c.args[0] as { d: string }).d);
-        for (const ch of "10" + minute) assert.ok(drawn.includes(DIGITS[ch].d), `${what}: no ${ch}`);
+        assert.deepEqual(drawn.slice(0, 4), [..."10" + minute].map((ch) => DIGITS[ch].d), what + ": digits");
         assert.ok(drawn.includes(LETTERS["S"].d), what + ": no date");
       };
       mounted.update(day(8), env);

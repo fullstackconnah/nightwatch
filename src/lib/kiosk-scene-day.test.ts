@@ -12,7 +12,7 @@ const weather = (over: Record<string, unknown> = {}, s: Record<string, unknown> 
 
 describe("ids (A)", () => {
   it("puts every shipped wild face in the picker's one list", () => {
-    assert.deepEqual([...WILD_FACES], ["blinds", "heron", "cursor", "ripe"]);
+    assert.deepEqual([...WILD_FACES], ["blinds", "heron", "cursor", "ripe", "tailwind"]);
     for (const id of WILD_FACES) assert.ok((KIOSK_CLOCK_FACES as readonly string[]).includes(id));
   });
   it("reads ?face= as a page override for wild ids only", () => {
