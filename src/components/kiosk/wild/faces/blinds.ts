@@ -151,6 +151,24 @@ function seat(g: CanvasRenderingContext2D) {
 
 const rim = (d: SceneDay) => (d.dark && d.sky !== "storm" ? { ink: "#80561f", width: 3 } : { ink: palette(d).lit, width: 1 / CAT.k });
 
+/** Storm fur: where each tooth's valley falls along a flank, and how deep it is. Uneven, and fixed so it never boils. */
+const CUTS = [0, 0.17, 0.31, 0.5, 0.64, 0.82, 1], DEPTHS = [13, 16, 11, 15, 10, 12];
+type Flank = [number, number, number, number, number, number, number, number];
+const BACK: Flank = [-66, 0, -84, -62, -58, -112, -34, -134], CHEST: Flank = [62, 0, 74, -56, 58, -108, 32, -136];
+
+/** A flank from haunch to neck as teeth leaning up, starting at the haunch; `out` is the sign of x away from the cat. */
+function fur([x0, y0, x1, y1, x2, y2, x3, y3]: Flank, out: 1 | -1) {
+  const at = (t: number): [number, number] => {
+    const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
+    return [a * x0 + b * x1 + c * x2 + e * x3, a * y0 + b * y1 + c * y2 + e * y3];
+  };
+  return DEPTHS.flatMap((depth, i) => {
+    const t = Math.min(0.95, CUTS[i] + (CUTS[i + 1] - CUTS[i]) * 1.15); // past the next valley so the tip points up, short of the chin
+    const [x, y] = at(t), [ax, ay] = at(t - 0.01), n = out * Math.hypot(x - ax, y - ay);
+    return [[x - ((y - ay) / n) * depth, y + ((x - ax) / n) * depth], at(CUTS[i + 1])] as [number, number][];
+  });
+}
+
 function cat(g: CanvasRenderingContext2D, d: SceneDay) {
   const c = palette(d);
   g.save();
@@ -158,7 +176,9 @@ function cat(g: CanvasRenderingContext2D, d: SceneDay) {
   g.fillStyle = c.deep;
   g.beginPath();
   g.moveTo(-66, 0);
-  g.bezierCurveTo(-84, -62, -58, -112, -34, -134);
+  const storm = d.sky === "storm";
+  if (storm) for (const p of fur(BACK, -1)) g.lineTo(...p);
+  else g.bezierCurveTo(-84, -62, -58, -112, -34, -134);
   g.bezierCurveTo(-46, -150, -48, -172, -42, -186);
   g.lineTo(-40, -222);
   g.lineTo(-14, -200);
@@ -166,22 +186,17 @@ function cat(g: CanvasRenderingContext2D, d: SceneDay) {
   g.lineTo(42, -220);
   g.lineTo(43, -184);
   g.bezierCurveTo(48, -166, 42, -148, 32, -136);
-  g.bezierCurveTo(58, -108, 74, -56, 62, 0);
+  // The same points backwards, neck to haunch; no lowest tooth here, it would snag the puffed tail.
+  if (storm) for (const p of [...fur(CHEST, 1).slice(1, -1).reverse(), [62, 0] as [number, number]]) g.lineTo(...p);
+  else g.bezierCurveTo(58, -108, 74, -56, 62, 0);
   g.fill();
   // Rimmed or the cat is dark on dark; the path stays open, so no line runs along the sill.
   g.strokeStyle = rim(d).ink;
   g.lineWidth = rim(d).width;
   g.stroke();
-  if (d.sky === "storm") {
-    // Fur up along the back and the chest.
-    for (const [x, y, side] of [[-70, -36, -1], [-68, -68, -1], [-54, -100, -1], [56, -92, 1], [65, -60, 1], [64, -30, 1]]) {
-      g.beginPath();
-      g.moveTo(x, y - 14);
-      g.lineTo(x + side * 30, y - 6);
-      g.lineTo(x, y + 14);
-      g.fill();
-    }
-  }
+  // No rim across the tail's root: painted out here, under the tail's layer and, below it, on the sill of the same colour.
+  g.fillStyle = c.deep;
+  g.fillRect(58, -19, 10, 21);
   if (d.dark) {
     const open = d.minute % 5 ? 8 : 1.4;
     for (const x of [-15, 17]) {
@@ -206,21 +221,22 @@ function tail(g: CanvasRenderingContext2D, d: SceneDay) {
   g.save();
   seat(g);
   const { ink, width } = rim(d);
+  const thick = d.sky === "storm" ? 28 : 19;
   const end = [138 + u * 0.5, -84 - Math.abs(u) * 0.4] as const;
   // The rim goes under the tail: a round tip, then a wider stroke from where it leaves the body (dash gap).
   g.fillStyle = g.strokeStyle = ink;
   g.beginPath();
-  g.arc(...end, (19 + width) / 2, 0, TAU);
+  g.arc(...end, (thick + width) / 2, 0, TAU);
   g.fill();
   g.beginPath();
   g.moveTo(48, -14);
   g.bezierCurveTo(118, -4, 150 + u * 0.3, -40, ...end);
-  g.lineWidth = 19 + width;
+  g.lineWidth = thick + width;
   g.setLineDash([0, 18, 999]);
   g.stroke();
   g.setLineDash([]);
   g.strokeStyle = palette(d).deep;
-  g.lineWidth = 19 - width;
+  g.lineWidth = thick - width;
   g.lineCap = "round";
   g.stroke();
   g.restore();

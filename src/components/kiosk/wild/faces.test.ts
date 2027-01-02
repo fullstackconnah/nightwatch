@@ -131,11 +131,33 @@ describe("blinds cat rim, storm spikes and cloud", () => {
       assert.equal(tail.filter((c) => c.name === "stroke").length, 2);
     }
   });
-  it("gives a storm cat three longer spikes a side, inside its layer", () => {
-    const tips = draw("front", { sky: "storm" }).filter((c) => c.name === "lineTo").map((c) => Number(c.args[0]));
-    assert.equal(tips.filter((x) => x <= -84).length, 3);
-    assert.equal(tips.filter((x) => x >= 84).length, 3);
-    assert.ok(1159 + Math.max(...tips.map((x) => -x)) * 0.448 <= 1204); // mirrored, inside FRONT
+  // The body's own points: lineTo below the neck (the head's are above -150).
+  const flank = (sky: SceneSky) =>
+    draw("front", { sky }).filter((c) => c.name === "lineTo" && Number(c.args[1]) > -150).map((c) => c.args as [number, number]);
+  it("furs both flanks of a storm cat as part of its outline, and of no other", () => {
+    for (const sky of SKIES) if (sky !== "storm") assert.equal(flank(sky).length, 0, sky);
+    const fur = flank("storm");
+    for (const [side, points] of [[-1, 12], [1, 11]]) assert.equal(fur.filter(([x]) => x * side > 0).length, points, `side ${side}`);
+    assert.ok(fur.every(([, y]) => y <= 0), "nothing below the sill");
+    assert.ok(fur.every(([x]) => x >= -95 && x <= 85), "inside FRONT and no nearer the digits");
+    const calls = draw("front", { sky: "storm" });
+    assert.ok(calls.findLastIndex((c) => c.name === "lineTo" && Number(c.args[1]) > -150) < calls.findIndex((c) => c.name === "fill"));
+  });
+  it("puffs the tail to 28 u only in a storm", () => {
+    for (const sky of SKIES) {
+      const widths = draw("tail", { sky }).filter((c) => c.name === "set lineWidth").map((c) => c.args[0]);
+      const w = sky === "storm" ? 28 : 19;
+      assert.deepEqual(widths, [w + 1 / 0.448, w - 1 / 0.448], sky);
+    }
+  });
+  it("covers the body rim at the root of the tail", () => {
+    for (const sky of SKIES) {
+      const calls = draw("front", { sky });
+      const patch = calls.findIndex((c) => c.name === "fillRect" && c.args[0] === 58 && c.args[1] === -19);
+      assert.ok(patch > calls.findIndex((c) => c.name === "stroke"), sky);
+      const [, top, , height] = calls[patch].args as number[];
+      assert.ok(top <= -19 && top + height >= 0, "down to the sill, or a hook of rim shows under the tail");
+    }
   });
   it("draws no cloud blot on the wall: at some time it always sat on a 1", () => {
     assert.equal(draw("wall", { sky: "partly", windy: true }).filter((c) => c.name === "ellipse").length, 0);
