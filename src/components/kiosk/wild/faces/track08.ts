@@ -1,7 +1,7 @@
 // Track 08: a black disc bigger than the screen, its hole is the colon, one lamp on it. A port of the accepted lab picture;
 // the light is baked once into four fans and turned on the canvas.
-import type { Box } from "../engine.ts";
-import type { LiveSpec, LiveState } from "../live.ts";
+import type { Box, FlatLayout, LiveFace, SceneIo } from "../engine.ts";
+import { liveScene, type LiveSpec, type LiveState } from "../live.ts";
 import { DIGITS, KERN, LETTERS } from "./track08-glyphs.ts";
 import { bake, clamp, END, IN, smooth, type Fan } from "./track08-light.ts";
 
@@ -9,7 +9,7 @@ export const CX = 530, CY = 410, R = 626, HOLE = 46, HIGH = 300, FOOT = CY + HIG
 const PAD = 22, GAP = 26;
 export const INK = {
   day: { type: "#ffffff", text: "#ffffff", hole: "#d6f21a", ground: "#d6f21a", hub: "#130f25" },
-  night: { type: "#4a4361", text: "#625a7c", hole: "#464f11", ground: "#07060c", hub: "#0a0814" },
+  night: { type: "#4a4361", text: "#605879", hole: "#464f11", ground: "#07060c", hub: "#0a0814" },
   black: "#07060c",
 };
 /** The host's Admin word over the night picture: one violet ink. */
@@ -30,6 +30,15 @@ export function plan(h: string, m: string) {
 export const digitBox = (day: { h: string; m: string }): Box => {
   const row = plan(day.h, day.m), x = Math.min(...row.map((e) => e.x));
   return [x, FOOT - HIGH, Math.max(...row.map((e) => e.x + DIGITS[e.ch].w)) - x, HIGH];
+};
+
+// FlatClock's translate(-50 -150) is cancelled by each glyph's x and y. The hole's path is inside its stroke: ink radius HOLE.
+const dot = `M41.5 0${[[41.5, 17.2, 29.35, 29.35], [17.2, 41.5, 0, 41.5], [-17.2, 41.5, -29.35, 29.35], [-41.5, 17.2, -41.5, 0], [-41.5, -17.2, -29.35, -29.35], [-17.2, -41.5, 0, -41.5], [17.2, -41.5, 29.35, -29.35], [41.5, -17.2, 41.5, 0]].map((q) => "Q" + q.join(" ")).join("")}Z`;
+/** The scene's own row, so the board's travel starts on the day digits; the hole is the colon. */
+const flat = (h: string, m: string): FlatLayout => {
+  const glyphs = plan(h, m).map((e) => ({ d: DIGITS[e.ch].d, x: e.x + 50, y: FOOT + 150, sx: 1, sy: 1 }));
+  glyphs.splice(h.length, 0, { d: dot, x: CX + 50, y: CY + 150, sx: 1, sy: 1 });
+  return { box: digitBox({ h, m }), cap: HIGH, stroke: 9, filled: true, dots: [], glyphs };
 };
 
 /** How far left the line may start and still be 16 u inside the disc, descenders included. */
@@ -285,3 +294,5 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
     held: () => ({ fans: fans.filter(Boolean).length, baking: !!job, bytes: fans.reduce((n, f) => n + (f ? f.cv.width * f.cv.height * 4 : 0), 0) }),
   } satisfies LiveSpec & { held(): object };
 }
+/** The whole face: the scene, and the flat numerals the board and the picker use. Nothing to load before it. */
+export const track08Face: LiveFace = { adminInk, apart: true, flat, digitBox, mount: (io: SceneIo) => liveScene(io, track08Wall(io.doc, io.now)) };

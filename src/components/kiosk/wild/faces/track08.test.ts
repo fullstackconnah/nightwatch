@@ -435,7 +435,7 @@ describe("track 08: night", () => {
     // Noon by the numbers: the hour says nothing.
     const r = ready({ night: true, min: 720, h: "12", m: "00" });
     const calls = r.draw();
-    for (const ink of ["#4a4361", "#625a7c", "#464f11", "#0a0814", "#07060c"]) assert.ok(hexes(calls).includes(ink), ink);
+    for (const ink of ["#4a4361", "#605879", "#464f11", "#0a0814", "#07060c"]) assert.ok(hexes(calls).includes(ink), ink);
     for (const ink of ["#ffffff", "#d6f21a", "#130f25"]) assert.ok(!hexes(calls).includes(ink), ink);
     assert.equal(Math.max(...alphas(calls)), 0.9);
     for (const sec of [0, 17, 30, 59]) assert.equal(lamp({ ...r.S, sec }), HOME);
@@ -461,10 +461,10 @@ describe("track 08: night", () => {
     assert.ok(contrast(lum(rgb(adminInk)), lum(rgb("#07060c"))) >= 4.5);
     const lamps = [{ dark: true, a: HOME, power: 0.9 }];
     for (const row of [{ h: "12", m: "58" }, { h: "10", m: "08" }]) {
-      const got = worst("#4a4361", "#625a7c", "#0a0814", row, lamps, words(LONG).w);
+      const got = worst("#4a4361", "#605879", "#0a0814", row, lamps, words(LONG).w);
       assert.ok(got.digits >= 2 && got.words >= 3, JSON.stringify(got));
     }
-    // All but the ink. Drawn at 2x with 12:58, the worst time: 0.01059 and 0.01114 with a usual line, 0.01082 and 0.01138 with the longest.
+    // All but the ink. Drawn at 2x with 12:58, the worst time: 0.01059 and 0.01114 with a usual line, 0.01082 and 0.01138 with the longest (both before the ink went to #605879).
     for (const [vw, vh] of [[1180, 820], [1024, 768]]) {
       const { s } = fitStage(vw, vh), ox = (vw - 1180 * s) / 2;
       let sum = 0, n = 0;

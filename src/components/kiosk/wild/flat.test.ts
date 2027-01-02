@@ -12,6 +12,7 @@ import { ripeFace } from "./faces/ripe.ts";
 import { tailwindFace } from "./faces/tailwind.ts";
 import { lastlightFace } from "./faces/lastlight.ts";
 import { phaseFace } from "./faces/phase.ts";
+import { track08Face } from "./faces/track08.ts";
 import type { Box, FlatLayout } from "./engine.ts";
 import { boardRow, boardSvg, nightSvg, restingRoot, restingRow, restingSvg } from "./flat-layout.ts";
 
@@ -24,6 +25,7 @@ const tailwind = tailwindFace.flat;
 const lastlightLive = lastlightFace({} as Document);
 const lastlight = (h: string, m: string) => lastlightLive.flat(h, m);
 const phase = phaseFace.flat;
+const track08 = track08Face.flat;
 const numbers = (s: string) => (s.match(/-?(\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
 type P = [number, number];
 
@@ -85,6 +87,27 @@ describe("Phase's numerals", () => {
     });
 });
 
+describe("Track 08's numerals", () => {
+  for (const time of ["1:11", "10:08", "12:59", "2:34", "4:48", "5:06", "7:00"])
+    it(`${time}: the scene's own row, its 9 u stroke, a round hole for the colon, ink-tight`, () => {
+      const [h, m] = time.split(":");
+      const l = track08(h, m);
+      assert.deepEqual([l.filled, l.stroke, l.cap, l.dots, l.glyphs.length], [true, 9, 300, [], time.length]);
+      // On the day digits, so the board's travel starts exactly there.
+      assert.deepEqual(l.box, track08Face.digitBox({ h, m } as Parameters<typeof track08Face.digitBox>[0]));
+      const [x, y, w, ht] = l.box;
+      const boxes = l.glyphs.map((g) => inked(g, l.stroke));
+      assert.ok(Math.abs(boxes[0][0] - x) <= 4 && Math.abs(Math.max(...boxes.map((b) => b[0] + b[2])) - x - w) <= 4);
+      boxes.slice(1).forEach((b, i) => assert.ok(b[0] - boxes[i][0] - boxes[i][2] >= 20, `${time} gap ${i}`));
+      // One round dot, 92 across, at mid height.
+      const [dx, dy, dw, dh] = boxes[h.length];
+      assert.ok(Math.abs(dw - 92) < 2 && Math.abs(dh - 92) < 2, String([dw, dh]));
+      assert.ok(Math.abs(dx + dw / 2 - 530) < 1 && Math.abs(dy + dh / 2 - y - ht / 2) < 1);
+    });
+});
+
+it("Track 08 brings its one Admin ink", () => assert.equal(track08Face.adminInk, "#8a80ac"));
+
 describe("flat numerals (1)", () => {
   const TIMES = ["1:11", "10:08", "12:59", "2:34", "5:06", "7:00"];
   it("between them the times use every digit", () => assert.equal(new Set(TIMES.join("").replace(/:/g, "")).size, 10));
@@ -118,7 +141,8 @@ describe("Heron's filled numerals", () => {
   it("fills, and leaves the stroked faces' markup as it was", () => {
     const src = readFileSync(new URL("./flat.tsx", import.meta.url), "utf8");
     assert.match(src, /fill=\{layout\.filled \? "currentColor" : "none"\}/);
-    assert.match(src, /stroke=\{layout\.filled \? "none" : "currentColor"\}/);
+    assert.match(src, /stroke=\{layout\.filled && !layout\.stroke \? "none" : "currentColor"\}/);
+    assert.match(src, /strokeLinejoin=\{layout\.filled \? "round" : undefined\}/);
     assert.equal(flat("10", "08").filled, undefined);
   });
 });
@@ -308,6 +332,12 @@ describe("the night form (3)", () => {
     console.log(`# phase flat 12:58: ${ratio.toFixed(2)} of 1.90; board 12:59 ${boardSvg(phase("12", "59")).width}`);
     assert.ok(ratio >= 0.6 && ratio <= 1, String(ratio));
   });
+  it("Track 08: 12:58, stroke and all, is between 0.6 and 1.0 of Upright's measured light", () => {
+    // The outward half of the stroke adds to the fill.
+    const l = track08("12", "58"), ratio = (filledArea(l) + area(l) / 2) / 1.9;
+    console.log(`# track08 flat 12:58: ${ratio.toFixed(2)} of 1.90; board 12:59 ${boardSvg(track08("12", "59")).width}`);
+    assert.ok(ratio >= 0.6 && ratio <= 1, String(ratio));
+  });
   it("cap height as Upright's night clock, 0.705 em", () => {
     const l = flat("10", "08");
     assert.ok(Math.abs(parseFloat(String(nightSvg(l).height)) * (l.cap / l.box[3]) - 0.705) < 1e-6);
@@ -333,7 +363,7 @@ describe("the flat form is drawn on the board and at night", () => {
 
 describe("the travel, both ways (4)", () => {
   const px = (v: unknown) => parseFloat(String(v));
-  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")], ["ripe", ripeLive], ["tailwind", tailwindFace], ["lastlight", lastlightLive], ["phase", phaseFace]] as const)
+  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")], ["ripe", ripeLive], ["tailwind", tailwindFace], ["lastlight", lastlightLive], ["phase", phaseFace], ["track08", track08Face]] as const)
   for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
     it(`${name} ${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, (ctx) => {
       (globalThis as { window?: unknown }).window = { innerWidth: vw, innerHeight: vh, devicePixelRatio: 2 };
@@ -388,8 +418,8 @@ describe("the travel, both ways (4)", () => {
     assert.match(host, /KIOSK_MOVE_MS - KIOSK_FADE_MS/);
     assert.match(host, /motion-reduce:!delay-0/);
   });
-  it("fades through on a return where the scene's digits are apart from the flat ones (Ripe, Tailwind, Last Light, Phase)", () => {
-    assert.deepEqual([ripeLive.apart, tailwindFace.apart, lastlightLive.apart, phaseFace.apart], [true, true, true, true]);
+  it("fades through on a return where the scene's digits are apart from the flat ones (Ripe, Tailwind, Last Light, Phase, Track 08)", () => {
+    assert.deepEqual([ripeLive.apart, tailwindFace.apart, lastlightLive.apart, phaseFace.apart, track08Face.apart], [true, true, true, true, true]);
     for (const face of [blindsFace("Barlow"), heronFace("Barlow"), cursorFace("Mono")]) assert.ok(!("apart" in face));
     const css = read("../../../app/kiosk/sunroom/surface.css");
     const sel = '[data-kiosk-theme="sunroom"]:has([data-scene-return][data-scene-apart]) header[data-mode="glance"] > [data-wild-flat]';
