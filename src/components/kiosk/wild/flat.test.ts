@@ -6,17 +6,20 @@ import { flipScale, flipTranslate, type Point } from "../../../lib/flip-scale.ts
 import { KIOSK_FADE_MS, KIOSK_MOVE_MS } from "../../../lib/kiosk-motion.ts";
 import { fitStage } from "./engine.ts";
 import { blindsFace } from "./faces/blinds.ts";
+import { heronFace } from "./faces/heron.ts";
 import type { Box, FlatLayout } from "./engine.ts";
 import { boardRow, boardSvg, nightSvg, restingRoot, restingRow, restingSvg } from "./flat-layout.ts";
 
 const flat = blindsFace("Barlow").flat;
+const heron = heronFace("Barlow").flat;
+const numbers = (s: string) => (s.match(/-?(\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
 type P = [number, number];
 
 /** Every point of the stroked path (offset edges and mitres, butt ends), in stage units. Absolute M, L, Q, Z only. */
 function inked(g: FlatLayout["glyphs"][number], stroke: number): Box {
   const subs: P[][] = [];
   for (const [, cmd, rest] of g.d.matchAll(/([MLQZ])([^MLQZ]*)/g)) {
-    const n = rest.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    const n = numbers(rest);
     const sub = subs[subs.length - 1];
     if (cmd === "M") subs.push([[n[0], n[1]]]);
     else if (cmd === "L") sub.push([n[0], n[1]]);
@@ -68,6 +71,28 @@ describe("flat numerals (1)", () => {
     });
 });
 
+describe("Heron's filled numerals", () => {
+  for (const time of ["1:11", "10:08", "12:59"])
+    it(`${time}: one glyph each, colon included, inside the box but for its overshoot`, () => {
+      const [h, m] = time.split(":");
+      const l = heron(h, m);
+      assert.deepEqual([l.filled, l.stroke, l.cap, l.dots, l.glyphs.length], [true, 0, 304, [], time.length]);
+      const [x, y, w, ht] = l.box;
+      assert.deepEqual([y, ht], [396, 304]);
+      for (const g of l.glyphs) {
+        const [bx, by, bw, bh] = inked(g, 0);
+        // Round digits overshoot the cap line: 4.8 u on the 0, 5.21 on the 8. The paths are the accepted ones.
+        assert.ok(bx >= x - 5.25 && by >= y - 5.25 && bx + bw <= x + w + 5.25 && by + bh <= y + ht + 5.25, `${bx},${by},${bw},${bh} in ${l.box}`);
+      }
+    });
+  it("fills, and leaves the stroked faces' markup as it was", () => {
+    const src = readFileSync(new URL("./flat.tsx", import.meta.url), "utf8");
+    assert.match(src, /fill=\{layout\.filled \? "currentColor" : "none"\}/);
+    assert.match(src, /stroke=\{layout\.filled \? "none" : "currentColor"\}/);
+    assert.equal(flat("10", "08").filled, undefined);
+  });
+});
+
 describe("the board form (2)", () => {
   it("40 px cap in the 56 px row, and 12:59 fits the row at 1024", () => {
     const l = flat("12", "59");
@@ -90,7 +115,7 @@ describe("the night form (3)", () => {
     const strokes = l.glyphs.reduce((sum, g) => {
       let len = 0, at: P = [0, 0], first: P = [0, 0];
       for (const [, cmd, rest] of g.d.matchAll(/([MLQZ])([^MLQZ]*)/g)) {
-        const n = rest.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+        const n = numbers(rest);
         const to: P = cmd === "Z" ? first : [n[n.length - 2], n[n.length - 1]];
         // A curve's control polygon is longer than the curve: an upper bound.
         if (cmd === "Q") len += Math.hypot(n[0] - at[0], n[1] - at[1]) + Math.hypot(n[2] - n[0], n[3] - n[1]);
@@ -105,6 +130,37 @@ describe("the night form (3)", () => {
   };
   for (const [h, m] of [["10", "08"], ["00", "34"]])
     it(`${h}:${m}: no more light than Upright's`, () => assert.ok(area(flat(h, m)) <= UPRIGHT, String(area(flat(h, m)))));
+  /** Filled glyphs: the area inside the outlines, the counters taken out, in cap heights squared. */
+  const filledArea = (l: FlatLayout) => {
+    const total = l.glyphs.reduce((sum, g) => {
+      let area = 0, at: P = [0, 0], first: P = [0, 0];
+      const line = (to: P) => {
+        area += (at[0] * to[1] - to[0] * at[1]) / 2;
+        at = to;
+      };
+      for (const [, cmd, rest] of g.d.matchAll(/([MLQZ])([^MLQZ]*)/g)) {
+        const n = numbers(rest);
+        if (cmd === "M") at = first = [n[0], n[1]];
+        else if (cmd === "L") line([n[0], n[1]]);
+        else if (cmd === "Z") line(first);
+        else {
+          const [x0, y0] = at;
+          for (let i = 1; i <= 16; i++) {
+            const t = i / 16, u = 1 - t;
+            line([u * u * x0 + 2 * u * t * n[0] + t * t * n[2], u * u * y0 + 2 * u * t * n[1] + t * t * n[3]]);
+          }
+        }
+      }
+      return sum + Math.abs(area) * g.sx * g.sy;
+    }, 0);
+    return total / l.cap ** 2;
+  };
+  for (const [h, m] of [["10", "08"], ["00", "34"], ["12", "58"]])
+    it(`${h}:${m}: Heron's filled numerals give no more light than Upright's`, () => {
+      const a = filledArea(heron(h, m));
+      console.log(`# heron flat ${h}:${m}: ${a.toFixed(3)} cap^2; ${(a / UPRIGHT).toFixed(2)} of Upright's assumed 1.5, ${(a / 1.9).toFixed(2)} of its measured 1.90`);
+      assert.ok(a > 0.5 && a <= UPRIGHT, String(a));
+    });
   it("cap height as Upright's night clock, 0.705 em", () => {
     const l = flat("10", "08");
     assert.ok(Math.abs(parseFloat(String(nightSvg(l).height)) * (l.cap / l.box[3]) - 0.705) < 1e-6);
@@ -129,10 +185,10 @@ describe("the flat form is drawn on the board and at night", () => {
 });
 
 describe("the travel, both ways (4)", () => {
-  const face = blindsFace("Barlow");
   const px = (v: unknown) => parseFloat(String(v));
+  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")]] as const)
   for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
-    it(`${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, () => {
+    it(`${name} ${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, () => {
       const l = face.flat("10", "08");
       const fit = fitStage(vw, vh);
       const day = { h: "10", m: "08" } as Parameters<typeof face.digitBox>[0];

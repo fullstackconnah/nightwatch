@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { SceneDay } from "../../../lib/kiosk-scene-day.ts";
-import { createScene, fitStage, REST_BYTES, type SceneEnv, type WildFace } from "./engine.ts";
+import { createScene, fitStage, REST_BYTES, startScene, type LiveFace, type SceneEnv, type WildFace } from "./engine.ts";
 import { standInDom } from "./stand-in.ts";
 import { fontArrives } from "./kit.ts";
 
@@ -290,5 +290,66 @@ describe("the face's font", () => {
     waits.length = 0;
     assert.equal(await fontArrives(() => Promise.reject(new Error("no")), wait), false);
     assert.equal(waits.length, 0);
+  });
+});
+
+describe("the host's one branch", () => {
+  it("mounts a live face: update, finish and destroy are its own", () => {
+    const calls: string[] = [];
+    const handle = { update: () => void calls.push("update"), finish: () => void calls.push("finish"), stats: () => null, box: () => null, destroy: () => void calls.push("destroy") };
+    const dom = standInDom();
+    const io = { root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document, raf: () => 1, caf: () => {}, now: () => 0, onFail: () => {} };
+    const face = { flat: () => ({ box: [0, 0, 1, 1], cap: 1, stroke: 0, glyphs: [], dots: [] }), digitBox: () => [0, 0, 1, 1], mount: (got: unknown) => (assert.equal(got, io), calls.push("mount"), handle) };
+    const scene = startScene(face as unknown as LiveFace, io);
+    scene.update(day(608), env());
+    scene.finish();
+    scene.destroy();
+    assert.deepEqual(calls, ["mount", "update", "finish", "destroy"]);
+    assert.equal(dom.made.length, 0, "no layered canvas");
+  });
+  it("gives a face whose mount throws up once, and hands back a handle that does nothing", () => {
+    let failed = 0;
+    const dom = standInDom();
+    const io = { root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document, raf: () => 1, caf: () => {}, now: () => 0, onFail: () => failed++ };
+    const scene = startScene({ mount: () => { throw new Error("no"); } } as unknown as LiveFace, io);
+    scene.update(day(608), env());
+    scene.finish();
+    scene.destroy();
+    assert.deepEqual([failed, scene.stats(), scene.box()], [1, null, null]);
+  });
+  it("builds a layered face with createScene, and the host asks for neither by name", () => {
+    const dom = standInDom();
+    const io = { root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document, raf: () => 1, caf: () => {}, now: () => 0, onFail: () => {} };
+    const face = { ms: 1, digitBox: () => [0, 0, 1, 1], layers: () => [{ id: "wall", px: 1 }], draw: () => {} };
+    startScene(face as unknown as WildFace, io).update(day(608), env());
+    assert.equal(dom.children[0].layer, "wall");
+    const host = readFileSync(new URL("./host.tsx", import.meta.url), "utf8");
+    assert.match(host, /ready\.engine\.startScene\(ready\.face, \{/);
+    assert.match(host, /addEventListener\("pointerdown", finish, true\)/);
+    assert.doesNotMatch(host, /blinds|heron/i);
+  });
+});
+
+describe("the weather layer under a live clock", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  it("marks a live scene, not a layered one, and says so once it is in", () => {
+    const host = read("./host.tsx");
+    assert.match(host, /const plain = !!ready && "mount" in ready\.face;/);
+    assert.match(host, /data-scene-plain=\{plain \? "" : undefined\}/);
+    assert.match(host, /if \(!on \|\| !plain\) return;/);
+    assert.match(host, /setScenePlain\(true\), beenAway\.current \? KIOSK_MOVE_MS : KIOSK_FADE_MS\)/);
+    assert.match(host, /clearTimeout\(timer\);\s*setScenePlain\(false\);/);
+  });
+  it("unmounts the layer after its hooks, so the memory of rain survives", () => {
+    const w = read("../kiosk-sunroom-weather.tsx");
+    const at = w.indexOf("if (plain) return null;");
+    assert.ok(at > w.indexOf("setWetHeld(false)") && w.indexOf("useScenePlain()") < w.indexOf("return null;"), String(at));
+  });
+  it("fades it with the scene, waits on the way back and rises as the scene leaves", () => {
+    const css = read("../../../app/kiosk/sunroom/surface.css");
+    assert.match(css, /\.kiosk-sr-weather \{\s*transition: opacity 180ms;/);
+    assert.match(css, /:has\(\[data-scene="on"\]\[data-scene-plain\]\) \.kiosk-sr-weather \{\s*opacity: 0;/);
+    assert.match(css, /:has\(\[data-scene-return\]\[data-scene-plain\]\) \.kiosk-sr-weather \{\s*transition-delay: 240ms;/);
+    assert.match(css, /:has\(\[data-scene-leaving\]\[data-scene-plain\]\) \.kiosk-sr-weather \{\s*animation: sr-plate 180ms;/);
   });
 });

@@ -1,12 +1,12 @@
 /** The Sunroom clock faces: the stored choice and every number that places one. No React and no font import: node tests load
  *  this. The drawing and the fonts are in components/kiosk/kiosk-clock-face.tsx. */
 
-export const KIOSK_CLOCK_FACES = ["upright", "lean", "almanac", "sunbeam", "arc", "stairs", "blinds"] as const;
+export const KIOSK_CLOCK_FACES = ["upright", "lean", "almanac", "sunbeam", "arc", "stairs", "blinds", "heron"] as const;
 export type KioskClockFaceId = (typeof KIOSK_CLOCK_FACES)[number];
 export type FaceForm = "glance" | "board" | "night";
 
 /** The picture clocks: their own drawing, not a font face. */
-export const WILD_FACES = ["blinds"] as const;
+export const WILD_FACES = ["blinds", "heron"] as const;
 export type WildFaceId = (typeof WILD_FACES)[number];
 export type DrawnClockFaceId = Exclude<KioskClockFaceId, "upright" | WildFaceId>;
 export const isWildFace = (id: string): id is WildFaceId => WILD_FACES.some((w) => w === id);
@@ -23,6 +23,7 @@ export const KIOSK_CLOCK_FACE_NAMES: Record<KioskClockFaceId, string> = {
   arc: "Arc",
   stairs: "Stairs",
   blinds: "Blinds",
+  heron: "Heron",
 };
 
 const STORAGE_KEY = "kiosk-clock-face";
