@@ -283,8 +283,7 @@
 }
 [data-kiosk-theme="sunroom"] .sr-tile-still {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto; /* not 100%: Safari up to 17 then makes the tile as tall as the screen */
 }
 [data-kiosk-theme="sunroom"] .sr-pip {
   width: 14px;
