@@ -12,13 +12,14 @@ import { sceneDay, sceneFits, type SceneWeather } from "@/lib/kiosk-scene-day";
 import { wxSunPinned } from "@/lib/kiosk-weather-fx";
 import { useSunroomClock } from "@/lib/kiosk/use-sunroom-sun";
 import { useNow } from "@/lib/use-now";
-import { createScene, fitStage, type Box, type WildFace } from "./engine";
+import type { Box, WildFace } from "./engine";
 import { WILD_LOADERS } from "./index";
 import { setSceneStats, setSceneUp, useWildOverride } from "./state";
 
 // Module level, so a remount never flashes Upright and a failed face is not tried again.
 // shortcut: one face, so one slot; key both by id when W2 adds the next.
-let loaded: WildFace | null = null;
+// The engine comes with the face, so a kiosk without a scene never downloads it.
+let loaded: { face: WildFace; engine: typeof import("./engine") } | null = null;
 let failed = false;
 
 interface Screen { vw: number; vh: number; dpr: number; hidden: boolean }
@@ -57,12 +58,12 @@ function Fitted(props: HostProps & { id: FaceId }) {
 }
 
 function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; screen: Screen }) {
-  const [face, setFace] = useState(loaded);
+  const [ready, setReady] = useState(loaded);
   const [broken, setBroken] = useState(failed);
   const [drawn, setDrawn] = useState(false);
   const [digits, setDigits] = useState<Box | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const scene = useRef<ReturnType<typeof createScene> | null>(null);
+  const scene = useRef<ReturnType<typeof import("./engine").createScene> | null>(null);
   const now = useNow(true, true);
   const ok = (useWeatherView().ok ?? null) as SceneWeather | null;
   const { wx, wxsun } = useWxParams();
@@ -76,18 +77,18 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
   };
 
   useEffect(() => {
-    if (face || broken) return;
+    if (ready || broken) return;
     const font = getComputedStyle(root.current?.parentElement ?? document.body).fontFamily;
-    WILD_LOADERS[id](font).then((next) => setFace((loaded = next)), fail);
+    Promise.all([WILD_LOADERS[id](font), import("./engine")]).then(([face, engine]) => setReady((loaded = { face, engine })), fail);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one load per mount
-  }, [id, face, broken]);
+  }, [id, ready, broken]);
 
   useEffect(() => {
-    if (!face || broken || !root.current) return;
-    const made = createScene({
+    if (!ready || broken || !root.current) return;
+    const made = ready.engine.createScene({
       root: root.current,
       doc: document,
-      face,
+      face: ready.face,
       raf: (cb) => requestAnimationFrame(cb),
       caf: (handle) => cancelAnimationFrame(handle),
       now: () => performance.now(),
@@ -105,7 +106,7 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
       made.destroy();
       setDrawn(false);
     };
-  }, [face, broken]);
+  }, [ready, broken]);
 
   // Every render: the engine redraws only when the minute, the look or the size moved.
   useEffect(() => {
@@ -124,7 +125,7 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
   }, [on]);
 
   if (broken) return null;
-  const { s, ox } = fitStage(screen.vw, screen.vh);
+  const { s, ox } = ready?.engine.fitStage(screen.vw, screen.vh) ?? { s: 1, ox: 0 };
   const zone = ([x, y, w, h]: Box, pad = 0) => ({ left: ox + x * s - pad, top: y * s - pad, width: w * s + 2 * pad, height: h * s + 2 * pad, zIndex: -2 });
   return (
     <>
@@ -136,7 +137,7 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
         style={{ zIndex: -2, opacity: on ? 1 : 0 }}
       />
       {on && digits && <div aria-hidden data-rain-zone="clock" className="pointer-events-none fixed" style={zone(digits)} />}
-      {on && face?.wordsBox && <div aria-hidden data-rain-zone="words" className="pointer-events-none fixed" style={zone(face.wordsBox, 8)} />}
+      {on && ready?.face.wordsBox && <div aria-hidden data-rain-zone="words" className="pointer-events-none fixed" style={zone(ready.face.wordsBox, 8)} />}
     </>
   );
 }

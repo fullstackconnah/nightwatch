@@ -231,6 +231,10 @@ describe("the resting view, sky and failure (H to L)", () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const css = () => read("../../../app/kiosk/sunroom/surface.css");
 
+  it("downloads the engine with the face, not with the board", () => {
+    for (const p of ["./host.tsx", "./index.ts", "./kit.ts"]) assert.doesNotMatch(read(p), /^import (?!type )[^;]*"\.\/engine(\.ts)?"/m, p);
+  });
+
   it("gives the engine the current minute, not the tick's", () => {
     assert.match(read("./host.tsx"), /update\(sceneDay\(Date\.now\(\), ok, minutes\)/);
   });
