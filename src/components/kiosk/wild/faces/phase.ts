@@ -170,6 +170,8 @@ export function want(S: LiveState, have: Pic | null): Want | { wait: number } {
   const a = time(S), calm = S.calm, night = S.night, first = fresh(S);
   const w = (n: number, fine: boolean, dur: number, m: number | null = null, when = a): Want => ({ n, night, fine, m, at: when, dur: calm ? 0 : dur });
   if (!have || have.night !== night) return w(first, false, 0.12);
+  // The clock was set back: no picture on screen is ever this far ahead.
+  if (diff(have.n, a) > STEP.minute + LEAD) return w(first, true, FADE);
   if (have.m !== null) return have.m < 1 ? w(have.n, false, 0, clamp((diff(a, have.n) - HOUR) / MORPH)) : w(have.n, true, 1.1);
   if (!have.fine) return w(first, true, 1);
   const step = calm || night ? STEP.minute : STEP.day, next = wrap((Math.floor(have.n / step) + 1) * step);
@@ -272,6 +274,7 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
     if (shown && (shown.night !== S.night || shown.m !== null || Math.floor(shown.n / 3600) !== Math.floor(fresh(S) / 3600))) shown = null;
     for (const c of cvs) if (c !== shown?.cv) c.width = c.height = 0;
     if (back) hold = wrap(a + BACK);
+    else if (held(a) > BACK) hold = null;
   };
 
   /** What is due at `a` takes its place: a fade ends, a finished picture comes in. */
@@ -307,7 +310,7 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
       q = fade ? smooth(diff(a, fade.start) / fade.dur) : 0;
     }
     const line = words(S);
-    const key = [S.h, S.m, line.s, shown?.id, fade?.pic.id, q.toFixed(3), P ? t : ""].join();
+    const key = [S.h, S.m, S.night, line.s, shown?.id, fade?.pic.id, q.toFixed(3), P ? t : ""].join();
     if (key === last) return;
     last = key;
     const into = flip ? smooth(t / FLIP) : 1, n = S.night ? into : 1 - into;

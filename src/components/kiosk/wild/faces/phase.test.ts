@@ -25,10 +25,12 @@ const T = (h: number, m: number, s = 0) => h * 3600 + m * 60 + s;
 function rig(a: number, over: Partial<LiveState> = {}) {
   const dom = standInDom();
   let clock = 0;
-  const wall = phaseWall(dom.doc as unknown as Document, () => clock++, SWEEPS);
+  const wall = phaseWall(dom.doc as unknown as Document, () => (clock += 0.5), SWEEPS);
   const calls: Call[] = [], g = standInContext(calls, { width: 1180, height: 820 });
   const r = {
     wall, dom, calls, a,
+    /** ms the last `prep` took, every look at the clock being half a ms. */
+    slice: 0,
     draw(t = Infinity, P: LiveState | null = null) {
       calls.length = 0;
       wall.draw(g, at(r.a, over), t, P);
@@ -39,7 +41,9 @@ function rig(a: number, over: Partial<LiveState> = {}) {
       const S = at(r.a, over);
       calls.length = 0;
       wall.draw(g, S, Infinity, null);
+      const from = clock;
       wall.prep(S);
+      r.slice = clock - from;
       const ms = wall.next(S);
       assert.ok(Number.isFinite(ms) && ms >= 16, `next ${ms}`);
       return ms;
@@ -120,6 +124,7 @@ describe("phase pictures by day", () => {
     r.run(T(10, 8, 50), () => {
       const s = r.st();
       if (s.job) open++;
+      assert.ok(r.slice <= (s.job?.want.fine ? 4 : 8), `a slice of ${r.slice} ms`);
       if (s.job) for (const p of [s.shown, s.fade?.pic]) assert.notEqual(p?.cv, s.job.cv);
     });
     assert.ok(open > 3, "the work was sliced");
@@ -208,6 +213,34 @@ describe("phase long spells", () => {
     // A fade under way finishes first, then the catch-up fade.
     r.run(r.a + 20);
     assert.equal(Math.floor(r.st().shown!.n / 3600), 18);
+  });
+
+  it("catches up when the clock steps back from the hour's last picture, or from an opening", () => {
+    for (const [from, opening] of [[T(10, 59, 57), false], [T(11, 0, 2), true]] as const) {
+      const r = rig(T(10, 59, 20));
+      r.run(from);
+      assert.equal(r.st().shown!.m !== null, opening);
+      r.a = T(9, 30);
+      r.run(T(9, 30, 20));
+      assert.equal(Math.floor(r.st().shown!.n / 3600), 9, `from ${from}`);
+    }
+  });
+
+  it("is not held for hours when the screen was hidden just after a return", () => {
+    const r = rig(T(1, 0, 20));
+    r.run(T(1, 0, 30));
+    r.wall.wake(at(r.a), true);
+    r.a = T(21, 0, 20);
+    r.wall.wake(at(r.a), false);
+    r.run(T(21, 0, 30));
+    assert.ok(r.a < T(21, 1), `asleep until ${r.a}`);
+  });
+
+  it("paints the night ground at once in calm, before there is a figure", () => {
+    const over = { calm: true, night: false }, r = rig(T(10, 8, 20), over);
+    assert.ok(painted(r.draw()));
+    over.night = true;
+    assert.ok(painted(r.draw()));
   });
 
   it("asks for a picture of the new size at once after a resize", () => {
