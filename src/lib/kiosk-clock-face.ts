@@ -6,6 +6,14 @@ export type KioskClockFaceId = (typeof KIOSK_CLOCK_FACES)[number];
 export type DrawnClockFaceId = Exclude<KioskClockFaceId, "upright">;
 export type FaceForm = "glance" | "board" | "night";
 
+/** The picture clocks. Not in KIOSK_CLOCK_FACES until they can be picked: reached only by ?face=, never stored. */
+export const WILD_FACES = ["blinds"] as const;
+export type WildFaceId = (typeof WILD_FACES)[number];
+export const wildFaceOverride = (search: string): WildFaceId | null => {
+  const raw = new URLSearchParams(search).get("face");
+  return WILD_FACES.find((id) => id === raw) ?? null;
+};
+
 export const KIOSK_CLOCK_FACE_NAMES: Record<KioskClockFaceId, string> = {
   upright: "Upright",
   lean: "Lean",
