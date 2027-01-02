@@ -216,3 +216,15 @@ describe("the wiring", () => {
     assert.match(overlay, /"--sr-scene-admin": wild\.face\.adminInk/);
   });
 });
+
+describe("the edges", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  it("reads the period again on the way back from hidden", () => {
+    assert.match(read("../kiosk-display.tsx"), /document\.addEventListener\("visibilitychange", tick\)/);
+  });
+  it("drops the night picture in the same commit as a failure", () => {
+    const host = read("./host.tsx");
+    assert.match(host, /if \(broken\) return null;/);
+    assert.match(host, /const wanted = fits && \(!props\.night \|\| \(!!entry && "mount" in entry\.face\)\);/);
+  });
+});

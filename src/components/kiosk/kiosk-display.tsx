@@ -110,7 +110,12 @@ export function useKioskPeriod(): KioskPeriod {
     const tick = () => setPeriod(computePeriod(new Date()));
     tick();
     const id = setInterval(tick, PERIOD_RECOMPUTE_MS);
-    return () => clearInterval(id);
+    // Back from hidden across 22:00 or 5:00, the right form shows at once.
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [override]);
 
   return period;
