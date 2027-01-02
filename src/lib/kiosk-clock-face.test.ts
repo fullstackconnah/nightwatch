@@ -209,7 +209,7 @@ describe("Blinds can be picked and is stored like the others (W2)", () => {
     storage.refuseRead = storage.refuseWrite = false;
   });
   it("joins the one list; Upright stays the default and reset clears it", () => {
-    assert.deepEqual(KIOSK_CLOCK_FACES.slice(-7), ["blinds", "heron", "cursor", "ripe", "tailwind", "lastlight", "phase"]);
+    assert.deepEqual(KIOSK_CLOCK_FACES.slice(-8), ["blinds", "heron", "cursor", "ripe", "tailwind", "lastlight", "phase", "track08"]);
     assert.equal(KIOSK_CLOCK_FACE_NAMES.blinds, "Blinds");
     assert.equal(readKioskClockFace(), "upright");
     setKioskClockFace("blinds");
