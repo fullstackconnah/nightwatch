@@ -92,6 +92,9 @@ export function pickDate(date: Date, fits: (text: string) => boolean): string {
 
 type Feed = "loading" | "ready" | "ready-stale" | "unreachable-empty" | "unconfigured";
 
+/** A dead feed reads "loading" again on every retry: that is not an answer, so the last one stands. */
+export const settled = <T extends string>(last: T, next: T): T => (next === "loading" ? last : next);
+
 /** The ledge's one line, first match wins: server trouble, bins tonight, old weather, briefing, headline; the two serious
  *  ones join. A feed past its max age turns "unreachable-empty", which must still be said: a dead feed never looks healthy. */
 export function noteFor(s: { server: Feed; weather: Feed; bins: string | null; briefing: string | null; headline: string | null }): { text: string; trouble: boolean } | null {

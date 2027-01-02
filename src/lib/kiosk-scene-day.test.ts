@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { KIOSK_CLOCK_FACES, WILD_FACES, wildFaceOverride } from "./kiosk-clock-face.ts";
-import { pickDate, noteFor, sceneDay, sceneFits } from "./kiosk-scene-day.ts";
+import { pickDate, noteFor, settled, sceneDay, sceneFits } from "./kiosk-scene-day.ts";
 import type { KioskWeatherOk } from "./kiosk-client.ts";
 
 const at = (h: number, m = 0) => new Date(2027, 0, 2, h, m).getTime();
@@ -102,5 +102,13 @@ describe("noteFor: the one line on the ledge", () => {
   it("marks only server trouble for the announcement", () => {
     assert.equal(noteFor({ ...all, server: "ready-stale" })?.trouble, true);
     assert.equal(noteFor({ ...all, bins: null, weather: "ready-stale" })?.trouble, false);
+  });
+});
+
+describe("settled: a retry is not an answer", () => {
+  it("holds the last one through loading, and lets the first load read as loading", () => {
+    assert.equal(settled("loading", "loading"), "loading");
+    assert.equal(settled("unreachable-empty", "loading"), "unreachable-empty");
+    assert.equal(settled("unreachable-empty", "ready"), "ready");
   });
 });

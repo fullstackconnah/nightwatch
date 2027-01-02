@@ -62,7 +62,15 @@ describe("C: chip surface", () => {
     assert.match(block(), /color-mix\(in srgb, var\(--sr-accent\) 8%, var\(--sr-panel\)\)/);
     assert.match(block(), /color-mix\(in srgb, var\(--sr-warn\) 10%, var\(--sr-panel\)\)/);
     assert.match(block(), /:disabled[^{]*\{[^}]*color: var\(--sr-ink-faint\);[^}]*opacity: 1;/);
-    assert.doesNotMatch(block(), /^\s*background:/m); // a running timer's gradient tint stays on top
+    assert.doesNotMatch(block(), /^\s*background:/m);
+  });
+  it("gives a running timer the lit mix, not its own 10 % wash", () => {
+    assert.match(block(), /:is\(\[class\*="bg-accent\/10"\], \[class\*="from-accent\/10"\]\) \{[^}]*8%[^}]*background-image: none;/);
+  });
+  it("narrows the pill so the note icon stays 12 px clear of it at 1024 with two-digit counts", () => {
+    assert.match(block(), /\[data-sr-np\] \{\s*max-width: 26rem;/);
+    // inset, alerts, downloads, note and their gaps, from the buttons' own classes
+    assert.ok(1024 - (20 + 92 + 12 + 94 + 12 + 56) - (512 + (26 * 16) / 2) >= 12);
   });
   it("keeps every ink at 4.5:1 or more, all day, in any weather and accent", () => {
     let low = Infinity;
@@ -78,6 +86,7 @@ describe("C: chip surface", () => {
             ["warn on warn", p.warn, mix(p.warn, 0.1, p.panel)],
             ["warn on panel (note)", p.warn, rgb(p.panel)],
             ["bg on bad", p.bg, rgb(p.bad)],
+            ["ink-faint on lit (pending)", p.inkFaint, mix(p.accent, 0.08, p.panel)],
           ];
           for (const [name, ink, fill] of pairs) {
             const r = ratio(rgb(ink), fill);
@@ -91,6 +100,10 @@ describe("C: chip surface", () => {
 const note = () => read("./ledge.tsx");
 
 describe("E and F: the note chip", () => {
+  it("keeps the last answer while a dead feed is asked again", () => {
+    assert.match(note(), /useSettled\(useFreshness\(useKioskHealth\(pollMs\)\)\.status\)/);
+    assert.match(note(), /useSettled\(useWeatherView\(\)\.status\)/);
+  });
   it("sits first in the corner cluster, told about the pill and the stored strip", () => {
     assert.match(surface(), /data-lifted=[\s\S]{0,80}>\s*<LedgeNote [^>]*playing=\{npOn\} news=\{glanceBandIds\.includes\("news"\)\}[^>]*onOpen=\{onInteraction\}/);
   });

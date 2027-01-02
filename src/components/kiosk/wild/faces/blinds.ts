@@ -95,21 +95,6 @@ function wall(g: CanvasRenderingContext2D, d: SceneDay, view: View, shut: number
   g.fillStyle = c.dark;
   for (const x of [-470, 470]) g.fillRect(x - 3 + sway, -r, 6, r * 2);
   g.restore();
-  if (d.sky === "partly") {
-    g.save();
-    // Four faint rings each, so the edge is soft.
-    g.globalAlpha = 0.06;
-    g.fillStyle = c.deep;
-    // Between the hour and the minutes: over a leading 1 it read as a smudge.
-    for (const [x, y, rx] of [[590, 130, 110], [640, 100, 90], [690, 150, 100]]) {
-      for (const grow of [24, 12, 0, -12]) {
-        g.beginPath();
-        g.ellipse(x, y, rx + grow, rx * 0.45 + grow, 0, 0, TAU);
-        g.fill();
-      }
-    }
-    g.restore();
-  }
   if (d.sky === "rain") {
     // Drops' shadows running down the wall.
     const next = rng(11);

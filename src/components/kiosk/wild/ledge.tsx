@@ -9,7 +9,7 @@ import { useKioskBriefing, useWeatherView, type KioskPeriod } from "@/components
 import { useBinNight } from "@/components/kiosk/kiosk-bins";
 import { binLineSegments } from "@/lib/bin-night";
 import { useFreshness, useKioskHealth } from "@/lib/kiosk-client";
-import { noteFor } from "@/lib/kiosk-scene-day";
+import { noteFor, settled } from "@/lib/kiosk-scene-day";
 import { isFailureText } from "@/lib/kiosk-widgets";
 import { cn } from "@/lib/utils";
 import { useSceneUp } from "./state";
@@ -18,19 +18,26 @@ const GAP = 12;
 
 interface NoteProps { period: KioskPeriod; playing: boolean; news: boolean; pollMs: number; onOpen: () => void }
 
+function useSettled<T extends string>(status: T): T {
+  const [last, setLast] = useState(status);
+  const now = settled(last, status);
+  if (now !== last) setLast(now);
+  return now;
+}
+
 export function LedgeNote(props: NoteProps) {
   return useSceneUp() ? <Note {...props} /> : null;
 }
 
 function Note({ period, playing, news, pollMs, onOpen }: NoteProps) {
-  const health = useFreshness(useKioskHealth(pollMs));
-  const weather = useWeatherView();
+  const server = useSettled(useFreshness(useKioskHealth(pollMs)).status);
+  const weather = useSettled(useWeatherView().status);
   const bins = useBinNight(period);
   const briefing = useKioskBriefing(news || period === "morning");
   const first = (briefing.data?.status === "ok" && briefing.data.news?.headlines.find((l) => !isFailureText(l))) || null;
   const note = noteFor({
-    server: health.status,
-    weather: weather.status,
+    server,
+    weather,
     bins: bins && binLineSegments(bins).map((s) => s.text).join(""),
     briefing: period === "morning" ? first : null,
     headline: news ? first : null,

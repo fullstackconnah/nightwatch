@@ -125,9 +125,7 @@ describe("blinds cat rim, storm spikes and cloud", () => {
     assert.equal(tips.filter((x) => x >= 84).length, 3);
     assert.ok(1159 + Math.max(...tips.map((x) => -x)) * 0.448 <= 1204); // mirrored, inside FRONT
   });
-  it("keeps the cloud between the hour and the minutes, off a leading 1", () => {
-    const clouds = draw("wall", { sky: "partly", windy: true }).filter((c) => c.name === "ellipse");
-    assert.equal(clouds.length, 12);
-    for (const c of clouds) assert.ok(Number(c.args[0]) - Number(c.args[2]) >= 360, `${c.args[0]} - ${c.args[2]}`);
+  it("draws no cloud blot on the wall: at some time it always sat on a 1", () => {
+    assert.equal(draw("wall", { sky: "partly", windy: true }).filter((c) => c.name === "ellipse").length, 0);
   });
 });
