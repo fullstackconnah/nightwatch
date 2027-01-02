@@ -43,6 +43,13 @@ const order = (round: number) => {
   return o;
 };
 const into = (S: LiveState) => (S.min % 2) * 60 + S.sec;
+/** A window is on its way, or has just settled. */
+const busy = (S: LiveState, tail: number) => AT.some((a) => into(S) >= a && into(S) < a + LAMP + tail);
+/** The next minute, by the state's own hour. */
+const ahead = (S: LiveState) => {
+  const m = (Number(S.m) + 1) % 60;
+  return [m ? S.h : String((Number(S.h) % 12) + 1), String(m).padStart(2, "0")] as const;
+};
 /** Which windows are dark (1) and which one is on its way. */
 export function lamps(S: LiveState) {
   const sec = S.calm ? 0 : into(S), past = AT.filter((a) => a <= sec).length;
@@ -359,6 +366,11 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
       g.globalCompositeOperation = "source-over";
     }
 
+    if (!moving && mix) {
+      mix.width = mix.height = 0;
+      mix = null;
+    }
+
     const is = plan(S.h, S.m), was = moving ? plan(P!.h, P!.m) : [], need = new Set<string>();
     if (!only || only[1] < FEET) {
       g.save();
@@ -394,6 +406,11 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
           g.drawImage(c, d.x - 4, FEET - 430, c.width, c.height);
         }
       g.restore();
+      for (const [key, c] of inks)
+        if (!need.has(key)) {
+          c.width = c.height = 0;
+          inks.delete(key);
+        }
     }
 
     g.save();
@@ -414,12 +431,22 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
     g.restore();
   }
 
-  /** ms until the next picture at rest: the next window, or nothing until the minute. */
+  /** The next minute's haze, made in the quiet half of this one so the change has none to make. Never during a window,
+   *  nor a second after one, which also keeps it out of the 420 ms after a return from the board. */
+  const prep = (S: LiveState) => {
+    if (S.night || S.sec < 30 || busy(S, 1)) return;
+    const [h, m] = ahead(S);
+    if (!halos.has(h + m)) haloOf(h, m);
+  };
+
+  /** ms until the next picture at rest: the next window or the haze still owed, or nothing until the minute. */
   const next = (S: LiveState) => {
-    if (S.calm || S.night || !city) return Infinity;
-    const sec = into(S);
-    if (AT.some((a) => sec >= a && sec < a + LAMP + 0.07)) return 1000 / 15;
-    return Math.min(Infinity, ...AT.map((a) => (a - sec) * 1000).filter((d) => d > 0));
+    if (S.night) return Infinity;
+    // From second 30, and a second after any paint.
+    const owed = halos.has(ahead(S).join("")) ? Infinity : Math.max(1000, (30 - S.sec) * 1000);
+    if (S.calm || !city) return owed;
+    if (busy(S, 0.07)) return 1000 / 15;
+    return Math.min(owed, ...AT.map((a) => (a - into(S)) * 1000).filter((d) => d > 0));
   };
 
   const free = () => {
@@ -438,7 +465,7 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
   };
 
   return {
-    draw, next, span, digitBox, adminInk, load, free,
+    draw, next, prep, span, digitBox, adminInk, load, free,
     /** For the loader list: the photo, if it comes within 3 s, is decoded before the scene first shows. */
     async preload() {
       let timer: ReturnType<typeof setTimeout> | undefined;

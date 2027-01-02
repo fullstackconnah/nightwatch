@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { pickDate } from "../../../../lib/kiosk-scene-day.ts";
 import { fitStage } from "../engine.ts";
-import type { LiveState } from "../live.ts";
+import { liveScene, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { DIGITS, LETTERS } from "./lastlight-glyphs.ts";
 import { adminInk, lamps, lastlightWall, nightAmount, OPEN, plan, span } from "./lastlight.ts";
@@ -370,5 +370,105 @@ describe("by night", () => {
     const ink = [1, 3, 5].map((i) => parseInt(adminInk.slice(i, i + 2), 16)), sky = [3, 6, 10];
     assert.ok(ink[0] > ink[2]);
     assert.ok((lum(ink) + 0.05) / (lum(sky) + 0.05) >= 4.5);
+  });
+});
+
+const halosMade = (dom: ReturnType<typeof standInDom>) => dom.made.filter((el) => el.calls.some((c) => c.name === "putImageData" && el.width === 227)).length;
+
+describe("made ahead", () => {
+  it("bakes the next minute's haze in the second half, never in the change, at night or during a window", async () => {
+    const r = await rig(), S = state({ sec: 0 });
+    r.draw(S);
+    assert.equal(halosMade(r.dom), 1);
+    assert.equal(r.wall.next(state({ calm: true, sec: 1 })), 29_000, "a timer for it, in calm too");
+    assert.equal(r.wall.next(state({ night: true, sec: 1 })), Infinity);
+    for (const over of [{ sec: 20 }, { sec: 40, night: true }, { sec: 31 }, { sec: 34.5 }]) r.wall.prep(state({ min: 609, m: "09", ...over }));
+    assert.equal(halosMade(r.dom), 1);
+    r.wall.prep(state({ sec: 40 }));
+    assert.equal(halosMade(r.dom), 2);
+    assert.equal(r.wall.next(state({ calm: true, sec: 40 })), Infinity, "nothing owed");
+    r.draw(later(), 0, state({ sec: 59 }));
+    assert.equal(halosMade(r.dom), 2, "the change has it");
+  });
+});
+
+describe("the face in the slot", () => {
+  it("stays inside 40 MB through a minute, a resize, a hidden spell, a flip and a board return, and holds nothing after destroy", async (ctx) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    ctx.after(() => mock.timers.reset());
+    for (const [vw, vh] of [[1180, 820], [1366, 1024]]) {
+      const dom = standInDom(), o = opener();
+      let queue: ((t: number) => void)[] = [], time = 0, peak = 0;
+      const held = () => dom.made.reduce((n, el) => n + el.width * el.height * 4, 0);
+      const look = () => (peak = Math.max(peak, held()));
+      const wall = lastlightWall(dom.doc as unknown as Document, o.open);
+      const scene = liveScene({
+        root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document,
+        raf: (cb) => queue.push(cb), caf: () => void (queue = []), now: () => time, onFail: () => assert.fail("the face gave up"),
+      }, wall);
+      const day = (m: number, sec = 0) => ({
+        h: "12", m: String(m).padStart(2, "0"), per: "PM", date: new Date(2027, 0, 2, 12, m, sec), minute: 720 + m,
+        dark: false, sun01: 0.5, elevation: 60, sky: "clear" as const, windy: false, temp: "24°", word: "clear",
+      });
+      const env = { vw, vh, dpr: 2, hidden: false, blocked: false, reduced: false, night: false };
+      const run = (ms: number) => {
+        for (const end = time + ms; time < end && queue.length; ) {
+          time += 16;
+          queue.splice(0).forEach((cb) => cb(time));
+          look();
+        }
+      };
+      const wait = (ms: number) => {
+        for (let i = 0; i < ms; i += 50) {
+          time += 50;
+          mock.timers.tick(50);
+          look();
+        }
+      };
+      const screen = () => dom.children[0].calls;
+      /** The last picture on the canvas is a whole one: no box was clipped before its sky. */
+      const whole = (what: string) => {
+        const all = screen(), sky = all.findLastIndex((c) => c.name === "createLinearGradient");
+        assert.ok(sky > 0 && all[sky - 1].name !== "clip", what + ": clipped");
+      };
+
+      scene.update(day(58), env);
+      o.made[0].ok();
+      await flush();
+      look();
+      wait(59_000);
+      scene.update(day(59), env);
+      run(2000);
+      wait(59_000);
+      scene.update(day(0), env);
+      run(2000);
+      whole("a minute");
+      scene.update(day(0, 5), { ...env, vw: vw - 10 });
+      scene.update(day(0, 6), env);
+      whole("a resize");
+      scene.update(day(0, 7), { ...env, hidden: true });
+      scene.update(day(1), env);
+      whole("a hidden spell");
+      scene.update(day(1, 1), { ...env, night: true });
+      run(5000);
+      scene.update(day(2), { ...env, night: true });
+      scene.update(day(2, 1), env);
+      run(5000);
+      whole("a flip");
+      scene.update(day(3), { ...env, blocked: true });
+      time += 40_000;
+      const made = dom.made.length;
+      screen().length = 0;
+      scene.update(day(3, 40), env);
+      whole("the return from the board");
+      wait(400);
+      assert.equal(dom.made.length, made, "heavy work within 420 ms of the return");
+      wait(2000);
+      assert.ok(peak <= 40e6, `${vw}x${vh}: ${peak}`);
+      assert.ok(peak > 20e6, "the photo was held");
+      scene.destroy();
+      assert.equal(held(), 0, "zero bytes held");
+      console.log(`# bytes ${vw}x${vh} ${peak}`);
+    }
   });
 });
