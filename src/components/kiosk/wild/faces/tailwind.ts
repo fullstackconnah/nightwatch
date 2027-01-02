@@ -130,12 +130,21 @@ const wordy = (s: string) => {
   return { d, w: x };
 };
 
+/** The rows of the next minute that differ from this one's, by the state's own hour and minute. */
+const ahead = (S: LiveState) => {
+  const m = (Number(S.m) + 1) % 60, N = { h: m ? S.h : String((Number(S.h) % 12) + 1), m: String(m).padStart(2, "0") };
+  return ROWS.filter((r) => N[r] !== S[r]).map((r) => [N[r], r] as const);
+};
+const resting = (S: LiveState): Mode => (S.night ? "night" : "day");
+
 /** One mount's sheets: a baked strip for each row on the wall, and one band the slices are put together on. */
 export function tailwindWall(doc: Document) {
   const paths: Record<string, Path2D> = {}, strips = new Map<string, HTMLCanvasElement>();
   let band: HTMLCanvasElement | null = null;
   /** The minute change whose last frame is on the canvas. */
   let last = "";
+  /** Strips baked so far: a call that had to bake one to paint does no baking ahead. */
+  let baked = 0;
 
   const keep = (d: string) => (paths[d] ||= new Path2D(d));
   const sheet = (w: number, h: number) => {
@@ -147,8 +156,12 @@ export function tailwindWall(doc: Document) {
   const leftOf = (S: LiveState) => Math.round(S.view[0]) - EDGE; // the strip starts this far off the screen
   const widthOf = (S: LiveState) => Math.ceil(S.view[2]) - leftOf(S);
 
+  const keyOf = (s: string, r: Row, mode: Mode, S: LiveState) => [s, r, mode, widthOf(S)].join();
+  /** The first strip of the next minute that is not held yet. */
+  const owed = (S: LiveState) => ahead(S).find(([s, r]) => !strips.has(keyOf(s, r, resting(S), S)));
+
   const stripOf = (s: string, r: Row, mode: Mode, S: LiveState) => {
-    const X0 = leftOf(S), wide = widthOf(S), key = [s, r, mode, wide].join();
+    const X0 = leftOf(S), wide = widthOf(S), key = keyOf(s, r, mode, S);
     let c = strips.get(key);
     if (c) return c;
     const ink = sheet(wide, BAND), g = ink.getContext("2d", { willReadFrequently: true })!;
@@ -163,6 +176,7 @@ export function tailwindWall(doc: Document) {
     c.getContext("2d")!.putImageData(px, 0, 0);
     ink.width = 0;
     strips.set(key, c);
+    baked++;
     return c;
   };
 
@@ -173,6 +187,22 @@ export function tailwindWall(doc: Document) {
     const stamp = moving && P!.h === S.h ? [S.min, S.date, S.temp, wide, c.canvas.width, c.canvas.height].join() : "";
     const part = !!stamp && t > 0 && stamp === last;
     last = stamp;
+    // Hold only what this picture draws, and at rest the next minute's rows: four strips at most.
+    const modes: Mode[] = turning ? ["day", "night"] : [resting(S)], need = new Set(rows.flatMap((R) => modes.map((m) => keyOf(R.s, R.r, m, S))));
+    if (!moving && !turning) for (const [s, r] of ahead(S)) need.add(keyOf(s, r, resting(S), S));
+    for (const [key, el] of strips) {
+      if (need.has(key)) continue;
+      el.width = 0;
+      strips.delete(key);
+    }
+    const before = baked;
+    // A missing strip is baked with the band let go, so the two are never held together.
+    for (const R of rows)
+      for (const m of modes) {
+        if (strips.has(keyOf(R.s, R.r, m, S))) continue;
+        if (band) band.width = 0;
+        stripOf(R.s, R.r, m, S);
+      }
     c.save();
     c.transform(1, -UP, 0, 1, 0, 0);
     if (part) {
@@ -237,7 +267,14 @@ export function tailwindWall(doc: Document) {
       }
     }
     c.restore();
+
+    // In the quiet half of the minute a resting call also bakes one strip of the next, so the change has none to bake.
+    const next = t === Infinity && S.sec >= 30 && baked === before && owed(S);
+    if (next) stripOf(next[0], next[1], resting(S), S);
   }
+
+  /** ms until there is a strip to bake: at second 30, then a short gap for the other row. Else only when updated. */
+  const next = (S: LiveState) => (!owed(S) ? Infinity : S.sec < 30 ? Math.ceil((30 - S.sec) * 1000) : 100);
 
   function free() {
     last = "";
@@ -247,7 +284,7 @@ export function tailwindWall(doc: Document) {
     band = null;
   }
 
-  return { draw, free };
+  return { draw, next, free, held: () => [...strips.keys()] };
 }
 
 // Calm swaps in one frame; a night flip is a change of its own; by night a new minute just appears.
@@ -267,5 +304,5 @@ export const digitBox = (day: { h: string; m: string }): Box => {
 
 export function tailwindMount(io: SceneIo) {
   const w = tailwindWall(io.doc);
-  return liveScene(io, { draw: w.draw, span, next: () => Infinity, digitBox, free: w.free });
+  return liveScene(io, { draw: w.draw, span, next: w.next, digitBox, free: w.free });
 }

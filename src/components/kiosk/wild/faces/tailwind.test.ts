@@ -1,7 +1,8 @@
 // Tailwind: a port of the accepted picture. These hold its change, its letters, its baked strips and its rest.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { LiveState } from "../live.ts";
+import { fitStage } from "../engine.ts";
+import { canvasRatio, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { bake, scene, span, tailwindWall } from "./tailwind.ts";
 
@@ -98,4 +99,83 @@ describe("the strip", () => {
     assert.equal(alpha(590, 115), 0);
     assert.equal(alpha(300, 10), 0);
   });
+});
+
+describe("baking ahead", () => {
+  const keys = (w: { held(): string[] }) => w.held().map((k) => k.split(",").slice(0, 3).join(" ")).sort();
+  const last = state({ h: "12", m: "59", min: 779 });
+
+  it("waits for the quiet half, bakes one row a call, then only waits to be updated", () => {
+    const { w, draw } = wall();
+    draw(last);
+    assert.deepEqual([w.next(last), w.next({ ...last, sec: 10 }), w.next({ ...last, sec: 31 })], [30_000, 20_000, 100]);
+    draw({ ...last, sec: 31 });
+    assert.deepEqual(keys(w), ["1 h day", "12 h day", "59 m day"]);
+    draw({ ...last, sec: 31 });
+    assert.deepEqual(keys(w), ["00 m day", "1 h day", "12 h day", "59 m day"]);
+    assert.equal(w.next({ ...last, sec: 0 }), Infinity);
+  });
+  it("takes the next minute from the state, past 11:59 PM too, in night colours at night", () => {
+    const { w, draw } = wall();
+    const late = state({ h: "11", m: "59", min: 1439, sec: 40, night: true });
+    draw(late);
+    draw(late);
+    draw(late);
+    assert.deepEqual(keys(w), ["00 m night", "11 h night", "12 h night", "59 m night"]);
+    const mid = wall();
+    mid.draw(state({ sec: 40 }));
+    mid.draw(state({ sec: 40 }));
+    assert.deepEqual(keys(mid.w), ["08 m day", "09 m day", "10 h day"]);
+  });
+  it("paints the whole picture on a baking call, so new weather is never late", () => {
+    const { draw } = wall();
+    draw(state({ sec: 10 }));
+    const c = draw(state({ sec: 31, temp: "25°" }));
+    assert.equal(count(c, "translate"), "Saturday 2 January   25°".length);
+    assert.equal(count(c, "fillRect"), 1);
+  });
+
+  for (const [vw, vh, limit] of [[1180, 820, 30e6], [1024, 768, 30e6], [1366, 1024, 30.5e6]] as const)
+    it(`bakes nothing inside a change, and holds at most four strips at ${vw} x ${vh}`, () => {
+      const { view } = fitStage(vw, vh), r = canvasRatio(vw, vh, 2), screen = Math.floor(vw * r) * Math.floor(vh * r) * 4;
+      const { dom, w, draw } = wall();
+      let peak = screen;
+      // Counted at every change of a sheet's size, so a sheet that lives only inside a call counts too.
+      const create = dom.doc.createElement, total = () => dom.made.reduce((a, el) => a + el.width * el.height * 4, 0);
+      dom.doc.createElement = () => {
+        const el = create(), size = { width: 0, height: 0 };
+        for (const side of ["width", "height"] as const)
+          Object.defineProperty(el, side, { get: () => size[side], set: (v: number) => { size[side] = v; peak = Math.max(peak, screen + total()); } });
+        return el;
+      };
+      const at = (s: LiveState, t?: number, p?: LiveState) => {
+        draw({ ...s, view: [view.x0, view.y0, view.x1, view.y1] }, t, p && { ...p, view: [view.x0, view.y0, view.x1, view.y1] });
+        assert.ok(w.held().length <= 4, w.held().join(" / "));
+        return dom.made.length;
+      };
+      const P = state({ h: "9", m: "59", min: 599, sec: 31 }), S = state({ h: "10", m: "00", min: 600 });
+      at(P);
+      at(P);
+      at(P);
+      // Both of the next rows were baked ahead, so the change makes no sheet.
+      const before = dom.made.length;
+      at(S, 0, P);
+      assert.equal(w.held().length, 4);
+      at(S, 600, P);
+      assert.equal(dom.made.length, before);
+      at(S);
+      assert.equal(w.held().length, 2);
+      const night = { ...S, night: true };
+      at(night, 0, S);
+      const flipping = at(night, 100, S);
+      assert.equal(at(night, 200, S), flipping);
+      // A minute that lands during the flip.
+      at({ ...night, m: "01", min: 601 }, 2000, S);
+      at({ ...night, m: "01", min: 601 });
+      assert.equal(w.held().length, 2);
+      console.log(`tailwind bytes ${vw}x${vh}`, peak);
+      assert.ok(peak <= limit, String(peak));
+      w.free();
+      assert.equal(dom.made.reduce((a, el) => a + el.width * el.height, 0), 0);
+    });
 });
