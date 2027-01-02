@@ -100,7 +100,8 @@ function wall(g: CanvasRenderingContext2D, d: SceneDay, view: View, shut: number
     // Four faint rings each, so the edge is soft.
     g.globalAlpha = 0.06;
     g.fillStyle = c.deep;
-    for (const [x, y, rx] of [[150, 130, 190], [310, 100, 150], [420, 150, 130]]) {
+    // Between the hour and the minutes: over a leading 1 it read as a smudge.
+    for (const [x, y, rx] of [[590, 130, 110], [640, 100, 90], [690, 150, 100]]) {
       for (const grow of [24, 12, 0, -12]) {
         g.beginPath();
         g.ellipse(x, y, rx + grow, rx * 0.45 + grow, 0, 0, TAU);
@@ -181,16 +182,18 @@ function cat(g: CanvasRenderingContext2D, d: SceneDay) {
   g.bezierCurveTo(58, -108, 74, -56, 62, 0);
   g.closePath();
   g.fill();
-  if (d.sky === "storm") {
+  if (!d.dark || d.sky === "storm") {
     // A 1 px lighter rim, or the cat is dark on dark.
     g.strokeStyle = c.lit;
     g.lineWidth = 1 / CAT.k;
     g.stroke();
+  }
+  if (d.sky === "storm") {
     // Fur up along the back and the chest.
     for (const [x, y, side] of [[-70, -36, -1], [-68, -68, -1], [-54, -100, -1], [56, -92, 1], [65, -60, 1], [64, -30, 1]]) {
       g.beginPath();
       g.moveTo(x, y - 14);
-      g.lineTo(x + side * 20, y - 6);
+      g.lineTo(x + side * 30, y - 6);
       g.lineTo(x, y + 14);
       g.fill();
     }

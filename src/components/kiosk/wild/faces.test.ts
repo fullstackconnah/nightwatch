@@ -102,3 +102,32 @@ describe("blinds words and cat", () => {
     assert.ok(draw("tail").some((c) => c.name === "set lineCap" && c.args[0] === "round"));
   });
 });
+
+// W1b G, from the finish review: rooms away, not close up.
+describe("blinds cat rim, storm spikes and cloud", () => {
+  const face = FACES[0][1];
+  const view = fitStage(1180, 820).view;
+  const draw = (id: string, over: Partial<SceneDay>) => {
+    const calls: Call[] = [];
+    face.draw(id, standInContext(calls), day("10:08", over), view);
+    return calls;
+  };
+  const rimmed = (calls: Call[]) => calls.some((c) => c.name === "set lineWidth" && c.args[0] === 1 / 0.448);
+  it("rims the cat by day in the light slat colour, and not on a dry night", () => {
+    const calls = draw("front", {});
+    assert.ok(rimmed(calls));
+    assert.ok(calls.some((c) => c.name === "set strokeStyle" && c.args[0] === "#ff9a00"));
+    assert.ok(!rimmed(draw("front", { dark: true })));
+  });
+  it("gives a storm cat three longer spikes a side, inside its layer", () => {
+    const tips = draw("front", { sky: "storm" }).filter((c) => c.name === "lineTo").map((c) => Number(c.args[0]));
+    assert.equal(tips.filter((x) => x <= -84).length, 3);
+    assert.equal(tips.filter((x) => x >= 84).length, 3);
+    assert.ok(1159 + Math.max(...tips.map((x) => -x)) * 0.448 <= 1204); // mirrored, inside FRONT
+  });
+  it("keeps the cloud between the hour and the minutes, off a leading 1", () => {
+    const clouds = draw("wall", { sky: "partly", windy: true }).filter((c) => c.name === "ellipse");
+    assert.equal(clouds.length, 12);
+    for (const c of clouds) assert.ok(Number(c.args[0]) - Number(c.args[2]) >= 360, `${c.args[0]} - ${c.args[2]}`);
+  });
+});
