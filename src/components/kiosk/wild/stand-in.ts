@@ -12,6 +12,7 @@ export function standInContext(calls: Call[] = [], canvas?: object) {
       if (name in state) return state[name];
       if (name === "createImageData") return (w: number, h: number) => (checked(name, [w, h]), { data: new Uint8ClampedArray(w * h * 4) });
       if (name === "getImageData") return (x: number, y: number, w: number, h: number) => (checked(name, [x, y, w, h]), { data: new Uint8ClampedArray(w * h * 4) });
+      if (name === "createPattern") return (...args: unknown[]) => (checked(name, args), {});
       if (name === "measureText") return (s: string) => ({ width: s.length * 20 });
       if (name === "createLinearGradient" || name === "createRadialGradient")
         return (...args: unknown[]) => (checked(String(name), args), { addColorStop: () => {} });

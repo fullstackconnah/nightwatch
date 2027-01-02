@@ -163,7 +163,7 @@ const WMO_LOOKUP: Record<number, { code: WeatherIconKey; label: string }> = {
   99: { code: "thunderstorm", label: "Thunderstorm, heavy hail" },
 };
 
-function wmo(codeRaw: unknown): { code: WeatherIconKey; label: string } {
+export function wmo(codeRaw: unknown): { code: WeatherIconKey; label: string } {
   const code = typeof codeRaw === "number" ? codeRaw : Number(codeRaw);
   return WMO_LOOKUP[code] ?? { code: "cloudy", label: "Cloudy" };
 }

@@ -18,10 +18,12 @@ export const PUBLIC_PATHS = [
   "/kiosk-still-cursor.webp",
   "/kiosk-still-ripe.webp",
   "/kiosk-still-tailwind.webp",
+  "/kiosk-still-lastlight.webp",
   "/kiosk-ripe-plum.webp",
   "/kiosk-ripe-apple.webp",
   "/kiosk-ripe-lemon.webp",
   "/kiosk-ripe-peach.webp",
+  "/kiosk-lastlight.webp",
 ];
 
 export const isPublicPath = (pathname: string): boolean =>
