@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { fitStage } from "../engine.ts";
-import { liveScene, type LiveState } from "../live.ts";
+import { canvasRatio, liveScene, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { DIGITS } from "./track08-glyphs.ts";
-import { FROM, IN } from "./track08-light.ts";
-import { beams, CX, CY, digitBox, HOME, lamp, LINE, plan, R, RIGHT, shade, track08Wall, words } from "./track08.ts";
+import { bake, END, FROM, IN, type Fan } from "./track08-light.ts";
+import { adminInk, beams, CX, CY, digitBox, HOME, lamp, LINE, plan, R, RIGHT, shade, track08Wall, words } from "./track08.ts";
 
 standInPath2D();
 
@@ -124,13 +124,15 @@ describe("track 08: the baked light", () => {
       lit = alphas(r.tick().drawn);
       assert.ok(sec < 30, "still dark");
     }
-    assert.equal(Math.max(...lit), 1);
+    assert.equal(Math.max(...lit), 0.9);
   });
 
   it("bakes the night pair first at night, keeps the fans through a wake and lets all go when freed", () => {
     const night = rig({ night: true });
     while (night.wall.held().fans < 2) night.tick();
-    assert.equal(named(night.draw(), "drawImage").length, 0, "the two it has are the night's");
+    night.wall.wake();
+    const shown = named(night.draw(), "drawImage").map((c) => c.args[0]);
+    assert.ok(shown.length > 0 && shown.every((cv) => night.dom.made.indexOf(cv as never) < 2), "the two it has are the night's");
     night.wall.free();
     assert.deepEqual(night.wall.held(), { fans: 0, baking: false, bytes: 0 });
 
@@ -164,7 +166,7 @@ describe("track 08: the swing at rest", () => {
   it("asks for a picture when the lamp has moved, 66 ms to 1 s apart and never past the minute", () => {
     const r = settled();
     assert.equal(r.wall.next(state({ calm: true })), Infinity);
-    assert.equal(r.wall.span(state({ night: true }), state()), 0, "a flip alone is no turn");
+    assert.equal(r.wall.span(state({ night: true }), state()), 4000, "a flip is its own change");
     assert.equal(r.wall.span(state({ min: 609 }), state()), 1500);
     for (let sec = 0; sec < 60; sec += 0.37) {
       const S = state({ sec }), ms = r.wall.next(S);
@@ -233,7 +235,7 @@ describe("track 08: the minute turn", () => {
 });
 
 describe("track 08: under the driver", () => {
-  it("never shows an unfinished fan or an unpainted canvas, bakes in no change and holds nothing after", (ctx) => {
+  function mount(ctx: { after(fn: () => void): void }, at: Date, over: { night?: boolean; reduced?: boolean } = {}) {
     mock.timers.enable({ apis: ["setTimeout"] });
     ctx.after(() => mock.timers.reset());
     const dom = standInDom();
@@ -256,8 +258,8 @@ describe("track 08: under the driver", () => {
       { root: dom.root as unknown as HTMLElement, doc: doc as unknown as Document, raf: (cb) => queue.push(cb), caf: () => void (queue = []), now: () => ms, onFail: () => assert.fail("the face threw") },
       wall,
     );
-    let env = { vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false };
-    let time = new Date(2027, 0, 2, 9, 58, 58).getTime();
+    let env = { vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false, night: false, ...over };
+    let time = at.getTime();
     const day = () => {
       const d = new Date(time);
       return { h: String(d.getHours() % 12 || 12), m: String(d.getMinutes()).padStart(2, "0"), per: "am", date: d, minute: d.getHours() * 60 + d.getMinutes(), dark: false, sun01: 0.5, elevation: 30, sky: "clear" as never, windy: false, temp: "24°", word: "clear" };
@@ -295,9 +297,24 @@ describe("track 08: under the driver", () => {
         check();
       }
     };
+    return {
+      scene, wall, dom, calls, pass, update,
+      get midBake() { return midBake; },
+      get env() { return env; },
+      set env(v) { env = v; },
+      /** Jump the clock, or wait out all but `ms` of this minute. */
+      set time(v: number) { time = v; },
+      get time() { return time; },
+      reset() { calls.length = checked = 0; },
+    };
+  }
+
+  it("never shows an unfinished fan or an unpainted canvas, bakes in no change and holds nothing after", (ctx) => {
+    const m = mount(ctx, new Date(2027, 0, 2, 9, 58, 58));
+    const { wall, dom, calls, pass, update, scene } = m;
     update();
     pass(15_000);
-    assert.ok(midBake > 0, "a turn landed mid-bake");
+    assert.ok(m.midBake > 0, "a turn landed mid-bake");
     assert.equal(wall.held().fans, 4);
     const from = calls.length;
     pass(600_000);
@@ -305,13 +322,13 @@ describe("track 08: under the driver", () => {
     ctx.diagnostic(`rest paints a minute: ${Math.round(paints)}`);
     assert.ok(paints > 300 && paints < 900, `${paints}`);
     // 10:08 and on: a turn, then 9:59 to 10:00.
-    time = new Date(2027, 0, 2, 9, 59, 50).getTime();
+    m.time = new Date(2027, 0, 2, 9, 59, 50).getTime();
     update();
-    calls.length = checked = 0;
+    m.reset();
     pass(13_000);
     assert.ok(named(calls, "translate").some((c) => c.args[0] === plan("10", "00")[0].x));
     for (const change of [{ vw: 1024, vh: 768 }, { hidden: true }, { hidden: false }, { blocked: true }, { blocked: false }]) {
-      env = { ...env, ...change };
+      m.env = { ...m.env, ...change };
       update();
       pass(2000);
     }
@@ -320,5 +337,212 @@ describe("track 08: under the driver", () => {
     scene.destroy();
     assert.equal(dom.root.dataset.sceneBytes, "0");
     assert.equal(wall.held().bytes, 0);
+  });
+
+  for (const [name, over, rests] of [["at night", { night: true }, 0], ["in calm", { reduced: true }, 0], ["in calm at night", { night: true, reduced: true }, 0]] as const)
+    it(`${name}: one whole picture a minute, and nothing between`, (ctx) => {
+      const m = mount(ctx, new Date(2027, 0, 2, 22, 58, 50), over);
+      m.update();
+      m.pass(15_000);
+      assert.equal(m.wall.held().fans, 4);
+      m.reset();
+      m.pass(120_000);
+      assert.equal(named(m.calls, "fill").filter((c) => c.args[0] === "evenodd").length, 2);
+      assert.equal(named(m.calls, "clip").length, rests);
+      m.scene.destroy();
+      assert.equal(m.wall.held().bytes, 0);
+    });
+
+  it("flips both ways with a minute landing in it, in one change with no turn", (ctx) => {
+    const m = mount(ctx, new Date(2027, 0, 2, 18, 0, 10));
+    m.update();
+    m.pass(15_000);
+    for (const night of [true, false]) {
+      // 2 s before the minute: the flip starts, and the minute lands half way through it.
+      m.time = Math.floor(m.time / 60_000) * 60_000 + 58_000;
+      m.update();
+      m.env = { ...m.env, night };
+      m.update();
+      assert.equal(m.dom.root.dataset.sceneState, "changing");
+      m.pass(3800);
+      assert.equal(m.dom.root.dataset.sceneState, "changing", "4 s, with no turn after it");
+      m.pass(400);
+      assert.equal(m.dom.root.dataset.sceneState, "still");
+      m.pass(3000);
+    }
+    m.scene.destroy();
+  });
+});
+
+const hexes = (calls: Call[]) => named(calls, "set fillStyle").map((c) => c.args[0]);
+const turned = (calls: Call[]) => named(calls, "rotate").map((c) => (c.args[0] as number) * (180 / Math.PI));
+const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const lum = (c: number[]) => c.reduce((n, v, i) => n + [0.2126, 0.7152, 0.0722][i] * (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), 0);
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+const made: Record<string, Fan> = {};
+const fan = (dark: boolean, back: boolean) => {
+  const key = `${dark}${back}`;
+  if (made[key]) return made[key];
+  const gen = bake(dark, back);
+  let s = gen.next();
+  while (!s.done) s = gen.next();
+  return (made[key] = s.value);
+};
+/** The disc's colour at (x, y) on the stage: black, then each lamp's fans added at its strength. */
+function under(x: number, y: number, lamps: { dark: boolean; a: number; power: number }[]) {
+  const out = [7, 6, 12];
+  for (const { dark, a, power } of lamps)
+    for (const back of [false, true]) {
+      const f = fan(dark, back), r = -(a + (back ? 180 : 0)) * (Math.PI / 180), X = x - CX, Y = y - CY;
+      const u = Math.floor(X * Math.cos(r) - Y * Math.sin(r) + f.w / 2), v = Math.floor(X * Math.sin(r) + Y * Math.cos(r) + f.far);
+      if (u >= 0 && v >= 0 && u < f.w && v < f.h) for (let k = 0; k < 3; k++) out[k] = Math.min(255, out[k] + power * f.data[(v * f.w + u) * 4 + k]);
+    }
+  return out;
+}
+/** Stage points a digit can touch, and points across the text line, each against the disc under it. */
+function worst(type: string, text: string, hub: string, row: { h: string; m: string }, lamps: Parameters<typeof under>[2], line: number) {
+  let digits = Infinity, words = Infinity;
+  const [x0, y0, w, h] = digitBox(row);
+  for (let y = y0 - 5; y <= y0 + h + 5; y += 5)
+    for (let x = x0 - 5; x <= x0 + w + 5; x += 5)
+      digits = Math.min(digits, contrast(lum(rgb(type)), Math.hypot(x - CX, y - CY) < IN ? lum(rgb(hub)) : lum(under(x, y, lamps))));
+  for (let y = LINE - 26; y <= LINE + 9; y += 5) for (let x = RIGHT - line; x <= RIGHT; x += 5) words = Math.min(words, contrast(lum(rgb(text)), lum(under(x, y, lamps))));
+  return { digits, words };
+}
+const LONG = { date: "Wednesday 30 September", temp: "−12°", sky: "thunderstorm" };
+
+describe("track 08: night", () => {
+  const ready = (over: Partial<LiveState> = {}) => {
+    const r = rig(over);
+    r.bake();
+    for (let i = 0; i < 40; i++) r.tick();
+    r.wall.wake();
+    return r;
+  };
+
+  it("takes night from the state alone: its own colours, the night fans at 0.9, the lamp still at HOME", () => {
+    // Noon by the numbers: the hour says nothing.
+    const r = ready({ night: true, min: 720, h: "12", m: "00" });
+    const calls = r.draw();
+    for (const ink of ["#4a4361", "#625a7c", "#464f11", "#0a0814", "#07060c"]) assert.ok(hexes(calls).includes(ink), ink);
+    for (const ink of ["#ffffff", "#d6f21a", "#130f25"]) assert.ok(!hexes(calls).includes(ink), ink);
+    assert.equal(Math.max(...alphas(calls)), 0.9);
+    for (const sec of [0, 17, 30, 59]) assert.equal(lamp({ ...r.S, sec }), HOME);
+    assert.equal(r.wall.next(r.S), Infinity);
+    assert.equal(r.wall.span(r.S, { ...r.S, min: 719 }), 0, "the minute changes in one frame");
+    r.draw();
+    assert.equal(r.draw().length, 0);
+    r.S.m = "01";
+    const minute = r.draw();
+    assert.ok(whole(minute));
+    assert.ok(turned(minute).every((a) => Math.abs(a - HOME) < 1e-9 || Math.abs(a - HOME - 180) < 1e-9));
+  });
+
+  it("brings the night lamp up on a first open as the day one comes", () => {
+    const r = rig({ night: true });
+    const seen: number[] = [];
+    for (let i = 0; i < 300; i++) seen.push(...alphas(r.tick().drawn));
+    assert.ok(Math.min(...seen) < 0.1);
+    assert.equal(Math.max(...seen), 0.9);
+  });
+
+  it("keeps the night's ground and light dim and its words readable, and has one ink for the host", () => {
+    assert.ok(contrast(lum(rgb(adminInk)), lum(rgb("#07060c"))) >= 4.5);
+    const lamps = [{ dark: true, a: HOME, power: 0.9 }];
+    for (const row of [{ h: "12", m: "58" }, { h: "10", m: "08" }]) {
+      const got = worst("#4a4361", "#625a7c", "#0a0814", row, lamps, words(LONG).w);
+      assert.ok(got.digits >= 2 && got.words >= 3, JSON.stringify(got));
+    }
+    // All but the ink: with the digits and the words drawn the screen measures 0.01077 of 0.0108 and 0.01130 of 0.0117.
+    for (const [vw, vh] of [[1180, 820], [1024, 768]]) {
+      const { s } = fitStage(vw, vh), ox = (vw - 1180 * s) / 2;
+      let sum = 0, n = 0;
+      for (let py = 2; py < vh; py += 4)
+        for (let px = 2; px < vw; px += 4, n++) {
+          const x = (px - ox) / s, y = py / s, r = Math.hypot(x - CX, y - CY);
+          sum += lum(r > R ? [7, 6, 12] : r < 46 ? rgb("#464f11") : r < IN ? rgb("#0a0814") : under(x, y, lamps));
+        }
+      assert.ok(sum / n <= 0.0029, `${vw}x${vh}: ${(sum / n).toFixed(5)}`);
+    }
+  });
+
+  it("flips in 4 s both ways, easing every colour and gliding the lamp, readable all the way", () => {
+    for (const night of [true, false]) {
+      const r = ready({ night: !night, sec: 20 });
+      r.draw();
+      const P = { ...r.S };
+      r.S.night = night;
+      assert.equal(r.wall.span(r.S, P), 4000);
+      assert.equal(r.wall.span({ ...r.S, min: P.min + 1 }, P), 4000, "with a new minute it is still a flip");
+      r.S.m = "09";
+      const path: number[] = [], line = words(r.S).w;
+      for (let k = 0; k <= 40; k++) {
+        const calls = r.draw(k * 100, P), fills = hexes(calls) as string[];
+        assert.ok(whole(calls));
+        // Digits are stroked in their ink; the words are the last fill set.
+        const type = named(calls, "set strokeStyle").at(-1)!.args[0] as string, text = fills.at(-1)!;
+        const hub = named(calls, "set fillStyle")[fills.findIndex((c, i) => i > 0 && fills[i - 1] === "#07060c")].args[0] as string;
+        const powers = alphas(calls), angles = turned(calls);
+        path.push(angles[0]);
+        const dayPower = night ? 1 - (k / 40) ** 2 * (3 - (2 * k) / 40) : (k / 40) ** 2 * (3 - (2 * k) / 40);
+        const lamps = [{ dark: false, a: angles[0], power: dayPower }, { dark: true, a: angles[0], power: 0.9 * (1 - dayPower) }];
+        assert.ok(Math.max(0, ...powers) <= 1);
+        const got = worst(type, text, hub, r.S, lamps, line);
+        assert.ok(got.digits >= 2 && got.words >= 3, `${night} ${k} ${JSON.stringify(got)}`);
+        if (k === 0 || k === 40) assert.equal(type, (k === 40) === night ? "#4a4361" : "#ffffff");
+      }
+      const from = lamp(P), end = lamp(r.S);
+      assert.ok(Math.abs(path[0] - from) < 1e-6 && Math.abs(path[40] - end) < 1e-6, `${path[0]} ${from} ${path[40]} ${end}`);
+      path.slice(1).forEach((a, i) => assert.ok(Math.abs(a - path[i]) < 1.5, "no jump"));
+      r.draw(3999, P);
+      assert.ok(whole(r.draw()), "the first paint after is a whole one");
+    }
+  });
+
+  it("flips on time with the other pair unbaked: the old light goes out, the new comes up once whole", () => {
+    for (const night of [true, false]) {
+      const r = rig({ night: !night });
+      while (r.wall.held().fans < 2) r.tick();
+      r.wall.wake();
+      r.draw();
+      const P = { ...r.S };
+      r.S.night = night;
+      assert.equal(r.wall.span(r.S, P), 4000);
+      let last = 2;
+      for (let t = 0; t <= 4000; t += 500) {
+        const powers = alphas(r.draw(t, P)), top = Math.max(0, ...powers);
+        assert.ok(top <= last);
+        last = top;
+      }
+      assert.equal(last, 0);
+      const seen: number[] = [];
+      for (let i = 0; i < 300; i++) seen.push(Math.max(-1, ...alphas(r.tick().drawn)));
+      const lit = seen.filter((p) => p >= 0);
+      assert.ok(lit[0] < 0.1, `no cut: ${lit[0]}`);
+      assert.equal(lit.at(-1), night ? 0.9 : 1);
+    }
+  });
+
+  it("in calm has no fade, no turn and no swing, by day at -8 and by night at HOME", () => {
+    for (const night of [false, true]) {
+      const r = ready({ calm: true, night });
+      assert.equal(lamp(r.S), night ? HOME : -8);
+      assert.equal(r.wall.span({ ...r.S, night: !night }, r.S), 0);
+      assert.equal(r.wall.span({ ...r.S, min: r.S.min + 1 }, r.S), 0);
+      assert.equal(r.wall.next(r.S), Infinity);
+      assert.equal(Math.max(...alphas(r.draw())), night ? 0.9 : 1);
+    }
+  });
+
+  it("holds at most 40 MB and drops a half-done bake", () => {
+    const r = rig();
+    r.bake();
+    const fans = r.wall.held().bytes;
+    for (const [vw, vh] of [[1180, 820], [1366, 1024]]) { const k = canvasRatio(vw, vh, 2), all = fans + Math.floor(vw * k) * Math.floor(vh * k) * 4; assert.ok(all <= 40 * 1024 * 1024, `${vw}x${vh}: ${all}`); }
+    const half = rig();
+    half.wall.prep(half.S);
+    assert.equal(half.wall.held().baking, true);
+    half.wall.free();
+    assert.deepEqual(half.wall.held(), { fans: 0, baking: false, bytes: 0 });
   });
 });

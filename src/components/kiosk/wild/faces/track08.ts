@@ -7,7 +7,16 @@ import { bake, clamp, END, IN, smooth, type Fan } from "./track08-light.ts";
 
 export const CX = 530, CY = 410, R = 626, HOLE = 46, HIGH = 300, FOOT = CY + HIGH / 2, LINE = 766, RIGHT = 1012;
 const PAD = 22, GAP = 26;
-export const INK = { type: "#ffffff", acid: "#d6f21a", hub: "#130f25", black: "#07060c" };
+export const INK = {
+  day: { type: "#ffffff", text: "#ffffff", hole: "#d6f21a", ground: "#d6f21a", hub: "#130f25" },
+  night: { type: "#4a4361", text: "#625a7c", hole: "#464f11", ground: "#07060c", hub: "#0a0814" },
+  black: "#07060c",
+};
+/** The host's Admin word over the night picture: one violet ink. */
+export const adminInk = "#8a80ac";
+/** One colour `n` of the way into the night. */
+const ink = (key: keyof typeof INK.day, n: number) =>
+  "#" + [1, 3, 5].map((i) => { const a = parseInt(INK.day[key].slice(i, i + 2), 16), b = parseInt(INK.night[key].slice(i, i + 2), 16); return Math.round(a + (b - a) * n).toString(16).padStart(2, "0"); }).join("");
 
 /** Where every digit stands: minutes start at the hole, hours end at it, so a leading 1 moves only when the hour does. */
 export function plan(h: string, m: string) {
@@ -50,8 +59,8 @@ export function words(S: Pick<LiveState, "date" | "temp" | "sky">) {
 }
 
 // The lamp, as degrees from the top. A turn starts at HOME and ends at the swing's place for the second it finishes.
-export const MS = 1500, HOME = 12, SWAP = 200;
-const LOW = 0.25, CALM = -8, RISE = 0.4, SLICE = 3.5, FRAME = 1 / 30; // SLICE in ms, under the 4 a slice may take
+export const MS = 1500, FLIP = 4000, HOME = 12, SWAP = 200;
+const LOW = 0.25, CALM = -8, RISE = 0.4, NIGHT = 0.9, SLICE = 3.5, FRAME = 1 / 30; // SLICE in ms, under the 4 a slice may take
 const DIM = [27, 304]; // degrees: low before the light is behind a digit, and until it has left the last one
 
 const bez = (x1: number, y1: number, x2: number, y2: number) => (x: number) => {
@@ -70,11 +79,12 @@ const EASE = bez(0.35, 0, 0.15, 1);
 const reach = (min: number) => 18 + 6 * ((min * 0.618034) % 1); // degrees of swing: a little different each minute
 /** One slow cosine a minute. */
 const swing = (min: number, sec: number) => HOME - (reach(min) * (1 - Math.cos(2 * Math.PI * clamp((sec - MS / 1000) / (60 - MS / 1000))))) / 2;
-const turns = (S: LiveState, t: number) => t < MS && !S.calm;
+// Night writes a minute in one frame.
+const turns = (S: LiveState, t: number) => t < MS && !S.calm && !S.night;
 /** Where this turn ends: the swing's place at the second it finishes. HOME on time; a late one does not jump. */
 const landing = (S: LiveState, t: number) => swing(S.min, S.sec - t / 1000 + MS / 1000);
 export const lamp = (S: LiveState, t = Infinity) =>
-  S.calm ? CALM : turns(S, t) ? HOME + (landing(S, t) + 360 - HOME) * EASE(t / MS) : swing(S.min, S.sec);
+  S.night ? HOME : S.calm ? CALM : turns(S, t) ? HOME + (landing(S, t) + 360 - HOME) * EASE(t / MS) : swing(S.min, S.sec);
 /** The light's strength at `a` in a turn that ends at `top`. */
 export const shade = (a: number, top = HOME + 360) => 1 + (LOW - 1) * Math.min(smooth((a - HOME) / (DIM[0] - HOME)), 1 - smooth((a - DIM[1]) / (top - DIM[1])));
 /** A lamp that moves this fast smears: what the eye holds of the last 40 ms, as beams at most 3.5 degrees apart. */
@@ -94,13 +104,22 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
   /** Day, day's answer, night, night's answer. */
   const fans: ({ cv: HTMLCanvasElement; far: number } | null)[] = [null, null, null, null];
   let job: { i: number; gen: Generator<undefined, Fan> } | null = null;
-  /** The light comes up from dark once: when it began, in seconds of the day. */
-  let rise: number | "done" | null = null;
+  /** Each lamp (day, night) comes up from dark once: when it began, in seconds of the day. */
+  const rise: (number | "done" | null)[] = [null, null];
   /** What the canvas holds: everything but the light, the light, and when; null when it must be painted whole. */
   let held: { all: string; light: string; abs: number } | null = null;
 
   const missing = (S: LiveState) => (S.night ? [2, 3, 0, 1] : [0, 1, 2, 3]).find((i) => !fans[i]);
-  const whole = () => !!(fans[0] && fans[1]);
+  const whole = (k: number) => !!(fans[2 * k] && fans[2 * k + 1]);
+  /** How far lamp `k` has come up; nothing until its pair is whole. In calm the light is simply there. */
+  function up(k: number, S: LiveState, abs: number) {
+    if (!whole(k)) return 0;
+    const from = (rise[k] ??= abs);
+    if (S.calm || from === "done") return 1;
+    const for_ = (abs - from + DAY) % DAY;
+    // A clock set back ends it.
+    return for_ > DAY / 2 ? 1 : smooth(for_ / RISE);
+  }
 
   function prep(S: LiveState) {
     const i = job?.i ?? missing(S);
@@ -127,19 +146,19 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
   /** ms until the next picture or slice. */
   function next(S: LiveState) {
     if (missing(S) !== undefined) return 16;
-    if (rise !== "done") return 1000 * FRAME;
+    if (rise[+S.night] !== "done") return 1000 * FRAME;
     // A late update leaves the second at 60: wait for it rather than spin.
     const left = S.sec >= 60 ? 1000 : (60 - S.sec) * 1000 + 2;
     // Still: the driver then repaints new weather at once.
-    if (S.calm) return Infinity;
+    if (S.calm || S.night) return Infinity;
     const a = swing(S.min, S.sec);
     let ms = 66;
     while (ms < 1000 && Math.abs(swing(S.min, S.sec + ms / 1000) - a) < 0.08) ms += 10;
     return Math.min(ms, 1000, left);
   }
 
-  function shed(g: CanvasRenderingContext2D, a: number, back: 0 | 1, power: number) {
-    const f = fans[back];
+  function shed(g: CanvasRenderingContext2D, a: number, k: number, back: 0 | 1, power: number) {
+    const f = fans[2 * k + back];
     if (!f || power <= 0) return;
     g.save();
     g.translate(CX, CY);
@@ -151,27 +170,35 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
   }
 
   function draw(g: CanvasRenderingContext2D, S: LiveState, t = Infinity, P: LiveState | null = null) {
-    const moving = !!P && turns(S, t), abs = S.min * 60 + S.sec, line = words(S), v = S.view;
-    const row = moving && t < SWAP ? P : S;
-    const all = [row.h, row.m, line.s, S.calm, v, g.canvas.width, g.canvas.height, moving ? "turn" : ""].join();
+    const flip = !!P && !S.calm && P.night !== S.night && t < FLIP, moving = flip || (!!P && turns(S, t));
+    const abs = S.min * 60 + S.sec, line = words(S), v = S.view;
+    // A flip shows its new time from the first frame.
+    const row = moving && !flip && t < SWAP ? P! : S;
+    const all = [row.h, row.m, line.s, S.calm, S.night, v, g.canvas.width, g.canvas.height, moving ? "change" : ""].join();
     const full = moving || held?.all !== all;
 
-    let up = 0;
-    if (whole()) {
-      if (rise === null) rise = abs;
-      // A clock set back ends it.
-      // In calm the light is simply there.
-      up = S.calm || rise === "done" ? 1 : (abs - rise + DAY) % DAY;
-      up = up > DAY / 2 ? 1 : smooth(up / RISE);
+    /** How far into the night the colours and the lamps are. */
+    const n = flip ? (S.night ? smooth(t / FLIP) : 1 - smooth(t / FLIP)) : +S.night;
+    let a: number, at: { at: number[]; mid: number };
+    if (flip) {
+      // The flip is its own fade for a pair that is whole; an unbaked one rises after it.
+      if (whole(+S.night)) rise[+S.night] = "done";
+      const swung = lamp({ ...S, night: false });
+      a = swung + (HOME - swung) * n;
+      at = { at: [a], mid: a };
+    } else {
+      a = lamp(S, t);
+      at = beams(S, t);
     }
-    const a = lamp(S, t), at = beams(S, t);
-    const power = up * (moving ? shade(a, landing(S, t) + 360) ** (1 / 2.2) : 1);
-    const light = power ? `${a.toFixed(2)},${power.toFixed(3)}` : "dark";
+    const ups = [n < 1 ? up(0, S, abs) : 0, n > 0 ? up(1, S, abs) : 0];
+    const dim = moving && !flip ? shade(a, landing(S, t) + 360) ** (1 / 2.2) : 1;
+    const power = [ups[0] * (1 - n) * dim, ups[1] * n * NIGHT];
+    const light = power[0] || power[1] ? `${a.toFixed(2)},${power[0].toFixed(3)},${power[1].toFixed(3)}` : "dark";
     // Bake slices wake the clock every 16 ms: the light itself moves at 30 a second at most.
     const same = !full && held!.light === light;
     if (!same && !full && Math.abs(abs - held!.abs) < FRAME * 0.9) return;
     // Only once the whole light is on the canvas.
-    if (up === 1) rise = "done";
+    if (ups[+S.night] === 1) rise[+S.night] = "done";
     if (same) return;
     held = { all, light, abs };
 
@@ -179,12 +206,13 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
     const lit = (x: number, y: number, w: number, h: number, backs: (0 | 1)[]) => {
       g.fillStyle = INK.black;
       g.fillRect(x, y, w, h);
-      for (const back of backs) {
-        // The faint answer is too soft to need the smear.
-        if (back) shed(g, at.mid, 1, power);
-        else for (const b of at.at) shed(g, b, 0, power / at.at.length);
-      }
-      g.fillStyle = INK.hub;
+      for (const k of [0, 1])
+        for (const back of backs) {
+          // The faint answer is too soft to need the smear.
+          if (back) shed(g, at.mid, k, 1, power[k]);
+          else for (const b of at.at) shed(g, b, k, 0, power[k] / at.at.length);
+        }
+      g.fillStyle = ink("hub", n);
       g.beginPath();
       g.arc(CX, CY, IN, 0, 7);
       g.fill();
@@ -204,16 +232,17 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
     }
     g.save();
     lit(v[0], v[1], v[2] - v[0], v[3] - v[1], [0, 1]);
-    g.fillStyle = INK.acid;
+    g.fillStyle = ink("ground", n);
     g.beginPath();
     g.rect(v[0] - 9, v[1] - 9, v[2] - v[0] + 18, v[3] - v[1] + 18);
     g.moveTo(CX + R, CY);
     g.arc(CX, CY, R, 0, 7);
     g.fill("evenodd");
+    g.fillStyle = ink("hole", n);
     g.beginPath();
     g.arc(CX, CY, HOLE, 0, 7);
     g.fill();
-    g.fillStyle = g.strokeStyle = INK.type;
+    g.fillStyle = g.strokeStyle = ink("type", n);
     g.lineWidth = 9;
     g.lineJoin = "round";
     for (const e of plan(row.h, row.m)) {
@@ -224,6 +253,7 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
       g.stroke(p);
       g.restore();
     }
+    g.fillStyle = ink("text", n);
     g.translate(RIGHT - line.w, LINE);
     let last = 0;
     for (const [c, x] of line.d) {
@@ -237,7 +267,7 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
   /** Back after a sheet, the board, a hidden screen or a new size: paint it all, the light at once. The bake goes on. */
   function wake() {
     held = null;
-    if (whole()) rise = "done";
+    for (const k of [0, 1]) if (whole(k)) rise[k] = "done";
   }
 
   function free() {
@@ -249,8 +279,8 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
 
   return {
     draw, prep, next, wake, free, digitBox,
-    // A turn writes a new minute only: a night flip within one does not move the lamp.
-    span: (S: LiveState, P: LiveState) => (S.calm || S.min === P.min ? 0 : MS),
+    // A night flip is a change of its own, new minute or not; else a turn writes a new minute, by day only.
+    span: (S: LiveState, P: LiveState) => (S.calm ? 0 : S.night !== P.night ? FLIP : S.night || S.min === P.min ? 0 : MS),
     /** What is held, for the tests. */
     held: () => ({ fans: fans.filter(Boolean).length, baking: !!job, bytes: fans.reduce((n, f) => n + (f ? f.cv.width * f.cv.height * 4 : 0), 0) }),
   } satisfies LiveSpec & { held(): object };
