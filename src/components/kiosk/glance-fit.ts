@@ -13,6 +13,11 @@ export function fitChips(widths: number[], limit: number, gap: number, moreW: nu
   return k;
 }
 
+/** The width a row starting at `boxLeft` has before the centred now-playing pill, `gap` short of it. */
+export function limitBesidePill(vw: number, pillW: number, boxLeft: number, gap: number): number {
+  return vw / 2 - pillW / 2 - gap - boxLeft;
+}
+
 /** How many of the lights folded into the "+n" chip (every light past the first `k`) are on. */
 export function foldedOn(lights: { on: boolean }[], k: number): number {
   return lights.slice(k).filter((l) => l.on).length;

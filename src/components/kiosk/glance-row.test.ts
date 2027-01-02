@@ -39,7 +39,8 @@ test("Glance cluster: keeps today's offsets and lifts above the pill at every wi
 
 test("Alert and downloads cluster lifts with the pill too", () => {
   assert.match(surface(), new RegExp(LIFT));
-  assert.match(surface(), /data-lifted=\{npOn \|\| undefined\}/);
+  // W1b: a picture clock keeps the row down (wild/ledge.test.ts), so the pin names the scene.
+  assert.match(surface(), /data-lifted=\{\(npOn && !sceneUp\) \|\| undefined\}/);
 });
 
 test("Glance column reserves the pill's row only while it shows", () => {
