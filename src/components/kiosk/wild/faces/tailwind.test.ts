@@ -110,10 +110,13 @@ describe("baking ahead", () => {
   it("waits for the quiet half, bakes one row a call, then only waits to be updated", () => {
     const { w, draw } = wall();
     draw(last);
-    assert.deepEqual([w.next(last), w.next({ ...last, sec: 10 }), w.next({ ...last, sec: 31 })], [30_000, 20_000, 100]);
+    assert.deepEqual([w.next(last), w.next({ ...last, sec: 10 }), w.next({ ...last, sec: 31 })], [30_000, 20_000, 1000]);
     draw({ ...last, sec: 31 });
+    w.prep({ ...last, sec: 29 });
+    assert.deepEqual(keys(w), ["12 h day", "59 m day"], "painting, or the first half, bakes nothing ahead");
+    w.prep({ ...last, sec: 31 });
     assert.deepEqual(keys(w), ["1 h day", "12 h day", "59 m day"]);
-    draw({ ...last, sec: 31 });
+    w.prep({ ...last, sec: 32 });
     assert.deepEqual(keys(w), ["00 m day", "1 h day", "12 h day", "59 m day"]);
     assert.equal(w.next({ ...last, sec: 0 }), Infinity);
   });
@@ -121,15 +124,21 @@ describe("baking ahead", () => {
     const { w, draw } = wall();
     const late = state({ h: "11", m: "59", min: 1439, sec: 40, night: true });
     draw(late);
-    draw(late);
-    draw(late);
+    w.prep(late);
+    w.prep(late);
     assert.deepEqual(keys(w), ["00 m night", "11 h night", "12 h night", "59 m night"]);
     const mid = wall();
     mid.draw(state({ sec: 40 }));
-    mid.draw(state({ sec: 40 }));
+    mid.w.prep(state({ sec: 40 }));
+    mid.w.prep(state({ sec: 41 }));
     assert.deepEqual(keys(mid.w), ["08 m day", "09 m day", "10 h day"]);
   });
-  it("paints the whole picture on a baking call, so new weather is never late", () => {
+  it("waits a second after any paint, so closing the board never bakes", () => {
+    const { w } = wall();
+    assert.equal(w.next(state({ sec: 29.9 })), 1000);
+    assert.equal(w.next(state({ sec: 45 })), 1000);
+  });
+  it("paints the whole picture before a baking call, so new weather is never late", () => {
     const { draw } = wall();
     draw(state({ sec: 10 }));
     const c = draw(state({ sec: 31, temp: "25°" }));
@@ -155,10 +164,10 @@ describe("baking ahead", () => {
         assert.ok(w.held().length <= 4, w.held().join(" / "));
         return dom.made.length;
       };
-      const P = state({ h: "9", m: "59", min: 599, sec: 31 }), S = state({ h: "10", m: "00", min: 600 });
+      const P = state({ h: "9", m: "59", min: 599, sec: 31, view: [view.x0, view.y0, view.x1, view.y1] }), S = state({ h: "10", m: "00", min: 600 });
       at(P);
-      at(P);
-      at(P);
+      w.prep(P);
+      w.prep(P);
       // Both of the next rows were baked ahead, so the change makes no sheet.
       const before = dom.made.length;
       at(S, 0, P);
@@ -183,6 +192,36 @@ describe("baking ahead", () => {
 });
 
 describe("the face in the slot", () => {
+  it("bakes nothing in the picture that returns from the board, and one row a second later", (ctx) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const G = globalThis as { Path2D?: unknown }, was = G.Path2D;
+    G.Path2D = class {};
+    ctx.after(() => {
+      mock.timers.reset();
+      G.Path2D = was;
+    });
+    const dom = standInDom();
+    let time = 0;
+    const mounted = tailwindFace.mount({
+      root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document,
+      raf: () => 1, caf: () => {}, now: () => time, onFail: () => assert.fail("the face gave up"),
+    });
+    const day = (sec: number) => ({
+      h: "10", m: "08", per: "AM", date: new Date(2027, 0, 2, 10, 8, sec), minute: 608,
+      dark: false, sun01: 0.5, elevation: 60, sky: "clear" as const, windy: false, temp: "24°", word: null,
+    });
+    const env = { vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false, night: false };
+    mounted.update(day(5), env);
+    mounted.update(day(6), { ...env, blocked: true });
+    time = 35_000;
+    const before = dom.made.length;
+    mounted.update(day(40), env);
+    mock.timers.tick(900);
+    assert.equal(dom.made.length, before, "baked during the return");
+    mock.timers.tick(200);
+    assert.ok(dom.made.length > before, "never baked ahead");
+    mounted.destroy();
+  });
   it("repaints whole after a minute, a resize, a hidden spell and a flip, survives a missed prep, and holds nothing after destroy", (ctx) => {
     mock.timers.enable({ apis: ["setTimeout"] });
     const G = globalThis as { Path2D?: unknown }, was = G.Path2D;

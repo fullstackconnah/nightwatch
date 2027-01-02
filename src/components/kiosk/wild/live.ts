@@ -26,6 +26,8 @@ export interface LiveSpec {
   span(S: LiveState, P: LiveState): number;
   /** ms until the next picture at rest; Infinity only when updated. */
   next(S: LiveState): number;
+  /** Work for a later picture, done only after one that `next` asked for: never in a change or a return from the board. */
+  prep?(S: LiveState): void;
   digitBox(day: SceneDay): Box;
   /** Fetches what this state needs drawn; null when it is held. The same promise while one load is running. */
   load?(S: LiveState): Promise<void> | null;
@@ -85,6 +87,7 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
       timer = undefined;
       guard(() => {
         paint();
+        spec.prep?.(S!);
         arm();
       });
     }, ms);
