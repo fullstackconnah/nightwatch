@@ -50,6 +50,8 @@ export interface FaceBase {
   digitBox(day: SceneDay): Box;
   /** Small text drawn on the canvas, kept free of rain rings. */
   wordsBox?: Box;
+  /** The scene's digits do not sit where the flat ones land: a return fades through, never both at once. */
+  apart?: true;
 }
 export interface WildFace extends FaceBase {
   ms: number;

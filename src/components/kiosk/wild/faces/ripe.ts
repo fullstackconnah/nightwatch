@@ -317,6 +317,7 @@ export function ripeFace(doc: Document = document, open: () => HTMLImageElement 
   const store = pictures(doc, open);
   return {
     adminInk: "#968564",
+    apart: true,
     flat,
     digitBox,
     async preload(month) {

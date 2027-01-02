@@ -300,4 +300,17 @@ describe("the travel, both ways (4)", () => {
     assert.match(host, /KIOSK_MOVE_MS - KIOSK_FADE_MS/);
     assert.match(host, /motion-reduce:!delay-0/);
   });
+  it("fades through on a return where the scene's digits are apart from the flat ones (Ripe)", () => {
+    assert.equal(ripeLive.apart, true);
+    for (const face of [blindsFace("Barlow"), heronFace("Barlow"), cursorFace("Mono")]) assert.ok(!("apart" in face));
+    const css = read("../../../app/kiosk/sunroom/surface.css");
+    const sel = '[data-kiosk-theme="sunroom"]:has([data-scene-return][data-scene-apart]) header[data-mode="glance"] > [data-wild-flat]';
+    const moving = css.indexOf(`${sel} {\n  transition: opacity ${KIOSK_FADE_MS / 2}ms ${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms;`);
+    const still = css.indexOf(`${sel} {\n    transition: none;`);
+    assert.ok(moving >= 0 && still > css.indexOf("@media (prefers-reduced-motion: reduce)", moving), `${moving} ${still}`);
+    const host = read("./host.tsx");
+    assert.match(host, /data-scene-apart=\{apart \? "" : undefined\}/);
+    assert.match(host, /KIOSK_MOVE_MS - KIOSK_FADE_MS \/ \(apart \? 2 : 1\)/);
+    assert.match(host, /transitionDuration: apart && on && beenAway\.current && !bare && !reduced \? `\$\{KIOSK_FADE_MS \/ 2\}ms` : undefined/);
+  });
 });
