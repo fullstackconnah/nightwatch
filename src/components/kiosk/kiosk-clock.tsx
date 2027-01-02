@@ -91,7 +91,8 @@ export const KioskClock = forwardRef<HTMLDivElement, { size: "glance" | "full"; 
     return () => clearTimeout(timer);
   }, [hasWild, full, sceneUp]);
   // Resting under a scene they sit on its digits. Woken at night there is no scene, so Upright rests.
-  const flat = wild && clock && (full || (!night && settled)) ? wild.face.flat(hh, mm) : null;
+  // A face that draws itself keeps its picture at night, so its numerals rest on it then too.
+  const flat = wild && clock && (full || (("mount" in wild.face || !night) && settled)) ? wild.face.flat(hh, mm) : null;
   const onScene = !!flat && !full;
   const fit = onScene && wild ? wild.engine.fitStage(wild.vw, wild.vh) : null;
   // The tick re-renders only this component, so the travel's stored rect is refreshed from here. Not on a size change:

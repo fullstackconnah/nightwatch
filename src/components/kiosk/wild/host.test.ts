@@ -240,8 +240,8 @@ describe("the resting view, sky and failure (H to L)", () => {
     assert.match(read("./host.tsx"), /update\(sceneDay\(Date\.now\(\), ok, minutes\)/);
   });
 
-  it("is mounted by the surface, told when the board or a modal is up", () => {
-    assert.match(read("../kiosk-surface.tsx"), /<KioskWildHost resting=\{!full\} blocked=\{suspended\} \/>/);
+  it("is told by the surface when the board or a modal is up", () => {
+    assert.match(read("../kiosk-surface.tsx"), /onView\?\.\(\{ resting: !full, blocked: suspended \}\)/);
   });
   it("keeps Upright's markup for the travel while ?face= applies", () => {
     assert.match(read("../kiosk-clock-face.tsx"), /sunroom && !wild && stored !== "upright"/);

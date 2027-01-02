@@ -259,3 +259,83 @@ describe("destroy", () => {
     assert.equal(r.freed(), 1);
   });
 });
+
+describe("the night flip", () => {
+  // Faces as Heron and Cursor: a 4 s fade when night flips, a 1.45 s change for a day minute.
+  const face = { span: (S: LiveState, P: LiveState) => (S.calm ? 0 : S.night !== P.night ? 4000 : S.night ? 0 : 1450), next: () => 60_000 };
+  const night = env({ night: true });
+  const flip = (e: Partial<SceneEnv> = {}) => {
+    const r = rig(face);
+    r.scene.update(day(608), env());
+    r.scene.update(day(608), { ...night, ...e });
+    return r;
+  };
+  const state = (r: ReturnType<typeof rig>) => r.dom.root.dataset.sceneState;
+
+  it("runs one 4 s change, then rests until the face's own next tick", () => {
+    const r = flip();
+    assert.equal(state(r), "changing");
+    r.run(3900);
+    assert.equal(state(r), "changing");
+    r.run(200);
+    assert.equal(state(r), "still");
+    r.run(100);
+    assert.equal(r.frames(), 0);
+  });
+  it("lets a running minute change end first, then fades, with no other update", () => {
+    const r = rig(face);
+    r.scene.update(day(608), env());
+    r.scene.update(day(609), env());
+    r.run(200);
+    r.scene.update(day(609), night);
+    assert.equal(r.last().state.night, false, "the strike is not cut");
+    r.run(1300);
+    assert.deepEqual([state(r), r.last().state.night, r.last().from], ["changing", true, "09"]);
+    r.run(4100);
+    assert.deepEqual([state(r), r.last().t, r.last().state.night], ["still", Infinity, true]);
+  });
+  it("lets a minute land inside the fade, at night and at dawn", () => {
+    for (const to of [true, false]) {
+      const r = rig(face);
+      r.scene.update(day(608), env({ night: !to }));
+      r.scene.update(day(608), env({ night: to }));
+      r.run(1000);
+      r.scene.update(day(609), env({ night: to }));
+      r.run(16);
+      assert.equal(state(r), "changing");
+      assert.deepEqual([r.last().m, r.last().state.night], ["09", to]);
+      assert.ok(r.last().t > 900 && r.last().t < 1100, `the fade runs on: ${r.last().t}`);
+    }
+  });
+  it("swaps once under reduced motion, under a sheet, and out of hidden", () => {
+    for (const e of [{ reduced: true }, { blocked: true }]) {
+      const r = flip(e);
+      assert.deepEqual([state(r), r.drawn.length, r.last().state.night], ["still", 2, true]);
+    }
+    const r = flip({ hidden: true });
+    assert.equal(r.drawn.length, 1);
+    r.scene.update(day(608), night);
+    assert.deepEqual([state(r), r.drawn.length, r.last().state.night], ["still", 2, true]);
+  });
+  it("swaps when a sheet was open at the flip", () => {
+    const r = rig(face);
+    r.scene.update(day(608), env({ blocked: true }));
+    r.scene.update(day(608), night);
+    assert.deepEqual([state(r), r.last().state.night], ["still", true]);
+  });
+  it("stays in the night form through a wake and back to rest, with no second fade", () => {
+    const r = rig(face);
+    r.scene.update(day(1380), night);
+    r.scene.update(day(1380), { ...night, blocked: true });
+    r.scene.update(day(1381), { ...night, blocked: true });
+    r.scene.update(day(1381), night);
+    assert.equal(state(r), "still");
+    assert.ok(r.drawn.every((d) => d.state.night), "no day colour in any frame");
+    assert.equal(r.last().m, "01");
+  });
+  it("draws the night form first when opened at night", () => {
+    const r = rig(face);
+    r.scene.update(day(1380), night);
+    assert.deepEqual([state(r), r.drawn.length, r.last().state.night], ["still", 1, true]);
+  });
+});

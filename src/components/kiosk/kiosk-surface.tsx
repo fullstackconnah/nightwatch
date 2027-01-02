@@ -26,7 +26,7 @@
    live in the same file, rather than threading a mode value down through
    props just to hand it back up on every interaction. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Minimize2, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useFreshness, useKioskHealth } from "@/lib/kiosk-client";
@@ -64,7 +64,7 @@ import { KioskListButton } from "@/components/kiosk/kiosk-list";
 import { KioskStatusStripExtras } from "@/components/kiosk/kiosk-status-strip";
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
-import { KioskWildHost } from "@/components/kiosk/wild/host";
+import { AT_REST, type SceneView } from "@/components/kiosk/wild/host";
 import { useSceneUp } from "@/components/kiosk/wild/state";
 import { runningHidden } from "@/lib/sunroom-controls";
 import { tempHue, type TempHue } from "@/lib/temp-hue";
@@ -531,7 +531,10 @@ export function KioskSurface({
   initialMode,
   onDoorbellClick,
   onListClick,
+  onView,
 }: {
+  /** Tells the page, before paint, what the picture clock behind the glass needs to know. */
+  onView?: (view: SceneView) => void;
   period: KioskPeriod;
   layout: KioskLayoutChoice;
   onLayoutChange: (next: KioskLayoutChoice) => void;
@@ -584,6 +587,11 @@ export function KioskSurface({
   // the other half of the reported jitter). `outgoingMode`/`incomingVisible`
   // below handle only the fade, not what's in flow.
   const full = mode === "full";
+  // A layout effect, so the scene starts to fade in the same frame as a tap; the board going puts it back at rest.
+  useLayoutEffect(() => {
+    onView?.({ resting: !full, blocked: suspended });
+    return () => onView?.(AT_REST);
+  }, [full, suspended, onView]);
   const fullIsOutgoing = outgoingMode === "full";
   const glanceIsOutgoing = outgoingMode === "glance";
   const fullMounted = full || fullIsOutgoing;
@@ -682,9 +690,6 @@ export function KioskSurface({
           shared header. Self-fetching, renders null when idle, stops its own
           pointer propagation. */}
       {!full && <KioskNowPlaying onVisibleChange={setNpOn} />}
-
-      {/* The picture clock behind the glass (?face=): renders nothing without one. */}
-      <KioskWildHost resting={!full} blocked={suspended} />
 
       {/* THE shared container — same clock/temp/forecast/server-line nodes
           in both modes, only the wrapping classes (and the full-only extras

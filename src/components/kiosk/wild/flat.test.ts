@@ -253,8 +253,8 @@ describe("the travel, both ways (4)", () => {
     assert.match(clock, /data-rain-zone=\{!full && sceneUp \? undefined : "clock"\}/);
     assert.match(clock, /useState\(full \|\| !!wild\)/);
     assert.match(clock, /setTimeout\(\(\) => setSettled\(true\), KIOSK_MOVE_MS\)/);
-    assert.match(clock, /full \|\| \(!night && settled\)/);
-    assert.match(read("./host.tsx"), /transitionDelay: on && beenAway\.current \?/);
+    assert.match(clock, /full \|\| \(\("mount" in wild\.face \|\| !night\) && settled\)/);
+    assert.match(read("./host.tsx"), /transitionDelay: on && beenAway\.current && !bare \?/);
   });
   it("fades out at once, and comes back after the travel", () => {
     const css = read("../../../app/kiosk/sunroom/surface.css");

@@ -18,7 +18,7 @@
    and an unreachable read that still has a last-known-good payload keeps
    showing it with a tiny stale tag rather than blanking. */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { todayOneLine } from "@/lib/sunroom-controls";
 import { useSearchParams } from "next/navigation";
@@ -110,7 +110,12 @@ export function useKioskPeriod(): KioskPeriod {
     const tick = () => setPeriod(computePeriod(new Date()));
     tick();
     const id = setInterval(tick, PERIOD_RECOMPUTE_MS);
-    return () => clearInterval(id);
+    // Back from hidden across 22:00 or 5:00, the right form shows at once.
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [override]);
 
   return period;
@@ -629,6 +634,8 @@ export function KioskNightOverlay({
       <button
         type="button"
         data-sr-admin
+        // Used only over a night picture (surface.css).
+        style={wild && "adminInk" in wild.face ? ({ "--scene-admin": wild.face.adminInk } as CSSProperties) : undefined}
         onClick={(e) => {
           e.stopPropagation();
           onAdminClick(e.currentTarget.getBoundingClientRect());

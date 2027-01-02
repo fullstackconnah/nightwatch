@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { KioskSurface } from "@/components/kiosk/kiosk-surface";
+import { AT_REST, KioskWildHost } from "@/components/kiosk/wild/host";
 import { KioskNightOverlay, useKioskPeriod } from "@/components/kiosk/kiosk-display";
 import { KioskListSheet } from "@/components/kiosk/kiosk-list";
 import { KioskPinPad } from "@/components/kiosk/kiosk-pin-pad";
@@ -145,6 +146,7 @@ function KioskPageInner() {
     if (expiresAt !== null && now >= expiresAt) setExpiresAt(null);
   }, [now, expiresAt]);
 
+  const [view, setView] = useState(AT_REST);
   const isNight = period === "night";
   const showNightOverlay = isNight && !elevated && !nightWoken;
   // Night has no display-band design of its own — the calm overlay below *is*
@@ -270,6 +272,15 @@ function KioskPageInner() {
           h2/h3 elsewhere) hangs off of. */}
       <h1 className="sr-only">nightwatch kiosk</h1>
 
+      {/* The picture clock behind the glass (?face=): renders nothing without one. Here, above the overlay and the
+          board, so one canvas lives through 22:00 and 5:00. */}
+      <KioskWildHost
+        resting={showNightOverlay || view.resting}
+        blocked={view.blocked || (showNightOverlay && (pinOpen || doorbell.open))}
+        night={isNight}
+        bare={showNightOverlay}
+      />
+
       {showNightOverlay ? (
         <KioskNightOverlay onAdminClick={openPinPad} onWake={wakeNight} />
       ) : (
@@ -281,6 +292,7 @@ function KioskPageInner() {
         // every other mount rests in glance, per the contract.
         <KioskSurface
           period={displayPeriod}
+          onView={setView}
           layout={layout}
           onLayoutChange={chooseLayout}
           elevated={elevated}
