@@ -105,6 +105,11 @@ describe("digits and scenes (W2)", () => {
     assert.ok(picker().includes("Scenes need a wide screen. This one shows Upright."));
     assert.match(picker(), /useSceneScreen\(true\)/);
   });
+  it("the still has no percentage height: Safari up to 17 sizes the tile by the whole screen from it", () => {
+    const still = read("../../app/kiosk/sunroom/controls.css").match(/\.sr-tile-still \{[^}]*\}/)?.[0] ?? "";
+    assert.match(still, /height: auto;/);
+    assert.doesNotMatch(still, /height: \d+%/);
+  });
   it("2, 4 and 6 columns for scenes, the digits grid as before", () => {
     const css = read("../../app/kiosk/sunroom/controls.css");
     assert.match(css, /@media \(min-width: 640px\) \{[^@]*\.sr-tiles-scenes \{\s*grid-template-columns: repeat\(4,/);
