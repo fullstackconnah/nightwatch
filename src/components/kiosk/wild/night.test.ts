@@ -1,5 +1,6 @@
 // The live clocks at night: the exact colours, the screen's light worked out from what each face draws, and the fade.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fitStage } from "./engine.ts";
 import type { LiveState } from "./live.ts";
@@ -96,7 +97,7 @@ function raster(W: number, H: number) {
 const soilDoc = {
   createElement: () => {
     const el = {
-      width: 0, height: 0, data: new Uint8ClampedArray(0),
+      width: 0, height: 0, data: new Uint8ClampedArray(0) as Uint8ClampedArray,
       getContext: () => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: (p: { data: Uint8ClampedArray }) => void (el.data = p.data) }),
     };
     return el;
@@ -179,5 +180,39 @@ describe("the night fade", () => {
     run(4100);
     assert.equal(dom.root.dataset.sceneState, "still");
     heron.destroy();
+  });
+});
+
+// No DOM here, so the React wiring is pinned at its source; cap-night.mjs checks it in a browser.
+describe("the wiring", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const page = read("../../../app/kiosk/page.tsx"), host = read("./host.tsx"), surface = read("../kiosk-surface.tsx");
+  const overlay = read("../kiosk-display.tsx"), css = read("../../../app/kiosk/sunroom/surface.css");
+  it("holds one host on the page, outside the overlay and the board", () => {
+    assert.equal(page.match(/<KioskWildHost/g)?.length, 1);
+    assert.doesNotMatch(surface, /<KioskWildHost/);
+    assert.ok(page.indexOf("<KioskWildHost") < page.indexOf("{showNightOverlay ? ("), "a fixed slot, so the canvas never remounts");
+    assert.match(page, /resting=\{showNightOverlay \|\| view\.resting\}/);
+    assert.match(page, /blocked=\{view\.blocked \|\| \(showNightOverlay && \(pinOpen \|\| doorbell\.open\)\)\}/);
+    assert.match(page, /night=\{isNight\}/);
+    assert.match(page, /bare=\{showNightOverlay\}/);
+  });
+  it("is told by the board before paint, and reset when the board goes", () => {
+    assert.match(surface, /useLayoutEffect\(\(\) => \{\n\s+onView\?\.\(\{ resting: !full, blocked: suspended \}\);\n\s+return \(\) => onView\?\.\(AT_REST\);/);
+  });
+  it("takes night from the page, and keeps only a clock that draws itself", () => {
+    assert.doesNotMatch(host, /useKioskNight/);
+    assert.match(host, /\(!props\.night \|\| \(!!entry && "mount" in entry\.face\)\)/);
+    assert.match(host, /blocked: blocked \|\| !resting, reduced, night/);
+    assert.match(host, /data-scene-night=\{on && night \? "" : undefined\}/);
+    assert.match(host, /on && beenAway\.current && !bare/);
+    assert.match(read("../kiosk-clock.tsx"), /"mount" in wild\.face \|\| !night/);
+  });
+  it("hides today's overlay words, the wash and the weather only under a night picture", () => {
+    const at = '[data-kiosk-theme="sunroom"]:has([data-scene-night])';
+    assert.ok(css.includes(`${at} :has(> [data-sr-night-clock]) > :not([data-sr-admin]) {\n  opacity: 0;\n}`), "opacity keeps the time spoken");
+    assert.ok(css.includes(`${at} [data-sr-admin] {\n  color: var(--sr-scene-admin);\n}`));
+    assert.ok(css.includes(`${at} .kiosk-leaks,\n${at} .kiosk-sr-weather {\n  display: none;\n}`));
+    assert.match(overlay, /"--sr-scene-admin": wild\.face\.adminInk/);
   });
 });

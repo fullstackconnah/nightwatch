@@ -193,6 +193,19 @@
 [data-kiosk-theme="sunroom"]:has([data-scene-leaving][data-scene-plain]) .kiosk-sr-weather {
   animation: sr-plate 180ms;
 }
+/* A picture clock keeps its picture at night. Over it the overlay says nothing twice (opacity, so the time stays
+   spoken), Admin takes the face's ink, and neither the wash nor the weather paints over the clock. */
+[data-kiosk-theme="sunroom"]:has([data-scene-night]) :has(> [data-sr-night-clock]) > :not([data-sr-admin]) {
+  opacity: 0;
+}
+[data-kiosk-theme="sunroom"]:has([data-scene-night]) [data-sr-admin] {
+  color: var(--sr-scene-admin);
+}
+[data-kiosk-theme="sunroom"]:has([data-scene-night]) .kiosk-leaks,
+[data-kiosk-theme="sunroom"]:has([data-scene-night]) .kiosk-sr-weather {
+  display: none;
+}
+
 /* The flat numerals lift out of the scene and land back on it: out they cross-fade at once, back they wait for the travel. */
 [data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat] {
   transition: opacity 180ms;

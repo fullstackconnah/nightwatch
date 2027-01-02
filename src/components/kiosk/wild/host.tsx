@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useWeatherView } from "@/components/kiosk/kiosk-display";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
-import { useKioskNight } from "@/lib/kiosk-activity";
 import { useWxParams } from "@/lib/kiosk-client";
 import { KIOSK_FADE_MS, KIOSK_MOVE_MS, usePrefersReducedMotion } from "@/lib/kiosk-motion";
 import { sceneDay, sceneFits, type SceneWeather } from "@/lib/kiosk-scene-day";
@@ -32,10 +31,15 @@ function useScreen(): Screen | null {
   return screen;
 }
 
-interface HostProps { resting: boolean; blocked: boolean }
+/** What the board tells the page: whether the resting view is up, and whether a modal is over it. */
+export interface SceneView { resting: boolean; blocked: boolean }
+export const AT_REST: SceneView = { resting: true, blocked: false };
+/** `bare`: the night overlay is the view, so nothing travels onto the picture. */
+interface HostProps extends SceneView { night: boolean; bare: boolean }
 type FaceId = NonNullable<ReturnType<typeof useWildChoice>>;
 
-/** `resting` is false while the board is up; `blocked` while a modal or the alert list is over the view. */
+/** `resting` is false while the board is up; `blocked` while a modal or the alert list is over the view.
+ *  `night` is the page's own period, the one the night overlay follows. */
 export function KioskWildHost(props: HostProps) {
   const id = useWildChoice();
   const sunroom = useKioskTheme() === "sunroom";
@@ -44,13 +48,18 @@ export function KioskWildHost(props: HostProps) {
 
 /** Mounted only when a face is asked for, so no other kiosk listens to the screen. */
 function Fitted(props: HostProps & { id: FaceId }) {
-  const night = useKioskNight();
   const screen = useScreen();
-  const wanted = !night && !!screen && sceneFits(screen.vw, screen.vh);
+  const entry = useSyncExternalStore(faces.subscribe, () => faces.get(props.id), () => undefined);
+  const fits = !!screen && sceneFits(screen.vw, screen.vh);
+  useEffect(() => {
+    if (fits) faces.load(props.id);
+  }, [fits, props.id]);
+  // At night only a face that drives itself stays up; a layered one unmounts, as does one not loaded yet.
+  const wanted = fits && (!props.night || (!!entry && "mount" in entry.face));
   return wanted ? <Scene screen={screen} {...props} /> : null;
 }
 
-function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; screen: Screen }) {
+function Scene({ id, screen, resting, blocked, night, bare }: HostProps & { id: FaceId; screen: Screen }) {
   const entry = useSyncExternalStore(faces.subscribe, () => faces.get(id), () => undefined);
   const ready = entry || null;
   const broken = entry === false;
@@ -68,8 +77,6 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
     faces.fail(id);
     setDrawn(false);
   };
-
-  useEffect(() => faces.load(id), [id]);
 
   useEffect(() => {
     if (!ready || broken || !root.current) return;
@@ -99,7 +106,7 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
   useEffect(() => {
     if (!scene.current || now === 0) return;
     // Date.now(), not the minute tick: after a hidden spell the tick can still hold the old minute.
-    scene.current.update(sceneDay(Date.now(), ok, minutes), { vw: screen.vw, vh: screen.vh, dpr: screen.dpr, hidden: screen.hidden, blocked: blocked || !resting, reduced });
+    scene.current.update(sceneDay(Date.now(), ok, minutes), { vw: screen.vw, vh: screen.vh, dpr: screen.dpr, hidden: screen.hidden, blocked: blocked || !resting, reduced, night });
     const next = scene.current?.box() ?? null;
     setDigits((was) => (String(was) === String(next) ? was : next));
     if (faces.get(id) !== false && !screen.hidden) setDrawn(true);
@@ -139,9 +146,10 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
         data-scene-return={on && beenAway.current ? "" : undefined}
         data-scene-leaving={!resting && wasOn.current ? "" : undefined}
         data-scene-plain={plain ? "" : undefined}
+        data-scene-night={on && night ? "" : undefined}
         className="pointer-events-none fixed inset-0 overflow-hidden transition-[opacity,visibility] duration-[180ms] motion-reduce:!delay-0 motion-reduce:duration-[120ms]"
         // Gone at once after its fade; back only as the numerals land on it.
-        style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on && beenAway.current ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms` : "0ms" }}
+        style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on && beenAway.current && !bare ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms` : "0ms" }}
       />
       {on && digits && <div aria-hidden data-rain-zone="clock" className="pointer-events-none fixed" style={zone(digits)} />}
       {on && ready?.face.wordsBox && <div aria-hidden data-rain-zone="words" className="pointer-events-none fixed" style={zone(ready.face.wordsBox, 8)} />}

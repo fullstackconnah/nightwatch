@@ -18,7 +18,7 @@
    and an unreachable read that still has a last-known-good payload keeps
    showing it with a tiny stale tag rather than blanking. */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { todayOneLine } from "@/lib/sunroom-controls";
 import { useSearchParams } from "next/navigation";
@@ -629,6 +629,8 @@ export function KioskNightOverlay({
       <button
         type="button"
         data-sr-admin
+        // Used only over a night picture (surface.css).
+        style={wild && "adminInk" in wild.face ? ({ "--sr-scene-admin": wild.face.adminInk } as CSSProperties) : undefined}
         onClick={(e) => {
           e.stopPropagation();
           onAdminClick(e.currentTarget.getBoundingClientRect());
