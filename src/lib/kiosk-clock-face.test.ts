@@ -12,6 +12,8 @@ import {
   faceSvgStyle,
   faceTailStyle,
   isWildFace,
+  KIOSK_CLOCK_FACE_NAMES,
+  KIOSK_CLOCK_FACES,
   readKioskClockFace,
   setKioskClockFace,
 } from "./kiosk-clock-face.ts";
@@ -190,5 +192,28 @@ describe("wild ids stay out of the drawn faces (W2)", () => {
   });
   it("never hands a picture clock to the font faces", () => {
     assert.equal(drawnFace(true, "blinds", true), null);
+  });
+});
+
+describe("Blinds can be picked and is stored like the others (W2)", () => {
+  beforeEach(() => {
+    data.clear();
+    storage.refuseRead = storage.refuseWrite = false;
+  });
+  it("joins the one list; Upright stays the default and reset clears it", () => {
+    assert.equal(KIOSK_CLOCK_FACES.at(-1), "blinds");
+    assert.equal(KIOSK_CLOCK_FACE_NAMES.blinds, "Blinds");
+    assert.equal(readKioskClockFace(), "upright");
+    setKioskClockFace("blinds");
+    assert.equal(readKioskClockFace(), "blinds");
+    clearKioskClockFace();
+    assert.equal(readKioskClockFace(), "upright");
+    assert.equal(data.size, 0);
+  });
+  it("old values and unknown ids read as before", () => {
+    for (const [stored, want] of [["lean", "lean"], ["glitter", "upright"], ["Blinds", "upright"], ["", "upright"]]) {
+      data.set("kiosk-clock-face", stored);
+      assert.equal(readKioskClockFace(), want, stored);
+    }
   });
 });
