@@ -258,6 +258,34 @@
   justify-content: space-between;
   white-space: nowrap;
 }
+/* Scenes: stills, so wider tiles with a picture. The pill would cut it, so these have a corner, and the picture the inner one. */
+[data-kiosk-theme="sunroom"] button.sr-chip.sr-chip-tile.sr-scene-tile {
+  border-radius: var(--sr-radius-lg);
+}
+@media (min-width: 640px) {
+  [data-kiosk-theme="sunroom"] .sr-tiles-scenes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1180px) {
+  [data-kiosk-theme="sunroom"] .sr-tiles-scenes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+/* Keeps its shape while the still loads. */
+[data-kiosk-theme="sunroom"] .sr-tile-picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 320 / 222;
+  overflow: hidden;
+  border-radius: var(--sr-radius-md);
+}
+[data-kiosk-theme="sunroom"] .sr-tile-still {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 [data-kiosk-theme="sunroom"] .sr-pip {
   width: 14px;
   height: 14px;

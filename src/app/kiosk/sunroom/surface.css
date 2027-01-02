@@ -170,9 +170,50 @@
   transition: opacity 180ms;
 }
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > :nth-child(n + 3),
-[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer,
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sr-star {
   visibility: hidden;
+}
+/* The sky (a faint tint over the scene) fades with the scene. */
+[data-kiosk-theme="sunroom"] .kiosk-sky-layer {
+  transition: opacity 180ms;
+}
+[data-kiosk-theme="sunroom"]:has([data-scene="on"]) .kiosk-sky-layer {
+  opacity: 0;
+}
+/* The flat numerals lift out of the scene and land back on it: out they cross-fade at once, back they wait for the travel. */
+[data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat] {
+  transition: opacity 180ms;
+}
+/* Back from the board, the scene, the sky and the numerals all wait for the travel to land. */
+[data-kiosk-theme="sunroom"]:has([data-scene-return]) header[data-mode="glance"] > [data-wild-flat],
+[data-kiosk-theme="sunroom"]:has([data-scene-return]) .kiosk-sky-layer {
+  transition-delay: 240ms;
+}
+/* Leaving a scene, the board's still-empty header plate would cover the scene's digits, so the plate is redrawn behind
+   the header and arrives with the flat numerals. The way back needs none of it: the resting header has no plate. */
+[data-kiosk-theme="sunroom"]:has([data-scene-leaving]) header[data-mode="full"] {
+  background: transparent;
+  isolation: isolate;
+}
+[data-kiosk-theme="sunroom"]:has([data-scene-leaving]) header[data-mode="full"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-panel);
+  animation: sr-plate 180ms;
+}
+/* From lg up the header is sticky, which already holds the plate. */
+@media (max-width: 1023px) {
+  [data-kiosk-theme="sunroom"]:has([data-scene-leaving]) header[data-mode="full"] {
+    position: relative;
+  }
+}
+@keyframes sr-plate {
+  from {
+    opacity: 0;
+  }
 }
 /* Out of the layout, so the rain keeps nothing quiet around text that is not there. */
 [data-kiosk-theme="sunroom"]:has([data-scene="on"]) [data-glance-widget],
@@ -180,8 +221,17 @@
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > * {
+  [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > *,
+  [data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat],
+  [data-kiosk-theme="sunroom"] .kiosk-sky-layer {
     transition: opacity 120ms;
+  }
+  [data-kiosk-theme="sunroom"]:has([data-scene-return]) header[data-mode="glance"] > [data-wild-flat],
+  [data-kiosk-theme="sunroom"]:has([data-scene-return]) .kiosk-sky-layer {
+    transition-delay: 0s;
+  }
+  [data-kiosk-theme="sunroom"]:has([data-scene-leaving]) header[data-mode="full"]::before {
+    animation-duration: 120ms;
   }
 }
 
@@ -225,6 +275,10 @@
   color: var(--sr-key-ink);
 }
 [data-kiosk-theme="sunroom"] header[data-mode="full"] [data-hero="time"] {
+  color: var(--sr-board-clock-ink);
+}
+/* One ink for the whole travel. */
+[data-kiosk-theme="sunroom"] header [data-wild-flat] [data-hero="time"] {
   color: var(--sr-board-clock-ink);
 }
 [data-kiosk-theme="sunroom"] header[data-mode="full"] [data-hero="temp"] {

@@ -11,9 +11,9 @@ const weather = (over: Record<string, unknown> = {}, s: Record<string, unknown> 
   ({ status: "ok", current: { tempC: 31.4, code: "clear", label: "Clear", windKmh: 10, ...over }, sun: sun(s) }) as unknown as KioskWeatherOk;
 
 describe("ids (A)", () => {
-  it("keeps the wild faces out of the picker's list", () => {
+  it("puts every shipped wild face in the picker's one list", () => {
     assert.deepEqual([...WILD_FACES], ["blinds"]);
-    assert.ok(!(KIOSK_CLOCK_FACES as readonly string[]).includes("blinds"));
+    for (const id of WILD_FACES) assert.ok((KIOSK_CLOCK_FACES as readonly string[]).includes(id));
   });
   it("reads ?face= as a page override for wild ids only", () => {
     assert.equal(wildFaceOverride("?theme=sunroom&face=blinds"), "blinds");

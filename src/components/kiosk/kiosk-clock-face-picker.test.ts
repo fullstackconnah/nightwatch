@@ -25,9 +25,9 @@ describe("Upright's sample cells (C)", () => {
 });
 
 describe("the picker (A, B, D, E)", () => {
-  it("lists the six faces from KIOSK_CLOCK_FACES, in order, by name", () => {
-    assert.deepEqual(KIOSK_CLOCK_FACES.map((id) => KIOSK_CLOCK_FACE_NAMES[id]), ["Upright", "Lean", "Almanac", "Sunbeam", "Arc", "Stairs"]);
-    assert.match(picker(), /KIOSK_CLOCK_FACES\.map/);
+  it("lists the seven faces from KIOSK_CLOCK_FACES, in order, by name", () => {
+    assert.deepEqual(KIOSK_CLOCK_FACES.map((id) => KIOSK_CLOCK_FACE_NAMES[id]), ["Upright", "Lean", "Almanac", "Sunbeam", "Arc", "Stairs", "Blinds"]);
+    assert.match(picker(), /KIOSK_CLOCK_FACES\.filter/);
     assert.match(picker(), />\s*clock face\s*</);
     assert.ok(picker().includes("The resting clock shows the face in full. The small clock on the board can be a simpler version."));
   });
@@ -75,5 +75,40 @@ describe("the grid (H)", () => {
     assert.match(css, /@media \(min-width: 640px\) \{[^@]*repeat\(3,/);
     assert.match(css, /@media \(min-width: 1180px\) \{[^@]*repeat\(6,/);
     assert.match(css, /button\.sr-chip\.sr-chip-tile \{[^}]*flex-direction: column/);
+  });
+});
+
+describe("digits and scenes (W2)", () => {
+  it("two labelled groups, both derived from the one list", () => {
+    const p = picker();
+    assert.match(p, /KIOSK_CLOCK_FACES\.filter\(\(id\) => !isWildFace\(id\)\)/);
+    assert.match(p, /KIOSK_CLOCK_FACES\.flatMap\(/);
+    assert.equal(p.match(/role="group" aria-labelledby=\{/g)?.length, 2);
+    assert.match(p, />\s*digits\s*</);
+    assert.match(p, />\s*scenes\s*</);
+  });
+  it("a still for a sample, never the live scene", () => {
+    const p = picker();
+    assert.match(p, /\/kiosk-still-\$\{id\}\.webp/);
+    assert.doesNotMatch(p, /faces\.load\(|KioskWildHost|createScene/);
+  });
+  it("says No picture, keeps the tile working", () => {
+    assert.match(picker(), /onError=\{/);
+    assert.ok(picker().includes("No picture"));
+  });
+  it("says Couldn't load when the face failed, and a tap tries again, chosen or not", () => {
+    const p = picker();
+    assert.match(p, /faces\.get\(id\)/);
+    assert.match(p, /onClickCapture=\{[^}]*faces\.retry\(id\)/);
+  });
+  it("says a small screen shows Upright", () => {
+    assert.ok(picker().includes("Scenes need a wide screen. This one shows Upright."));
+    assert.match(picker(), /useSceneScreen\(true\)/);
+  });
+  it("2, 4 and 6 columns for scenes, the digits grid as before", () => {
+    const css = read("../../app/kiosk/sunroom/controls.css");
+    assert.match(css, /@media \(min-width: 640px\) \{[^@]*\.sr-tiles-scenes \{\s*grid-template-columns: repeat\(4,/);
+    assert.match(css, /@media \(min-width: 1180px\) \{[^@]*\.sr-tiles-scenes \{\s*grid-template-columns: repeat\(6,/);
+    assert.match(css, /aspect-ratio: 320 \/ 222/);
   });
 });

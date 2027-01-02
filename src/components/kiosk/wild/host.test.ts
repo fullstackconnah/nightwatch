@@ -23,6 +23,7 @@ function rig(over: Partial<WildFace> = {}) {
   const face: WildFace = {
     ms: 1300,
     digitBox: () => [0, 0, 1180, 700],
+    flat: () => ({ box: [0, 0, 1, 1], cap: 1, stroke: 1, glyphs: [], dots: [] }),
     layers: () => [
       { id: "wall", px: 2, fixed: true },
       { id: "digits", px: 2, box: [0, 0, 1180, 700] },
@@ -251,12 +252,21 @@ describe("the resting view, sky and failure (H to L)", () => {
     assert.match(s, /header\[data-mode="glance"\] > :nth-child\(n \+ 3\),[^{]*\{\s*visibility: hidden;/);
     assert.match(s, /\[data-glance-widget\],[^{]*\[data-bin-night="line"\] \{\s*display: none;/);
   });
+  it("fades the board's header plate in as a scene leaves, so its digits are not covered", () => {
+    assert.match(read("./host.tsx"), /data-scene-leaving=\{!resting && wasOn\.current \?/);
+    const s = css();
+    assert.match(s, /:has\(\[data-scene-leaving\]\) header\[data-mode="full"\] \{\s*background: transparent;/);
+    assert.match(s, /header\[data-mode="full"\]::before \{[^}]*animation: sr-plate 180ms;/);
+    assert.match(s, /@keyframes sr-plate \{\s*from \{\s*opacity: 0;/);
+    assert.match(s, /::before \{\s*animation-duration: 120ms;/);
+  });
   it("puts its own rain box in place of the clock's", () => {
-    assert.match(read("../kiosk-clock.tsx"), /data-rain-zone=\{sceneUp \? undefined : "clock"\}/);
+    assert.match(read("../kiosk-clock.tsx"), /data-rain-zone=\{!full && sceneUp \? undefined : "clock"\}/);
     assert.match(read("./host.tsx"), /data-rain-zone="clock"/);
   });
   it("hides stars and sky under a scene, and skips the dusk copy", () => {
-    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sky-layer,[^{]*\.kiosk-sr-star \{\s*visibility: hidden;/);
+    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sr-star \{\s*visibility: hidden;/);
+    assert.match(css(), /:has\(\[data-scene="on"\]\) \.kiosk-sky-layer \{\s*opacity: 0;\s*\}/);
     assert.match(read("../kiosk-sunroom.tsx"), /querySelector\('\[data-scene="on"\]'\)\) return null;/);
   });
   it("prints the last minute change under ?perf=1", () => {

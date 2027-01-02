@@ -2,7 +2,7 @@
  *  a cat sits on the sill. Ported from the lab's blinds.js; one new canvas set per minute change, none per frame. */
 import type { SceneDay } from "../../../../lib/kiosk-scene-day.ts";
 import { pickDate } from "../../../../lib/kiosk-scene-day.ts";
-import { STAGE_H, STAGE_W, type Box, type Layer, type View, type WildFace } from "../engine.ts";
+import { STAGE_H, STAGE_W, type Box, type FlatLayout, type Layer, type View, type WildFace } from "../engine.ts";
 import { pen, rng, row, SLAB } from "../kit.ts";
 
 const SX = 1.38, SY = 1.72, STROKE = 68, CY = 336, PITCH = 43, SILL = 722;
@@ -48,7 +48,18 @@ function light(d: SceneDay) {
   return { tilt, shadow: [d.dark ? 28 : 40 - 16 * d.sun01, 30] };
 }
 
-const digitRow = (d: SceneDay) => row(d.h, d.m, 262, 84, STAGE_W / 2 - 4, CY);
+const digitRow = (d: { h: string; m: string }) => row(d.h, d.m, 262, 84, STAGE_W / 2 - 4, CY);
+// 8 past digitBox each end: the mitres of the 4 reach that far.
+const flat = (h: string, m: string): FlatLayout => {
+  const r = digitRow({ h, m });
+  return {
+    box: [r.x0, CY - 325, r.w, 650],
+    cap: (300 + STROKE) * SY,
+    stroke: STROKE,
+    glyphs: r.cells.map((c) => ({ d: SLAB[Number(c.ch)], x: c.x, y: c.y, sx: SX, sy: SY })),
+    dots: [-104, 104].map((dy): Box => [r.colon - 37, CY + dy - 37, 74, 74]),
+  };
+};
 
 /** The numerals and the colon in the current stroke and fill. */
 function numerals(g: CanvasRenderingContext2D, d: SceneDay) {
@@ -274,6 +285,7 @@ const LAYERS: Layer[] = [
 export function blindsFace(font: string): WildFace {
   return {
     ms: 1300,
+    flat,
     layers: () => LAYERS,
     wordsBox: WORDS,
     digitBox: (d) => {

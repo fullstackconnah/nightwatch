@@ -2,25 +2,18 @@
 
 /** The picture clock behind the glass: `fixed`, at z -2 (under Sunroom's sky and weather), for the eyes only. The DOM
  *  clock stays the one a screen reader hears. The drawing is engine.ts; this holds React's inputs to it. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useWeatherView } from "@/components/kiosk/kiosk-display";
 import { useKioskTheme } from "@/components/kiosk/kiosk-theme";
 import { useKioskNight } from "@/lib/kiosk-activity";
 import { useWxParams } from "@/lib/kiosk-client";
-import { usePrefersReducedMotion } from "@/lib/kiosk-motion";
+import { KIOSK_FADE_MS, KIOSK_MOVE_MS, usePrefersReducedMotion } from "@/lib/kiosk-motion";
 import { sceneDay, sceneFits, type SceneWeather } from "@/lib/kiosk-scene-day";
 import { wxSunPinned } from "@/lib/kiosk-weather-fx";
 import { useSunroomClock } from "@/lib/kiosk/use-sunroom-sun";
 import { useNow } from "@/lib/use-now";
-import type { Box, WildFace } from "./engine";
-import { WILD_LOADERS } from "./index";
-import { setSceneStats, setSceneUp, useWildOverride } from "./state";
-
-// Module level, so a remount never flashes Upright and a failed face is not tried again.
-// shortcut: one face, so one slot; key both by id when W2 adds the next.
-// The engine comes with the face, so a kiosk without a scene never downloads it.
-let loaded: { face: WildFace; engine: typeof import("./engine") } | null = null;
-let failed = false;
+import type { Box } from "./engine";
+import { faces, setSceneStats, setSceneUp, useWildChoice } from "./state";
 
 interface Screen { vw: number; vh: number; dpr: number; hidden: boolean }
 
@@ -40,11 +33,11 @@ function useScreen(): Screen | null {
 }
 
 interface HostProps { resting: boolean; blocked: boolean }
-type FaceId = NonNullable<ReturnType<typeof useWildOverride>>;
+type FaceId = NonNullable<ReturnType<typeof useWildChoice>>;
 
 /** `resting` is false while the board is up; `blocked` while a modal or the alert list is over the view. */
 export function KioskWildHost(props: HostProps) {
-  const id = useWildOverride();
+  const id = useWildChoice();
   const sunroom = useKioskTheme() === "sunroom";
   return id && sunroom ? <Fitted id={id} {...props} /> : null;
 }
@@ -58,8 +51,9 @@ function Fitted(props: HostProps & { id: FaceId }) {
 }
 
 function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; screen: Screen }) {
-  const [ready, setReady] = useState(loaded);
-  const [broken, setBroken] = useState(failed);
+  const entry = useSyncExternalStore(faces.subscribe, () => faces.get(id), () => undefined);
+  const ready = entry || null;
+  const broken = entry === false;
   const [drawn, setDrawn] = useState(false);
   const [digits, setDigits] = useState<Box | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -71,17 +65,11 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
   const reduced = usePrefersReducedMotion();
 
   const fail = () => {
-    failed = true;
-    setBroken(true);
+    faces.fail(id);
     setDrawn(false);
   };
 
-  useEffect(() => {
-    if (ready || broken) return;
-    const font = getComputedStyle(root.current?.parentElement ?? document.body).fontFamily;
-    Promise.all([WILD_LOADERS[id](font), import("./engine")]).then(([face, engine]) => setReady((loaded = { face, engine })), fail);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one load per mount
-  }, [id, ready, broken]);
+  useEffect(() => faces.load(id), [id]);
 
   useEffect(() => {
     if (!ready || broken || !root.current) return;
@@ -115,10 +103,16 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
     scene.current.update(sceneDay(Date.now(), ok, minutes), { vw: screen.vw, vh: screen.vh, dpr: screen.dpr, hidden: screen.hidden, blocked: blocked || !resting, reduced });
     const next = scene.current?.box() ?? null;
     setDigits((was) => (String(was) === String(next) ? was : next));
-    if (!failed && !screen.hidden) setDrawn(true);
+    if (faces.get(id) !== false && !screen.hidden) setDrawn(true);
   });
 
   const on = drawn && !broken && resting;
+  // Only a return from the board waits for the numerals to land; the first showing cross-fades from Upright at once.
+  const beenAway = useRef(false);
+  if (!resting) beenAway.current = true;
+  // Stays true on the board only if a scene was up when it was left.
+  const wasOn = useRef(false);
+  if (resting) wasOn.current = on;
   useEffect(() => {
     setSceneUp(on);
     return () => setSceneUp(false);
@@ -133,8 +127,11 @@ function Scene({ id, screen, resting, blocked }: HostProps & { id: FaceId; scree
         ref={root}
         aria-hidden
         data-scene={on ? "on" : "off"}
-        className="pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-[180ms] motion-reduce:duration-[120ms]"
-        style={{ zIndex: -2, opacity: on ? 1 : 0 }}
+        data-scene-return={on && beenAway.current ? "" : undefined}
+        data-scene-leaving={!resting && wasOn.current ? "" : undefined}
+        className="pointer-events-none fixed inset-0 overflow-hidden transition-[opacity,visibility] duration-[180ms] motion-reduce:!delay-0 motion-reduce:duration-[120ms]"
+        // Gone at once after its fade; back only as the numerals land on it.
+        style={{ zIndex: -2, opacity: on ? 1 : 0, visibility: on ? "visible" : "hidden", transitionDelay: on && beenAway.current ? `${KIOSK_MOVE_MS - KIOSK_FADE_MS}ms` : "0ms" }}
       />
       {on && digits && <div aria-hidden data-rain-zone="clock" className="pointer-events-none fixed" style={zone(digits)} />}
       {on && ready?.face.wordsBox && <div aria-hidden data-rain-zone="words" className="pointer-events-none fixed" style={zone(ready.face.wordsBox, 8)} />}

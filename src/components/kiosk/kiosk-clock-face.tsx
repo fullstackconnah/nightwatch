@@ -13,6 +13,7 @@ import {
   faceLoads,
   faceSvgStyle,
   faceTailStyle,
+  isWildFace,
   readKioskClockFace,
   subscribeKioskClockFace,
   type DrawnClockFaceId,
@@ -77,7 +78,7 @@ export function useDrawnClockFace(sunroom: boolean): DrawnClockFaceId | null {
   const stored = useStoredClockFace();
   // A ?face= picture clock stands on Upright: its markup is what loads, fails and travels.
   const wild = useWildOverride();
-  const wanted = sunroom && !wild && stored !== "upright" ? stored : null;
+  const wanted = sunroom && !wild && stored !== "upright" && !isWildFace(stored) ? stored : null;
   const ready = useSyncExternalStore(subscribeLoaded, () => wanted !== null && loaded.get(wanted) === true, () => false);
   useEffect(() => {
     if (wanted) loadFace(wanted);

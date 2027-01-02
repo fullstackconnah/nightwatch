@@ -52,6 +52,7 @@ import { type WeatherViewStatus, weatherViewStatus } from "@/lib/kiosk/view-stat
 import { StaleTag } from "@/components/kiosk/kiosk-stale-tag";
 import { ClockDigits } from "@/components/kiosk/kiosk-clock";
 import { KioskClockFace, KioskClockFaceTail, useDrawnClockFace } from "@/components/kiosk/kiosk-clock-face";
+import { useWild } from "@/components/kiosk/wild/state";
 import { facePeriodStyle, faceRowStyle } from "@/lib/kiosk-clock-face";
 
 // color-mix against the live --color-ink-faint token, not a literal rgb: the
@@ -581,13 +582,23 @@ export function KioskNightOverlay({
   const night = date ? formatWallClock(date) : null;
   const sr = useKioskTheme() === "sunroom";
   const face = useDrawnClockFace(sr);
+  const wild = useWild(sr);
+  const [hh = "", mm = ""] = night?.time.split(":") ?? [];
+  const flat = wild && night ? wild.face.flat(hh, mm) : null;
 
   return (
     <div
       className="relative flex min-h-[70vh] flex-1 flex-col items-center justify-center gap-4"
       onPointerDown={onWake}
     >
-      {face && night ? (
+      {flat && wild && night ? (
+        <span data-sr-night-clock className="font-mono tabular-nums leading-none text-6xl md:text-8xl" style={wild.size.nightRow()}>
+          <wild.Flat id={wild.id} layout={flat} time={night.time} style={wild.size.nightSvg(flat)} />
+          <span data-sr-period className="ml-2 text-[0.32em] text-ink-dim">
+            {night.period}
+          </span>
+        </span>
+      ) : face && night ? (
         <span data-sr-night-clock className="font-mono tabular-nums leading-none text-6xl md:text-8xl" style={faceRowStyle(face, "night")}>
           <KioskClockFace face={face} form="night" time={night.time} />
           <span data-sr-period className="ml-2 text-[0.32em] text-ink-dim" style={facePeriodStyle(face, "night", night.time)}>
