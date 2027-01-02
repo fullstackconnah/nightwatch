@@ -1,10 +1,12 @@
 // Tailwind: a port of the accepted picture. These hold its change, its letters, its baked strips and its rest.
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
+import { pickDate } from "../../../../lib/kiosk-scene-day.ts";
 import { fitStage } from "../engine.ts";
 import { canvasRatio, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
-import { bake, scene, span, tailwindWall } from "./tailwind.ts";
+import { DIGITS, LETTERS } from "./tailwind-glyphs.ts";
+import { bake, scene, span, tailwindFace, tailwindWall } from "./tailwind.ts";
 
 standInPath2D();
 
@@ -178,4 +180,149 @@ describe("baking ahead", () => {
       w.free();
       assert.equal(dom.made.reduce((a, el) => a + el.width * el.height, 0), 0);
     });
+});
+
+describe("the face in the slot", () => {
+  it("repaints whole after a minute, a resize, a hidden spell and a flip, survives a missed prep, and holds nothing after destroy", (ctx) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const G = globalThis as { Path2D?: unknown }, was = G.Path2D;
+    // Keeps the outline, so a painted picture says which digits it holds.
+    G.Path2D = class {
+      d: string;
+      constructor(d: string) {
+        this.d = d;
+      }
+    };
+    ctx.after(() => {
+      mock.timers.reset();
+      G.Path2D = was;
+    });
+    for (const midChange of [false, true]) {
+      const dom = standInDom();
+      let queue: ((t: number) => void)[] = [], time = 0;
+      const mounted = tailwindFace.mount({
+        root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document,
+        raf: (cb) => queue.push(cb), caf: () => void (queue = []), now: () => time, onFail: () => assert.fail("the face gave up"),
+      });
+      const day = (m: number) => ({
+        h: "10", m: String(m % 60).padStart(2, "0"), per: "AM", date: new Date(2027, 0, 2, 10, m % 60), minute: 600 + m,
+        dark: false, sun01: 0.5, elevation: 60, sky: "clear" as const, windy: false, temp: "24°", word: null,
+      });
+      const env = { vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false, night: false };
+      const calls = () => dom.children[0].calls;
+      const run = (ms: number) => {
+        for (const end = time + ms; time < end && queue.length; ) {
+          time += 16;
+          queue.splice(0).forEach((cb) => cb(time));
+        }
+      };
+      /** The last picture on the canvas is a whole one, with these digits on it. */
+      const whole = (minute: string, what: string) => {
+        const all = calls(), from = all.findLastIndex((c) => c.name === "fillRect");
+        const pic = all.slice(all.slice(0, from).findLastIndex((c) => c.name === "save"));
+        assert.ok(from >= 0 && !pic.some((c) => c.name === "clip"), what + ": clipped");
+        const drawn = pic.filter((c) => c.name === "fill").map((c) => (c.args[0] as { d: string }).d);
+        for (const ch of "10" + minute) assert.ok(drawn.includes(DIGITS[ch].d), `${what}: no ${ch}`);
+        assert.ok(drawn.includes(LETTERS["S"].d), what + ": no date");
+      };
+      mounted.update(day(8), env);
+      whole("08", "first");
+      mounted.update(day(9), env);
+      run(300);
+      assert.ok(calls().some((c) => c.name === "clip"), "the change paints only the band");
+      if (!midChange) run(1500);
+      if (!midChange) whole("09", "minute");
+      mounted.update(day(9), { ...env, vw: 1024, vh: 768 });
+      whole("09", "resize");
+      mounted.update(day(10), { ...env, vw: 1024, vh: 768 });
+      run(midChange ? 300 : 1500);
+      mounted.update(day(10), { ...env, vw: 1024, vh: 768, hidden: true });
+      const parked = calls().length;
+      mounted.update(day(11), { ...env, vw: 1024, vh: 768, hidden: true });
+      assert.equal(calls().length, parked);
+      mounted.update(day(11), { ...env, vw: 1024, vh: 768 });
+      whole("11", "wake");
+      mounted.update(day(11), { ...env, vw: 1024, vh: 768, night: true });
+      run(midChange ? 2000 : 5000);
+      if (!midChange) {
+        whole("11", "flip");
+        // The bake timer never fires: the next minute is baked when it is needed.
+        mounted.update(day(12), { ...env, vw: 1024, vh: 768, night: true });
+        whole("12", "missed prep at night");
+        mounted.update(day(12), { ...env, vw: 1024, vh: 768 });
+        run(5000);
+        mounted.update(day(13), { ...env, vw: 1024, vh: 768 });
+        run(1500);
+        whole("13", "missed prep by day");
+        assert.equal(dom.root.dataset.sceneState, "still");
+      }
+      mounted.destroy();
+      assert.equal(dom.made.reduce((a, el) => a + el.width * el.height, 0), 0);
+      assert.equal(dom.children.length, 0);
+    }
+  });
+});
+
+describe("the letters", () => {
+  it("has one for every weekday, month, day and temperature from -20 to 50", () => {
+    const all = new Set<string>();
+    for (let d = 0; d < 366; d++) for (const ch of pickDate(new Date(2028, 0, 1 + d), () => true)) all.add(ch);
+    for (let t = -20; t <= 50; t++) for (const ch of `${String(t).replace("-", "\u2212")}°`) all.add(ch);
+    for (const ch of all) assert.ok(LETTERS[ch], `no letter ${ch}`);
+  });
+});
+
+describe("the ledge", () => {
+  const UP = Math.tan((5 * Math.PI) / 180);
+  /** Every y of an outline (absolute M, L, Q, Z only: every second number). */
+  const points = (d: string) => (d.match(/-?\d*\.?\d+/g) ?? []).map(Number).reduce<number[][]>((a, n, i) => (i % 2 ? a[a.length - 1].push(n) : a.push([n]), a), []);
+  const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+  /** Lowest ink of the text line and of any minute, in stage units, from where the picture puts them. */
+  const lowest = (night: boolean) => {
+    const { draw } = wall();
+    let text = 0, minute = 0;
+    const read = (s: LiveState) => {
+      const calls = draw(s);
+      // At night the wall is drawn smaller about y = 410.
+      const k = night ? (calls.find((c) => c.name === "scale")!.args[0] as number) : 1;
+      assert.equal(k, night ? 0.8 : 1);
+      return { calls, y: (y: number) => 410 + (y - 410) * k };
+    };
+    for (const week of WEEK)
+      for (const month of MONTHS)
+        for (const n of [2, 10, 23, 28, 30]) {
+          const date = `${week} ${n} ${month}`, temp = "\u221212°", line = date + "   " + temp;
+          const { calls, y } = read(state({ date, temp, night }));
+          const at = calls.filter((c) => c.name === "translate" && c.args[1] === 818).map((c) => c.args[0] as number);
+          assert.equal(at.length, line.length);
+          [...line].forEach((ch, i) => {
+            for (const [px, py] of points(LETTERS[ch].d)) text = Math.max(text, y(818 + py - UP * (at[i] + px)));
+          });
+        }
+    for (let m = 0; m < 60; m++) {
+      const mm = String(m).padStart(2, "0"), { calls, y } = read(state({ m: mm, night }));
+      // Each digit is set by a transform ending at its place on the baseline; the minutes' is 750.
+      const at = calls.filter((c) => c.name === "transform" && c.args[5] === 750).map((c) => c.args[4] as number);
+      assert.equal(at.length, 2);
+      at.forEach((x, i) => {
+        for (const [px, py] of points(DIGITS[mm[i]].d)) minute = Math.max(minute, y(750 + py - UP * (x + px)));
+      });
+    }
+    return [text, minute];
+  };
+
+  it("keeps the text line and the minutes 24 px clear of the buttons, by day and at night", () => {
+    const low = [lowest(false), lowest(true)];
+    for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
+      // The ledge is 56 px high, 16 px off the bottom, and may be full from side to side.
+      const top = vh - 72, { s } = fitStage(vw, vh);
+      low.forEach((ys, night) => {
+        const [text, minute] = ys.map((y) => top - y * s);
+        console.log(`# tailwind ledge ${vw}x${vh} ${night ? "night" : "day"}: text ${text.toFixed(1)} px, minute ${minute.toFixed(1)} px`);
+        assert.ok(text >= 24 && minute >= 24, String([text, minute]));
+      });
+    }
+  });
 });

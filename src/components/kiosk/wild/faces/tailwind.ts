@@ -1,7 +1,7 @@
 /** Tailwind: hours over minutes, each row trailing its own streak, the whole wall tipped up by 5 degrees. A port of the
  *  accepted picture, still at rest. Everything is laid out on a level sheet and tipped by the paint, so travel is along x. */
 import { liveScene, type LiveState } from "../live.ts";
-import type { Box, SceneIo } from "../engine.ts";
+import type { Box, FlatLayout, LiveFace, SceneIo } from "../engine.ts";
 import { DIGITS, KERN, LETTERS } from "./tailwind-glyphs.ts";
 
 const UP = Math.tan((5 * Math.PI) / 180), CAP = 292, TOP = 306, BAND = 318; // cap height; a row's band starts TOP above its baseline
@@ -302,7 +302,34 @@ export const digitBox = (day: { h: string; m: string }): Box => {
   return [x, y, Math.max(...boxes.map((b) => b[2])) - x, Math.max(...boxes.map((b) => b[3])) - y];
 };
 
+/** The flat colon: two dots as wide as the italic's stem, the upper one further right by the italic's slope. */
+const DOT = 38, DOTS_Y = [-196, -50], SLOPE = 0.228; // tan 9 degrees (Nunito Italic) and tan 4 (the lab's own)
+const dot = (cy: number) => {
+  const p = (i: number, r: number) => `${(DOT - SLOPE * cy + r * Math.cos((i * Math.PI) / 4)).toFixed(1)} ${(cy + r * Math.sin((i * Math.PI) / 4)).toFixed(1)}`;
+  return `M${p(0, DOT)}${Array.from({ length: 8 }, (_, i) => `Q${p(i + 0.5, DOT / Math.cos(Math.PI / 8))} ${p(i + 1, DOT)}`).join("")}Z`;
+};
+const COLON = { d: DOTS_Y.map(dot).join(""), x0: -SLOPE * DOTS_Y[1], x1: 2 * DOT - SLOPE * DOTS_Y[0] };
+
+/** One line on one baseline, in the lab's digit cells, no lean and no streak, centred on the day digits. */
+const flat = (h: string, m: string): FlatLayout => {
+  const colonAt = h.length * WIDE + 4, minutesAt = colonAt + 2 * DOT + 32;
+  const row = [
+    ...[...h].map((ch, i) => ({ ...DIGITS[ch], at: i * WIDE })),
+    { ...COLON, at: colonAt },
+    ...[...m].map((ch, i) => ({ ...DIGITS[ch], at: minutesAt + i * WIDE })),
+  ];
+  const first = row[0].at + row[0].x0, span = row.at(-1)!.at + row.at(-1)!.x1 - first;
+  const [bx, by, bw, bh] = digitBox({ h, m });
+  const k = Math.min(1, bw / span), cap = CAP * k, left = bx + (bw - span * k) / 2, top = by + (bh - cap) / 2;
+  // FlatClock's translate(-50 -150) is cancelled here.
+  const glyphs = row.map((g) => ({ d: g.d, x: left + (g.at - first + 50) * k, y: top + cap + 150 * k, sx: k, sy: k }));
+  return { box: [left, top, span * k, cap], cap, stroke: 0, filled: true, dots: [], glyphs };
+};
+
 export function tailwindMount(io: SceneIo) {
   const w = tailwindWall(io.doc);
   return liveScene(io, { draw: w.draw, span, next: w.next, digitBox, free: w.free });
 }
+
+/** The whole face: the scene, and the flat numerals the board and the picker use. */
+export const tailwindFace: LiveFace = { adminInk, apart: true, flat, digitBox, mount: tailwindMount };

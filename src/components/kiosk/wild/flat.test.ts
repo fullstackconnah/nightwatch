@@ -9,6 +9,7 @@ import { blindsFace } from "./faces/blinds.ts";
 import { heronFace } from "./faces/heron.ts";
 import { cursorFace } from "./faces/cursor.ts";
 import { ripeFace } from "./faces/ripe.ts";
+import { tailwindFace } from "./faces/tailwind.ts";
 import type { Box, FlatLayout } from "./engine.ts";
 import { boardRow, boardSvg, nightSvg, restingRoot, restingRow, restingSvg } from "./flat-layout.ts";
 
@@ -17,6 +18,7 @@ const heron = heronFace("Barlow").flat;
 const cursor = cursorFace("Mono").flat;
 const ripeLive = ripeFace({} as Document);
 const ripe = (h: string, m: string) => ripeLive.flat(h, m);
+const tailwind = tailwindFace.flat;
 const numbers = (s: string) => (s.match(/-?(\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
 type P = [number, number];
 
@@ -138,6 +140,34 @@ describe("Ripe's serif and grotesque numerals", () => {
     });
 });
 
+describe("Tailwind's italic numerals", () => {
+  /** The italic's slope: Nunito's 9 degrees and the lab's 4 more. */
+  const SLOPE = Math.tan((9 * Math.PI) / 180) + Math.tan((4 * Math.PI) / 180);
+  /** The same outline stood upright, so boxes can say whether two italic glyphs touch. */
+  const upright = (d: string) => d.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, x, y) => `${Number(x) + SLOPE * Number(y)} ${y}`);
+  for (const time of ["1:11", "10:08", "12:59", "2:34", "4:48", "5:06", "7:00"])
+    it(`${time}: filled outlines on one baseline, round colon on the slope, no overlap, ink-tight`, () => {
+      const [h, m] = time.split(":");
+      const l = tailwind(h, m);
+      assert.deepEqual([l.filled, l.stroke, l.dots, l.glyphs.length], [true, 0, [], time.length]);
+      const [x, y, w, ht] = l.box, u = l.cap / 292;
+      assert.equal(ht, l.cap);
+      const boxes = l.glyphs.map((g) => inked(g, 0));
+      // Ink-tight, so AM stands as far from the last digit as on Cursor. The glyph bounds count control points: 4 units.
+      assert.ok(Math.abs(boxes[0][0] - x) <= 4 * u && Math.abs(Math.max(...boxes.map((b) => b[0] + b[2])) - x - w) <= 4 * u);
+      const stood = l.glyphs.map((g) => inked({ ...g, d: upright(g.d) }, 0));
+      stood.forEach((a, i) => stood.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b), time)));
+      assert.equal(new Set(l.glyphs.filter((_, i) => i !== h.length).map((g) => g.y)).size, 1);
+      boxes.forEach(([, by, , bh], i) => {
+        if (i !== h.length) assert.ok(Math.abs(by - y) <= 6 * u && Math.abs(by + bh - y - ht) <= 6 * u, `${time} ${i}`);
+      });
+      const colon = l.glyphs[h.length];
+      const [low, high] = colon.d.split("Z").filter(Boolean).map((d) => inked({ ...colon, d: d + "Z" }, 0)).sort((a, b) => b[1] - a[1]);
+      for (const [, , dw, dh] of [low, high]) assert.ok(Math.abs(dw - dh) < 1 && Math.abs(dw - 76 * colon.sx) < 2, String([dw, dh]));
+      assert.ok(Math.abs(high[0] - low[0] - SLOPE * (low[1] - high[1])) < 1);
+    });
+});
+
 describe("the board form (2)", () => {
   it("40 px cap in the 56 px row, and 12:59 fits the row at 1024", () => {
     const l = flat("12", "59");
@@ -220,6 +250,12 @@ describe("the night form (3)", () => {
     console.log(`# ripe flat 12:58: ${ratio.toFixed(2)} of 1.90; board 12:59 ${boardSvg(ripe("12", "59")).width}, cursor ${boardSvg(cursor("12", "59")).width}, heron ${boardSvg(heron("12", "59")).width}`);
     assert.ok(ratio >= 0.6 && ratio <= 1, String(ratio));
   });
+  // Nunito Black italic is the heaviest face: 6% over the measured figure. Thinner digits would be a restyle.
+  it("Tailwind: 12:58 stays within 1.1 of Upright's measured 1.90", () => {
+    const ratio = filledArea(tailwind("12", "58")) / 1.9;
+    console.log(`# tailwind flat 12:58: ${ratio.toFixed(2)} of 1.90; board 12:59 ${boardSvg(tailwind("12", "59")).width}`);
+    assert.ok(ratio >= 0.6 && ratio <= 1.1, String(ratio));
+  });
   it("cap height as Upright's night clock, 0.705 em", () => {
     const l = flat("10", "08");
     assert.ok(Math.abs(parseFloat(String(nightSvg(l).height)) * (l.cap / l.box[3]) - 0.705) < 1e-6);
@@ -245,7 +281,7 @@ describe("the flat form is drawn on the board and at night", () => {
 
 describe("the travel, both ways (4)", () => {
   const px = (v: unknown) => parseFloat(String(v));
-  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")], ["ripe", ripeLive]] as const)
+  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")], ["ripe", ripeLive], ["tailwind", tailwindFace]] as const)
   for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
     it(`${name} ${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, (ctx) => {
       (globalThis as { window?: unknown }).window = { innerWidth: vw, innerHeight: vh, devicePixelRatio: 2 };
@@ -300,8 +336,8 @@ describe("the travel, both ways (4)", () => {
     assert.match(host, /KIOSK_MOVE_MS - KIOSK_FADE_MS/);
     assert.match(host, /motion-reduce:!delay-0/);
   });
-  it("fades through on a return where the scene's digits are apart from the flat ones (Ripe)", () => {
-    assert.equal(ripeLive.apart, true);
+  it("fades through on a return where the scene's digits are apart from the flat ones (Ripe, Tailwind)", () => {
+    assert.deepEqual([ripeLive.apart, tailwindFace.apart], [true, true]);
     for (const face of [blindsFace("Barlow"), heronFace("Barlow"), cursorFace("Mono")]) assert.ok(!("apart" in face));
     const css = read("../../../app/kiosk/sunroom/surface.css");
     const sel = '[data-kiosk-theme="sunroom"]:has([data-scene-return][data-scene-apart]) header[data-mode="glance"] > [data-wild-flat]';
