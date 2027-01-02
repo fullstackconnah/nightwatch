@@ -89,3 +89,14 @@ export function pickDate(date: Date, fits: (text: string) => boolean): string {
   const forms = [`${week} ${day} ${month}`, `${week.slice(0, 3)} ${day} ${month}`, `${week.slice(0, 3)} ${day} ${month.slice(0, 3)}`];
   return forms.find(fits) ?? forms[2];
 }
+
+type Feed = "loading" | "ready" | "ready-stale" | "unreachable-empty" | "unconfigured";
+
+/** The ledge's one line, first match wins: server trouble, bins tonight, old weather, briefing, headline; the two serious
+ *  ones join. A feed past its max age turns "unreachable-empty", which must still be said: a dead feed never looks healthy. */
+export function noteFor(s: { server: Feed; weather: Feed; bins: string | null; briefing: string | null; headline: string | null }): { text: string; trouble: boolean } | null {
+  const server = s.server === "unreachable-empty" ? "Server status unreachable" : s.server === "ready-stale" ? "Server status is old" : null;
+  const weather = s.weather === "unreachable-empty" ? "Weather is unreachable" : s.weather === "ready-stale" ? "Weather is old" : null;
+  const text = server ? [server, weather].filter(Boolean).join(" · ") : s.bins || weather || s.briefing || s.headline;
+  return text ? { text, trouble: !!server } : null;
+}

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { KIOSK_CLOCK_FACES, WILD_FACES, wildFaceOverride } from "./kiosk-clock-face.ts";
-import { pickDate, sceneDay, sceneFits } from "./kiosk-scene-day.ts";
+import { pickDate, noteFor, sceneDay, sceneFits } from "./kiosk-scene-day.ts";
 import type { KioskWeatherOk } from "./kiosk-client.ts";
 
 const at = (h: number, m = 0) => new Date(2027, 0, 2, h, m).getTime();
@@ -77,5 +77,30 @@ describe("fit and date (B)", () => {
     assert.equal(pickDate(date, max(20)), "Wed 30 September");
     assert.equal(pickDate(date, max(10)), "Wed 30 Sep");
     assert.equal(pickDate(date, max(1)), "Wed 30 Sep");
+  });
+});
+
+describe("noteFor: the one line on the ledge", () => {
+  const all = { server: "ready", weather: "ready", bins: "Bins out", briefing: "Brief", headline: "Head" } as const;
+  const text = (over: object) => noteFor({ ...all, ...over })?.text ?? null;
+  it("takes the first of server, bins, weather, briefing, headline", () => {
+    assert.equal(text({ server: "unreachable-empty" }), "Server status unreachable");
+    assert.equal(text({ server: "ready-stale" }), "Server status is old");
+    assert.equal(text({ weather: "ready-stale" }), "Bins out");
+    assert.equal(text({ weather: "ready-stale", bins: null }), "Weather is old");
+    assert.equal(text({ bins: null }), "Brief");
+    assert.equal(text({ bins: null, briefing: null }), "Head");
+  });
+  it("joins the two serious ones, and counts a weather feed that died altogether", () => {
+    assert.equal(text({ server: "ready-stale", weather: "ready-stale" }), "Server status is old · Weather is old");
+    assert.equal(text({ bins: null, weather: "unreachable-empty" }), "Weather is unreachable");
+  });
+  it("says nothing with nothing to say, and nothing for a feed still loading or never set up", () => {
+    assert.equal(noteFor({ server: "loading", weather: "unconfigured", bins: null, briefing: null, headline: null }), null);
+    assert.equal(noteFor({ server: "ready", weather: "loading", bins: null, briefing: "", headline: null }), null);
+  });
+  it("marks only server trouble for the announcement", () => {
+    assert.equal(noteFor({ ...all, server: "ready-stale" })?.trouble, true);
+    assert.equal(noteFor({ ...all, bins: null, weather: "ready-stale" })?.trouble, false);
   });
 });
