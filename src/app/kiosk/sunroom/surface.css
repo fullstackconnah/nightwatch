@@ -234,10 +234,12 @@
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-kiosk-theme="sunroom"] .kiosk-sr-weather {
+  [data-kiosk-theme="sunroom"] .kiosk-sr-weather,
+  [data-kiosk-theme="sunroom"]:has([data-scene-return][data-scene-plain]) .kiosk-sr-weather,
+  [data-kiosk-theme="sunroom"]:has([data-scene-leaving][data-scene-plain]) .kiosk-sr-weather {
     transition-duration: 120ms;
-    transition-delay: 0ms !important;
-    animation-duration: 120ms !important;
+    transition-delay: 0ms;
+    animation-duration: 120ms;
   }
   [data-kiosk-theme="sunroom"]:has([data-scene="on"]) header[data-mode="glance"] > *,
   [data-kiosk-theme="sunroom"] header[data-mode] > [data-wild-flat],
