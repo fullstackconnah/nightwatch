@@ -357,15 +357,26 @@ describe("track 08: under the driver", () => {
     const m = mount(ctx, new Date(2027, 0, 2, 18, 0, 10));
     m.update();
     m.pass(15_000);
-    for (const night of [true, false]) {
+    // Minutes whose second digit changes width, so its place tells which time is drawn.
+    for (const [night, minute, h, was, is] of [[true, 9, "6", "09", "10"], [false, 19, "6", "19", "20"]] as const) {
       // 2 s before the minute: the flip starts, and the minute lands half way through it.
-      m.time = Math.floor(m.time / 60_000) * 60_000 + 58_000;
+      m.time = new Date(2027, 0, 2, 18, minute, 58).getTime();
       m.update();
+      const before = m.calls.length;
       m.env = { ...m.env, night };
       m.update();
       assert.equal(m.dom.root.dataset.sceneState, "changing");
-      m.pass(3800);
+      m.pass(1500);
+      const xs = () => named(m.calls, "translate").map((c) => c.args[0]);
+      const old = plan(h, was).at(-1)!.x, now = plan(h, is).at(-1)!.x;
+      assert.notEqual(old, now);
+      assert.ok(turned(m.calls.slice(before)).length > 0);
+      m.reset();
+      m.pass(2300);
       assert.equal(m.dom.root.dataset.sceneState, "changing", "4 s, with no turn after it");
+      assert.ok(xs().includes(now), "the new minute is drawn before the flip ends");
+      // A turn goes all the way round; a flip stays within the swing, and its answer across from it.
+      assert.ok(turned(m.calls).every((a) => Math.abs(a) <= 12.001 || Math.abs(a - 180) <= 12.001));
       m.pass(400);
       assert.equal(m.dom.root.dataset.sceneState, "still");
       m.pass(3000);
@@ -453,7 +464,7 @@ describe("track 08: night", () => {
       const got = worst("#4a4361", "#625a7c", "#0a0814", row, lamps, words(LONG).w);
       assert.ok(got.digits >= 2 && got.words >= 3, JSON.stringify(got));
     }
-    // All but the ink: with the digits and the words drawn the screen measures 0.01077 of 0.0108 and 0.01130 of 0.0117.
+    // All but the ink. Drawn at 2x with 12:58, the worst time: 0.01059 and 0.01114 with a usual line, 0.01082 and 0.01138 with the longest.
     for (const [vw, vh] of [[1180, 820], [1024, 768]]) {
       const { s } = fitStage(vw, vh), ox = (vw - 1180 * s) / 2;
       let sum = 0, n = 0;
@@ -482,11 +493,19 @@ describe("track 08: night", () => {
         // Digits are stroked in their ink; the words are the last fill set.
         const type = named(calls, "set strokeStyle").at(-1)!.args[0] as string, text = fills.at(-1)!;
         const hub = named(calls, "set fillStyle")[fills.findIndex((c, i) => i > 0 && fills[i - 1] === "#07060c")].args[0] as string;
-        const powers = alphas(calls), angles = turned(calls);
+        const angles = turned(calls);
+        // Each fan drawn, as its lamp and strength. The pair the rig started with was baked first.
+        let alpha = 0;
+        const shed: { dark: boolean; alpha: number }[] = [];
+        for (const c of calls)
+          if (c.name === "set globalAlpha") alpha = c.args[0] as number;
+          else if (c.name === "drawImage") shed.push({ dark: r.dom.made.indexOf(c.args[0] as never) < 2 ? !night : night, alpha });
         path.push(angles[0]);
         const dayPower = night ? 1 - (k / 40) ** 2 * (3 - (2 * k) / 40) : (k / 40) ** 2 * (3 - (2 * k) / 40);
         const lamps = [{ dark: false, a: angles[0], power: dayPower }, { dark: true, a: angles[0], power: 0.9 * (1 - dayPower) }];
-        assert.ok(Math.max(0, ...powers) <= 1);
+        for (const { dark, alpha } of shed) assert.ok(Math.abs(alpha - lamps[+dark].power) < 1e-9, `${night} ${k} ${dark} ${alpha}`);
+        const seen = [...new Set(shed.map((e) => e.dark))].sort();
+        assert.deepEqual(seen, k === 0 ? [!night] : k === 40 ? [night] : [false, true], `${night} ${k}`);
         const got = worst(type, text, hub, r.S, lamps, line);
         assert.ok(got.digits >= 2 && got.words >= 3, `${night} ${k} ${JSON.stringify(got)}`);
         if (k === 0 || k === 40) assert.equal(type, (k === 40) === night ? "#4a4361" : "#ffffff");
