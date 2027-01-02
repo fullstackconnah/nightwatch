@@ -635,7 +635,7 @@ export function KioskNightOverlay({
         type="button"
         data-sr-admin
         // Used only over a night picture (surface.css).
-        style={wild && "adminInk" in wild.face ? ({ "--sr-scene-admin": wild.face.adminInk } as CSSProperties) : undefined}
+        style={wild && "adminInk" in wild.face ? ({ "--scene-admin": wild.face.adminInk } as CSSProperties) : undefined}
         onClick={(e) => {
           e.stopPropagation();
           onAdminClick(e.currentTarget.getBoundingClientRect());

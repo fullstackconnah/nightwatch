@@ -199,7 +199,7 @@
   opacity: 0;
 }
 [data-kiosk-theme="sunroom"]:has([data-scene-night]) [data-sr-admin] {
-  color: var(--sr-scene-admin);
+  color: var(--scene-admin);
 }
 [data-kiosk-theme="sunroom"]:has([data-scene-night]) .kiosk-leaks,
 [data-kiosk-theme="sunroom"]:has([data-scene-night]) .kiosk-sr-weather {
