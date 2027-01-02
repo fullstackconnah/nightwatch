@@ -7,6 +7,7 @@ import type { LiveState } from "./live.ts";
 import { standInContext, standInDom, type Call } from "./stand-in.ts";
 import { cursorFace, cursorSpec, draw as drawCursor, ground, NIGHT, scene } from "./faces/cursor.ts";
 import { draw as drawHeron, heronFace, INK } from "./faces/heron.ts";
+import { adminInk as tailwindAdmin, INK as TAILWIND, scene as tailwindScene, span as tailwindSpan, tailwindWall } from "./faces/tailwind.ts";
 import { angle, colours, draw as drawRipe, FRUITS, ripeFace, ripeSpec, type Held } from "./faces/ripe.ts";
 
 (globalThis as { Path2D?: unknown }).Path2D = class { d: string; constructor(d: string) { this.d = d; } };
@@ -308,5 +309,56 @@ describe("ripe at night", () => {
     const night = { ...ten, night: true };
     for (const [S, P] of [[night, before], [ten, before], [night, ten]] as const)
       for (const t of [0, 300, 600, 2000, Infinity]) assert.ok(Math.abs(angle(FRUITS[0], S, t, P) + 7) < 0.1, `${S.night} ${P.min} ${t} ${angle(FRUITS[0], S, t, P)}`);
+  });
+});
+
+describe("tailwind at night", () => {
+  const base: LiveState = { h: "10", m: "08", min: 608, sec: 0, date: "Saturday 2 January", month: 1, temp: "24°", sky: "clear", calm: false, night: false, view: [0, 0, 1180, 820] };
+  const day = base, night = { ...base, night: true };
+  const drawn = (S: LiveState, t = Infinity, P: LiveState | null = null) => {
+    const calls: Call[] = [];
+    tailwindWall(standInDom().doc as unknown as Document).draw(standInContext(calls, { width: 2360, height: 1640 }), S, t, P);
+    return calls;
+  };
+  const ground = (c: Call[]) => c.find((x) => x.name === "set fillStyle")!.args[0];
+  const scales = (c: Call[]) => c.filter((x) => x.name === "scale").map((x) => x.args[0]);
+  const against = (a: string, b: string) => { const l = (c: string) => lum(hex(c)) + 0.05; return Math.max(l(a), l(b)) / Math.min(l(a), l(b)); };
+
+  it("has the ruled colours, readable on the ground and on the strongest streak", () => {
+    const N = TAILWIND.night;
+    assert.deepEqual(N, { ground: "#050104", far: "#12030a", near: "#260509", digit: "#6b4435", text: "#8c5f4e" });
+    for (const under of [N.ground, N.near]) {
+      assert.ok(against(N.digit, under) >= 2, `digit ${against(N.digit, under)}`);
+      assert.ok(against(tailwindAdmin, under) >= 4.5, `admin ${against(tailwindAdmin, under)}`);
+    }
+    assert.ok(against(N.text, N.ground) >= 3);
+    console.log("tailwind night", { digitGround: against(N.digit, N.ground), digitNear: against(N.digit, N.near), text: against(N.text, N.ground) });
+  });
+  it("takes night from the state, never the hour", () => {
+    assert.equal(ground(drawn({ ...night, h: "12", min: 720 })), TAILWIND.night.ground);
+    assert.equal(ground(drawn({ ...day, h: "11", min: 1380 })), TAILWIND.day.ground);
+  });
+  it("flips over 4 s both ways through deep red; a night minute and a calm flip take one frame", () => {
+    assert.deepEqual([tailwindSpan(night, day), tailwindSpan(day, night), tailwindSpan({ ...night, m: "09" }, night), tailwindSpan({ ...night, calm: true }, { ...day, calm: true })], [4000, 4000, 0, 0]);
+    assert.equal(ground(drawn(night, 2000, day)), "#74101c");
+    assert.equal(ground(drawn(day, 2000, night)), "#74101c");
+    assert.equal(ground(drawn(night, 0, day)), TAILWIND.day.ground);
+  });
+  it("swaps the night minute with no lean or travel, also during the flip", () => {
+    const next = { ...night, m: "09", min: 609 };
+    for (const P of [night, day]) assert.deepEqual(tailwindScene(next, 100, P).rows.map((r) => [r.s, r.shift, r.lean]), [["10", 0, 0], ["09", 0, 0]]);
+  });
+  it("sets the night wall at 0.80 about (1150, 410), eased over the flip, from the first frame when calm", () => {
+    assert.deepEqual(scales(drawn(day)), []);
+    assert.deepEqual(scales(drawn(night, 0, day)), []);
+    assert.deepEqual(scales(drawn(night, 2000, day)), [0.9]);
+    assert.deepEqual(scales(drawn(night, 4000, day)), [0.8]);
+    const calm = drawn({ ...night, calm: true }, 0, { ...day, calm: true });
+    assert.deepEqual(scales(calm), [0.8]);
+    const i = calm.findIndex((c) => c.name === "scale");
+    // The sheet is tipped by now: the pivot is where the stage point lies on it.
+    const [x, y] = calm[i - 1].args as number[];
+    assert.deepEqual([x, Math.round((y - Math.tan((5 * Math.PI) / 180) * x) * 1e6) / 1e6], [1150, 410]);
+    assert.ok(calm.findIndex((c) => c.name === "fillRect") < i, "the ground fills the screen");
   });
 });

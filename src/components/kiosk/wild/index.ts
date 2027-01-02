@@ -19,4 +19,5 @@ export const WILD_LOADERS: Record<WildFaceId, (fallback: string) => Promise<Wild
   },
   cursor: async (fallback) => (await import("./faces/cursor-font")).loadCursor(fallback),
   ripe: async () => (await import("./faces/ripe")).loadRipe(),
+  tailwind: async () => (await import("./faces/tailwind")).tailwindFace,
 };
