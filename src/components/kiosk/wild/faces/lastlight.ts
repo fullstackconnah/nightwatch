@@ -7,7 +7,7 @@ import { DIGITS, KERN, LAMPS, LETTERS, LIT, ROOF, SKY } from "./lastlight-glyphs
 const PHOTO = "/kiosk-lastlight.webp", CITY: Box = [-90, 300, 1360, 556], FEET = 502, TALL = 425, UP = 101;
 const HU = 354, COLON = 534.5, MT = 715, MU = 958, H1 = 167;
 const SWAP = 110, AFTER = 600, GLOW = 1250, BEAT = 30, LAMP = 4, AT = [12, 50, 90]; // ms, ms, ms, ms a painted picture at least, s, s into two minutes
-const INK = { day: ["#ffebc0", "#ffc869"], night: ["#684026", "#684026"] }, LINE = { day: [250, 220, 168], night: [150, 95, 62] }, RED = "36,7,1";
+const INK = { day: ["#ffebc0", "#ffc869"], night: ["#6c4227", "#6c4227"] }, LINE = { day: [250, 220, 168], night: [150, 95, 62] }, RED = "36,7,1";
 type Mode = keyof typeof INK;
 const FLIP = 4000, SMALL = 0.72, NIGHT_AT = [590 * 0.28 + 168, 494 - 502 * 0.72]; // ms, then the night digits: size and place behind the same roofs
 /** Where the dim shading of a white stands, `n` of the way into the night. */

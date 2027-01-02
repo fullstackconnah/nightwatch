@@ -343,7 +343,7 @@ describe("by night", () => {
   });
   it("uses the night ink and the night line, with no windows, glow or haze", async () => {
     const r = await rig(), calls = r.draw(state({ night: true, sec: 13 }));
-    const made = r.dom.made.find((el) => el.height === 440 && el.calls.some((c) => c.args[0] === "#684026"));
+    const made = r.dom.made.find((el) => el.height === 440 && el.calls.some((c) => c.args[0] === "#6c4227"));
     assert.ok(made, "night ink");
     assert.ok(calls.some((c) => c.name === "set fillStyle" && c.args[0] === "rgb(150,95,62)"));
     assert.equal(halo(calls), undefined);
