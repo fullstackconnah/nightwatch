@@ -56,6 +56,7 @@ import { KioskHub } from "@/components/kiosk/kiosk-hub";
 import { KioskAppearance, type KioskLayoutChoice } from "@/components/kiosk/kiosk-appearance";
 import { KioskAdminPanel } from "@/components/kiosk/kiosk-admin-panel";
 import { KioskAlerts } from "@/components/kiosk/kiosk-alerts";
+import { LedgeNote } from "@/components/kiosk/wild/ledge";
 import { KioskDownloads } from "@/components/kiosk/kiosk-downloads";
 import { KioskNowPlaying } from "@/components/kiosk/kiosk-now-playing";
 import { KioskDoorbellButton } from "@/components/kiosk/kiosk-doorbell";
@@ -896,6 +897,7 @@ export function KioskSurface({
         // Lifted over the now-playing pill at every width (a variant, so it beats the base row whatever the arbitrary-value order).
         data-lifted={(npOn && !sceneUp) || undefined}
       >
+        <LedgeNote period={period} playing={npOn} news={glanceBandIds.includes("news")} pollMs={HEALTH_POLL_MS} onOpen={onInteraction} />
         <KioskDownloads />
         <KioskAlerts onOverlayStateChange={setAlertOverlayOpen} />
       </div>

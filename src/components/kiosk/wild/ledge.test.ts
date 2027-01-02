@@ -76,6 +76,7 @@ describe("C: chip surface", () => {
             ["ink-faint (disabled)", p.inkFaint, rgb(p.panel)],
             ["accent on lit", p.accent, mix(p.accent, 0.08, p.panel)],
             ["warn on warn", p.warn, mix(p.warn, 0.1, p.panel)],
+            ["warn on panel (note)", p.warn, rgb(p.panel)],
             ["bg on bad", p.bg, rgb(p.bad)],
           ];
           for (const [name, ink, fill] of pairs) {
@@ -84,5 +85,39 @@ describe("C: chip surface", () => {
           }
         }
     assert.ok(low >= 4.5, `${low.toFixed(2)} ${where}`);
+  });
+});
+
+const note = () => read("./ledge.tsx");
+
+describe("E and F: the note chip", () => {
+  it("sits first in the corner cluster, told about the pill and the stored strip", () => {
+    assert.match(surface(), /data-lifted=[\s\S]{0,80}>\s*<LedgeNote [^>]*playing=\{npOn\} news=\{glanceBandIds\.includes\("news"\)\}[^>]*onOpen=\{onInteraction\}/);
+  });
+  it("mounts its feeds only while a scene is up, and reuses their hooks", () => {
+    assert.match(note(), /useSceneUp\(\) \? <Note \{\.\.\.props\} \/> : null/);
+    for (const h of [/useKioskHealth\(pollMs\)/, /useWeatherView\(\)/, /useBinNight\(period\)/, /useKioskBriefing\(news \|\| period === "morning"\)/]) assert.match(note(), h);
+    assert.doesNotMatch(note(), /useSWR|fetch\(|dangerouslySetInnerHTML|animate-|kiosk-breathe/);
+  });
+  it("is one button, 56 px, at most 448, one line; an icon with the full text as its label while music plays", () => {
+    assert.equal(note().match(/<button/g)?.length, 1);
+    assert.match(note(), /h-14/);
+    assert.match(note(), /max-w-md/);
+    assert.match(note(), /truncate/);
+    assert.match(note(), /aria-label=\{playing \? shown\.text : undefined\}/);
+    assert.match(note(), /playing \? "w-14/);
+  });
+  it("keeps 12 px clear of both clusters, following their size", () => {
+    assert.match(note(), /left: edges\.from \+ GAP, right: window\.innerWidth - edges\.to \+ GAP/);
+    assert.match(note(), /const GAP = 12/);
+    assert.match(note(), /new ResizeObserver/);
+  });
+  it("opens the board on click, not on the press, and holds its text while pressed", () => {
+    assert.match(note(), /e\.stopPropagation\(\);\s*setHeld\(shown\)/);
+    assert.match(note(), /onOpen\(\)/);
+    assert.match(note(), /const shown = note \?\? held/);
+  });
+  it("announces server trouble once, politely, and no headline", () => {
+    assert.match(note(), /<span role="status" className="sr-only">\s*\{shown\?\.trouble \? "[^"]+" : ""\}/);
   });
 });

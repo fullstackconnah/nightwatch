@@ -97,7 +97,7 @@ export interface KioskWidgetLayout {
  *  "Digest LLM run failed (no_result): empty completion (finish_reason: length)"
  *  — this is what stops that string (or any future variant carrying the same
  *  "no_result" marker) from being painted on the wall as if it were content. */
-function isFailureText(s: string | null | undefined): boolean {
+export function isFailureText(s: string | null | undefined): boolean {
   if (!s) return false;
   return s.startsWith("Digest LLM run failed") || s.includes("no_result");
 }

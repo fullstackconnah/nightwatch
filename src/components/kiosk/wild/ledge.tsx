@@ -1,0 +1,91 @@
+"use client";
+
+/** The ledge's note under a picture clock: the one thing the hidden resting view would have said (noteFor), as a button
+ *  that opens the board. A child of the corner cluster: centred between the clusters, or a 56 px icon beside them while
+ *  music plays. Nothing here is mounted without a scene. */
+import { useLayoutEffect, useState } from "react";
+import { Info, ShieldAlert } from "lucide-react";
+import { useKioskBriefing, useWeatherView, type KioskPeriod } from "@/components/kiosk/kiosk-display";
+import { useBinNight } from "@/components/kiosk/kiosk-bins";
+import { binLineSegments } from "@/lib/bin-night";
+import { useFreshness, useKioskHealth } from "@/lib/kiosk-client";
+import { noteFor } from "@/lib/kiosk-scene-day";
+import { isFailureText } from "@/lib/kiosk-widgets";
+import { cn } from "@/lib/utils";
+import { useSceneUp } from "./state";
+
+const GAP = 12;
+
+interface NoteProps { period: KioskPeriod; playing: boolean; news: boolean; pollMs: number; onOpen: () => void }
+
+export function LedgeNote(props: NoteProps) {
+  return useSceneUp() ? <Note {...props} /> : null;
+}
+
+function Note({ period, playing, news, pollMs, onOpen }: NoteProps) {
+  const health = useFreshness(useKioskHealth(pollMs));
+  const weather = useWeatherView();
+  const bins = useBinNight(period);
+  const briefing = useKioskBriefing(news || period === "morning");
+  const first = (briefing.data?.status === "ok" && briefing.data.news?.headlines.find((l) => !isFailureText(l))) || null;
+  const note = noteFor({
+    server: health.status,
+    weather: weather.status,
+    bins: bins && binLineSegments(bins).map((s) => s.text).join(""),
+    briefing: period === "morning" ? first : null,
+    headline: news ? first : null,
+  });
+  // A note that clears under the finger stays until the press ends, or the press would open nothing.
+  const [held, setHeld] = useState<typeof note>(null);
+  const shown = note ?? held;
+  const [edges, setEdges] = useState({ from: 0, to: 0 });
+
+  useLayoutEffect(() => {
+    const [tiles, corner] = ["tiles", "corner"].map((z) => document.querySelector(`[data-rain-zone="${z}"]`));
+    const read = () => setEdges({ from: tiles?.getBoundingClientRect().right ?? 0, to: corner?.getBoundingClientRect().left ?? window.innerWidth });
+    const ro = new ResizeObserver(read);
+    [tiles, corner].forEach((n) => n && ro.observe(n));
+    window.addEventListener("resize", read);
+    read();
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", read);
+    };
+  }, []);
+
+  const Icon = shown?.trouble ? ShieldAlert : Info;
+  return (
+    <>
+      <span role="status" className="sr-only">
+        {shown?.trouble ? "The server needs attention." : ""}
+      </span>
+      {shown && (
+        <div
+          className={playing ? "contents" : "pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] flex justify-center"}
+          style={{ left: edges.from + GAP, right: window.innerWidth - edges.to + GAP }}
+        >
+          <button
+            type="button"
+            data-ledge-note
+            aria-label={playing ? shown.text : undefined}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setHeld(shown);
+            }}
+            // After the click, which follows at once.
+            onPointerUp={() => setTimeout(() => setHeld(null), 400)}
+            onPointerCancel={() => setHeld(null)}
+            onClick={() => onOpen()}
+            className={cn(
+              "pointer-events-auto flex h-14 items-center justify-center rounded-md border border-line text-sm outline-none kiosk-press focus-visible:ring-1 focus-visible:ring-accent",
+              playing ? "w-14 shrink-0" : "min-w-0 max-w-md px-4",
+              shown.trouble ? "text-warn" : "text-ink-dim",
+            )}
+          >
+            {playing ? <Icon size={18} aria-hidden /> : <span className="truncate">{shown.text}</span>}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
