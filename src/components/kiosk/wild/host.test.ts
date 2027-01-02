@@ -326,7 +326,7 @@ describe("the host's one branch", () => {
     const host = readFileSync(new URL("./host.tsx", import.meta.url), "utf8");
     assert.match(host, /ready\.engine\.startScene\(ready\.face, \{/);
     assert.match(host, /addEventListener\("pointerdown", finish, true\)/);
-    assert.doesNotMatch(host, /blinds|heron|cursorFace|loadRipe|tailwindFace|lastlight/i);
+    assert.doesNotMatch(host, /blinds|heron|cursorFace|loadRipe|tailwindFace|lastlight|phase/i);
   });
 });
 
