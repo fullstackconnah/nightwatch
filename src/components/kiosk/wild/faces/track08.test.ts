@@ -163,6 +163,9 @@ describe("track 08: the swing at rest", () => {
 
   it("asks for a picture when the lamp has moved, 66 ms to 1 s apart and never past the minute", () => {
     const r = settled();
+    assert.equal(r.wall.next(state({ calm: true })), Infinity);
+    assert.equal(r.wall.span(state({ night: true }), state()), 0, "a flip alone is no turn");
+    assert.equal(r.wall.span(state({ min: 609 }), state()), 1500);
     for (let sec = 0; sec < 60; sec += 0.37) {
       const S = state({ sec }), ms = r.wall.next(S);
       assert.ok(ms >= Math.min(66, (60 - sec) * 1000) && ms <= 1000 && ms <= (60 - sec) * 1000 + 2, `${sec}: ${ms}`);
@@ -254,12 +257,12 @@ describe("track 08: under the driver", () => {
       wall,
     );
     let env = { vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false };
-    let time = new Date(2027, 0, 2, 9, 58, 5).getTime();
+    let time = new Date(2027, 0, 2, 9, 58, 58).getTime();
     const day = () => {
       const d = new Date(time);
       return { h: String(d.getHours() % 12 || 12), m: String(d.getMinutes()).padStart(2, "0"), per: "am", date: d, minute: d.getHours() * 60 + d.getMinutes(), dark: false, sun01: 0.5, elevation: 30, sky: "clear" as never, windy: false, temp: "24°", word: "clear" };
     };
-    let checked = 0;
+    let checked = 0, midBake = 0;
     const check = () => {
       for (const c of calls.slice(checked)) {
         if (c.name === "drawImage") assert.equal(named((c.args[0] as { calls: Call[] }).calls, "putImageData").length, 1, "unfinished fan");
@@ -275,7 +278,7 @@ describe("track 08: under the driver", () => {
     /** `span` ms pass: frames every 16 ms, timers as they fall, an update at each minute. */
     const pass = (span: number) => {
       for (let i = 0; i < span; i += 16) {
-        const before = JSON.stringify(wall.held()), minute = new Date(time).getMinutes();
+        const before = clock, minute = new Date(time).getMinutes();
         const changing = dom.root.dataset.sceneState === "changing";
         ms += 16;
         time += 16;
@@ -283,13 +286,18 @@ describe("track 08: under the driver", () => {
         queue = [];
         due.forEach((cb) => cb(ms));
         mock.timers.tick(16);
-        if (changing && dom.root.dataset.sceneState === "changing") assert.equal(JSON.stringify(wall.held()), before, "a slice in a change");
+        if (changing && dom.root.dataset.sceneState === "changing") {
+          // Only a slice looks at the wall's clock.
+          assert.equal(clock, before, "a slice in a change");
+          if (wall.held().fans < 4) midBake++;
+        }
         if (new Date(time).getMinutes() !== minute) update();
         check();
       }
     };
     update();
     pass(15_000);
+    assert.ok(midBake > 0, "a turn landed mid-bake");
     assert.equal(wall.held().fans, 4);
     const from = calls.length;
     pass(600_000);

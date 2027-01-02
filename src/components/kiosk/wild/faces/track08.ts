@@ -5,7 +5,7 @@ import type { LiveSpec, LiveState } from "../live.ts";
 import { DIGITS, KERN, LETTERS } from "./track08-glyphs.ts";
 import { bake, clamp, END, IN, smooth, type Fan } from "./track08-light.ts";
 
-export const CX = 530, CY = 410, R = 626, HOLE = 46, HIGH = 300, FOOT = CY + HIGH / 2, LINE = 766, RIGHT = 1012, SIZE = 34;
+export const CX = 530, CY = 410, R = 626, HOLE = 46, HIGH = 300, FOOT = CY + HIGH / 2, LINE = 766, RIGHT = 1012;
 const PAD = 22, GAP = 26;
 export const INK = { type: "#ffffff", acid: "#d6f21a", hub: "#130f25", black: "#07060c" };
 
@@ -71,11 +71,8 @@ const reach = (min: number) => 18 + 6 * ((min * 0.618034) % 1); // degrees of sw
 /** One slow cosine a minute. */
 const swing = (min: number, sec: number) => HOME - (reach(min) * (1 - Math.cos(2 * Math.PI * clamp((sec - MS / 1000) / (60 - MS / 1000))))) / 2;
 const turns = (S: LiveState, t: number) => t < MS && !S.calm;
-/** Where this turn ends: HOME on time; a late one ends where the swing will be, so nothing jumps. */
-const landing = (S: LiveState, t: number) => {
-  const a = swing(S.min, S.sec - t / 1000 + MS / 1000);
-  return Math.abs(a - HOME) > 1.5 ? a : HOME;
-};
+/** Where this turn ends: the swing's place at the second it finishes. HOME on time; a late one does not jump. */
+const landing = (S: LiveState, t: number) => swing(S.min, S.sec - t / 1000 + MS / 1000);
 export const lamp = (S: LiveState, t = Infinity) =>
   S.calm ? CALM : turns(S, t) ? HOME + (landing(S, t) + 360 - HOME) * EASE(t / MS) : swing(S.min, S.sec);
 /** The light's strength at `a` in a turn that ends at `top`. */
@@ -133,7 +130,8 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
     if (rise !== "done") return 1000 * FRAME;
     // A late update leaves the second at 60: wait for it rather than spin.
     const left = S.sec >= 60 ? 1000 : (60 - S.sec) * 1000 + 2;
-    if (S.calm) return left;
+    // Still: the driver then repaints new weather at once.
+    if (S.calm) return Infinity;
     const a = swing(S.min, S.sec);
     let ms = 66;
     while (ms < 1000 && Math.abs(swing(S.min, S.sec + ms / 1000) - a) < 0.08) ms += 10;
@@ -168,7 +166,7 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
     }
     const a = lamp(S, t), at = beams(S, t);
     const power = up * (moving ? shade(a, landing(S, t) + 360) ** (1 / 2.2) : 1);
-    const light = `${a.toFixed(2)},${power.toFixed(3)}`;
+    const light = power ? `${a.toFixed(2)},${power.toFixed(3)}` : "dark";
     // Bake slices wake the clock every 16 ms: the light itself moves at 30 a second at most.
     const same = !full && held!.light === light;
     if (!same && !full && Math.abs(abs - held!.abs) < FRAME * 0.9) return;
@@ -251,7 +249,8 @@ export function track08Wall(doc: Document = document, now: () => number = () => 
 
   return {
     draw, prep, next, wake, free, digitBox,
-    span: (S: LiveState) => (S.calm ? 0 : MS),
+    // A turn writes a new minute only: a night flip within one does not move the lamp.
+    span: (S: LiveState, P: LiveState) => (S.calm || S.min === P.min ? 0 : MS),
     /** What is held, for the tests. */
     held: () => ({ fans: fans.filter(Boolean).length, baking: !!job, bytes: fans.reduce((n, f) => n + (f ? f.cv.width * f.cv.height * 4 : 0), 0) }),
   } satisfies LiveSpec & { held(): object };
