@@ -39,6 +39,8 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
   let dead = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let change: { raf: number; frames: number[] } | null = null;
+  /** The frame queued by `end` to time the redraw. */
+  let after: number | null = null;
   let stats: { frames: number; fps: number; longestMs: number } | null = null;
   /** Seconds into the minute when `update` last said, and `io.now()` then. */
   let base = 0;
@@ -82,7 +84,8 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
     change = null;
     paint();
     // The frame after the sharp redraw, so its cost is in the gap.
-    io.raf((t) => {
+    after = io.raf((t) => {
+      after = null;
       c.frames.push(t);
       const s = frameStats(c.frames);
       if (s) stats = { frames: c.frames.length, ...s };
@@ -126,7 +129,11 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
   }
 
   function destroy() {
+    if (dead) return;
+    dead = true;
     stop();
+    if (after !== null) io.caf(after);
+    after = null;
     if (el) {
       el.width = 0;
       el.height = 0;
@@ -144,7 +151,6 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
     try {
       run();
     } catch {
-      dead = true;
       destroy();
       io.onFail();
     }

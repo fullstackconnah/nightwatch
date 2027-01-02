@@ -227,3 +227,35 @@ describe("tap and stats", () => {
     assert.ok(s.frames > 50 && s.fps > 50 && s.longestMs <= 32, JSON.stringify(s));
   });
 });
+
+describe("destroy", () => {
+  const changed = () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.scene.update(day(609), env());
+    r.run(2000);
+    r.scene.update(day(610), env());
+    r.scene.finish();
+    return r;
+  };
+  it("cancels the stats frame a finished change queued", () => {
+    const r = changed();
+    assert.equal(r.frames(), 1);
+    r.scene.destroy();
+    assert.equal(r.frames(), 0);
+  });
+  it("leaves the driver dead: a later update draws nothing", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.scene.destroy();
+    r.scene.update(day(609), env({ vw: 1024, vh: 768 }));
+    assert.deepEqual([r.drawn.length, r.dom.children.length], [1, 0]);
+  });
+  it("does nothing the second time", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    r.scene.destroy();
+    r.scene.destroy();
+    assert.equal(r.freed(), 1);
+  });
+});
