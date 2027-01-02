@@ -11,6 +11,8 @@ export interface LiveState {
   /** 0..60 within `min`. */
   sec: number;
   date: string;
+  /** 1..12, from the same date. */
+  month: number;
   temp: string | null;
   sky: string | null;
   calm: boolean;
@@ -25,6 +27,8 @@ export interface LiveSpec {
   /** ms until the next picture at rest; Infinity only when updated. */
   next(S: LiveState): number;
   digitBox(day: SceneDay): Box;
+  /** Fetches what this state needs drawn; null when it is held. The same promise while one load is running. */
+  load?(S: LiveState): Promise<void> | null;
   free?(): void;
 }
 
@@ -51,6 +55,8 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
   /** Seconds into the minute when `update` last said, and `io.now()` then. */
   let base = 0;
   let at = 0;
+  /** The load whose repaint is already asked for. */
+  let loading: Promise<void> | null = null;
 
   const report = () => {
     io.root.dataset.sceneBytes = String(el ? el.width * el.height * 4 : 0);
@@ -182,7 +188,7 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
     const { view } = fitStage(env.vw, env.vh);
     const P = S;
     const next: LiveState = {
-      h: day.h, m: day.m, min: day.minute, sec: 0, date: pickDate(day.date, () => true), temp: day.temp, sky: day.word,
+      h: day.h, m: day.m, min: day.minute, sec: 0, date: pickDate(day.date, () => true), month: day.date.getMonth() + 1, temp: day.temp, sky: day.word,
       calm: env.reduced, night: !!env.night, view: [view.x0, view.y0, view.x1, view.y1],
     };
     const nextSize = `${env.vw}x${env.vh}@${env.dpr}`;
@@ -219,6 +225,18 @@ export function liveScene(io: SceneIo, spec: LiveSpec): Scene {
     missed = false;
     arm();
     report();
+    fetchPicture();
+  }
+
+  /** The picture never holds up the time: one more paint when it lands, or the next frame carries it. */
+  function fetchPicture() {
+    const p = spec.load?.(S!);
+    if (!p || p === loading) return;
+    loading = p;
+    p.then(
+      () => guard(() => void (env!.hidden || change || paint())),
+      () => {},
+    );
   }
 
   return {

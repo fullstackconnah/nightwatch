@@ -339,3 +339,67 @@ describe("the night flip", () => {
     assert.deepEqual([state(r), r.drawn.length, r.last().state.night], ["still", 1, true]);
   });
 });
+
+describe("a face that loads a picture", () => {
+  /** A load the test settles by hand; `held` makes it answer null, as a face with its picture does. */
+  const loader = () => {
+    let done!: () => void, fail!: () => void;
+    const p = new Promise<void>((ok, no) => ((done = ok), (fail = () => no(new Error("no picture")))));
+    const l = { p, done, fail, calls: 0, held: false };
+    return l;
+  };
+  const withLoad = (l: ReturnType<typeof loader>, over: Partial<LiveSpec> = {}) =>
+    rig({ next: () => Infinity, load: () => (l.calls++, l.held ? null : l.p), ...over });
+  const flush = () => new Promise((done) => setImmediate(done));
+
+  it("is asked after the first picture, and draws once more when it lands, at night with no next tick", async () => {
+    const l = loader();
+    const r = withLoad(l);
+    r.scene.update(day(1320), env({ night: true }));
+    assert.equal(r.drawn.length, 1, "the time does not wait");
+    assert.equal(l.calls, 1);
+    r.scene.update(day(1320), env({ night: true }));
+    l.held = true;
+    l.done();
+    await flush();
+    assert.equal(r.drawn.length, 2, "one repaint, though two updates saw the same load");
+    assert.equal(r.last().t, Infinity);
+  });
+  it("swallows a failed load and asks again at the next update", async () => {
+    const l = loader();
+    const r = withLoad(l);
+    r.scene.update(day(608), env());
+    l.fail();
+    await flush();
+    assert.deepEqual([r.drawn.length, r.failed()], [1, 0]);
+    r.scene.update(day(609), env());
+    assert.equal(l.calls, 2);
+  });
+  for (const [name, then] of [
+    ["destroyed", (r: ReturnType<typeof rig>) => r.scene.destroy()],
+    ["hidden", (r: ReturnType<typeof rig>) => r.scene.update(day(608), env({ hidden: true }))],
+    ["mid-change", (r: ReturnType<typeof rig>) => r.scene.update(day(609), env())],
+  ] as const) {
+    it(`draws nothing when it lands ${name}`, async () => {
+      const l = loader();
+      const r = withLoad(l);
+      r.scene.update(day(608), env());
+      then(r);
+      const n = r.drawn.length;
+      l.done();
+      await flush();
+      assert.equal(r.drawn.length, n);
+    });
+  }
+  it("is not asked while hidden", () => {
+    const l = loader();
+    const r = withLoad(l);
+    r.scene.update(day(608), env({ hidden: true }));
+    assert.equal(l.calls, 0);
+  });
+  it("hands the face the month of the host's date", () => {
+    const r = rig();
+    r.scene.update(day(608), env());
+    assert.equal(r.last().state.month, 1);
+  });
+});

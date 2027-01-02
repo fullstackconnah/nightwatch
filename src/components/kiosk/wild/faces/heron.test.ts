@@ -8,7 +8,7 @@ import { DIGITS, draw, heronFace, INK, plan } from "./heron.ts";
 
 standInPath2D();
 const state = (over: Partial<LiveState> = {}): LiveState => ({
-  h: "10", m: "08", min: 608, sec: 0, date: "Saturday 2 January", temp: "24°", sky: "clear", calm: false, night: false, view: [0, 0, 1180, 820], ...over,
+  h: "10", m: "08", min: 608, sec: 0, date: "Saturday 2 January", month: 1, temp: "24°", sky: "clear", calm: false, night: false, view: [0, 0, 1180, 820], ...over,
 });
 const drawn = (S: LiveState, t?: number, P?: LiveState | null) => {
   const calls: Call[] = [];

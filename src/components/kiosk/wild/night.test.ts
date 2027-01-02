@@ -105,7 +105,7 @@ const soilDoc = {
 } as unknown as Document;
 
 const state = (over: Partial<LiveState>): LiveState => ({
-  h: "10", m: "09", min: 609, sec: 0, date: "Saturday 2 January", temp: "24°", sky: "clear", calm: false, night: true, view: [0, 0, 1180, 820], ...over,
+  h: "10", m: "09", min: 609, sec: 0, date: "Saturday 2 January", month: 1, temp: "24°", sky: "clear", calm: false, night: true, view: [0, 0, 1180, 820], ...over,
 });
 /** The two iPads and their caps: Upright's night light, ruled. */
 const SCREENS = [[1180, 820, 0.0108], [1024, 768, 0.0117]] as const;
