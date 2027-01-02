@@ -6,8 +6,13 @@ import { DIGITS, KERN, LETTERS } from "./tailwind-glyphs.ts";
 
 const UP = Math.tan((5 * Math.PI) / 180), CAP = 292, TOP = 306, BAND = 318; // cap height; a row's band starts TOP above its baseline
 const RIGHT = { h: 1116, m: 1084, text: 1052 }, BASE = { h: 424, m: 750, text: 818 }; // each row is set back 32 px along the slant
-const PITCH = 240.4, WIDE = 248.4, MS = 1180, EDGE = 80;
-const INK = { day: { ground: "#cf3a08", far: "#c0142e", near: "#6c0846", digit: "#fff6e6", text: "#fff6e6" } };
+const PITCH = 240.4, WIDE = 248.4, MS = 1180, FLIP = 4000, EDGE = 80;
+const SMALL = 0.8, MIDDLE = [1150, 410]; // the night wall's size, and the stage point it draws in about
+export const INK = {
+  day: { ground: "#cf3a08", far: "#c0142e", near: "#6c0846", digit: "#fff6e6", text: "#fff6e6" },
+  night: { ground: "#050104", far: "#12030a", near: "#260509", digit: "#6b4435", text: "#8c5f4e" },
+};
+const DUSKY = "#74101c"; // the ground goes down through deep red, or it would turn brown on the way
 const ROWS = ["h", "m"] as const;
 type Row = (typeof ROWS)[number];
 type Mode = keyof typeof INK;
@@ -16,6 +21,8 @@ const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (v: number) => { v = clamp(v); return v * v * (3 - 2 * v); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const mix = (a: string, b: string, k: number) => { const p = rgb(a), q = rgb(b); return "#" + p.map((v, i) => Math.round(lerp(v, q[i], k)).toString(16).padStart(2, "0")).join(""); };
+const groundAt = (e: number) => (e < 0.5 ? mix(INK.day.ground, DUSKY, 2 * e) : mix(DUSKY, INK.night.ground, 2 * e - 1));
 const bezier = (u: number) => {
   if (u <= 0) return 0;
   if (u >= 1) return 1;
@@ -95,9 +102,14 @@ const gone = (t: number, far: number) => far * clamp(t / GO) ** 5, leanOut = (t:
 const short = (t: number, far: number) => far * (1 - bezier((t - COME) / 700)), leanIn = (t: number) => LEAN * (1 - smooth((t - COME - 190) / 760));
 
 interface Wheel { r: Row; s: string; shift: number; lean: number; join: number; strip: number; ink: boolean }
-/** What is on the wall: rows back to front, and whether a minute is on the move. */
+/** The one change from day to night, or back. Calm has none. */
+const turns = (S: LiveState, t: number, P: LiveState | null) => !!P && t < FLIP && !S.calm && P.night !== S.night;
+
+/** What is on the wall: rows back to front, the fade `e` from day (0) to night (1), and whether a minute is on the move.
+ *  Night is what the state says, never the hour, and a night minute just appears. */
 export function scene(S: LiveState, t = Infinity, P: LiveState | null = null) {
-  const v = S.view, rows: Wheel[] = [], moving = !!P && !S.calm && t < MS;
+  const v = S.view, rows: Wheel[] = [], moving = !!P && !S.calm && !S.night && !P.night && t < MS;
+  const turning = turns(S, t, P), k = turning ? smooth(t / FLIP) : 1, e = S.night ? k : 1 - k;
   const out = v[2] - Math.min(joinOf((moving ? P! : S).h, "h"), joinOf((moving ? P! : S).m, "m")) + 50, far = RIGHT.h + 30 - v[0] + 60;
   for (const r of ROWS) {
     const u = r === "m" && moving && P!.h !== S.h ? t - LATE : t;
@@ -107,7 +119,7 @@ export function scene(S: LiveState, t = Infinity, P: LiveState | null = null) {
       add(S[r], -short(u, far), leanIn(u), 1, u > COME);
     } else add(S[r], 0, 0, 1, true);
   }
-  return { rows, moving };
+  return { rows, e, moving, turning };
 }
 
 const line = (S: LiveState) => S.date + (S.temp ? "   " + S.temp : "");
@@ -155,7 +167,8 @@ export function tailwindWall(doc: Document) {
   };
 
   function draw(c: CanvasRenderingContext2D, S: LiveState, t = Infinity, P: LiveState | null = null) {
-    const v = S.view, { rows, moving } = scene(S, t, P), X0 = leftOf(S), wide = widthOf(S), mode: Mode = "day";
+    const v = S.view, { rows, e, moving, turning } = scene(S, t, P), X0 = leftOf(S), wide = widthOf(S);
+    const lights: [Mode, number][] = [["day", 1 - e], ["night", e]], tone = (k: "digit" | "text") => mix(INK.day[k], INK.night[k], e);
     // While only the minutes travel, only their band is painted: the rest of the wall is there from the frame before.
     const stamp = moving && P!.h === S.h ? [S.min, S.date, S.temp, wide, c.canvas.width, c.canvas.height].join() : "";
     const part = !!stamp && t > 0 && stamp === last;
@@ -167,8 +180,15 @@ export function tailwindWall(doc: Document) {
       c.rect(v[0], BASE.m - TOP - 2, v[2] - v[0], BAND + 4);
       c.clip();
     }
-    c.fillStyle = INK[mode].ground;
+    c.fillStyle = groundAt(e);
     c.fillRect(v[0], v[1] + UP * v[0] - 2, v[2] - v[0], v[3] - v[1] + UP * (v[2] - v[0]) + 4); // tipped, so it reaches past both corners
+    // At night the whole wall is set smaller; the ground still fills the screen.
+    if (e > 0) {
+      const k = 1 - (1 - SMALL) * e, x = MIDDLE[0], y = MIDDLE[1] + UP * MIDDLE[0]; // the sheet is tipped by now
+      c.translate(x, y);
+      c.scale(k, k);
+      c.translate(-x, -y);
+    }
 
     band ||= sheet(wide, BAND);
     if (band.width !== wide) band.width = wide;
@@ -178,21 +198,25 @@ export function tailwindWall(doc: Document) {
       g.clearRect(0, 0, wide, BAND);
       for (const R of rows) {
         if (R.r !== r || R.strip <= 0) continue;
-        const src = stripOf(R.s, r, mode, S), cut = R.join - X0;
-        g.globalAlpha = R.strip;
-        for (const L of LANES[r]) {
-          // The strip splits at the join: right of it rides with the digits, left of it stretches to the far end.
-          const dx = Math.round(R.shift - R.lean * (L.y + L.high / 2 - TOP + CAP)), join = R.join + dx;
-          if (wide - cut > 0 && join < v[2]) g.drawImage(src, cut, L.y, wide - cut, L.high, join - X0, L.y, wide - cut, L.high);
-          if (join > X0) g.drawImage(src, 0, L.y, cut, L.high, 0, L.y, join - X0, L.high);
+        const cut = R.join - X0;
+        for (const [mode, a] of lights) {
+          if (!a) continue;
+          const src = stripOf(R.s, r, mode, S);
+          g.globalAlpha = a * R.strip;
+          for (const L of LANES[r]) {
+            // The strip splits at the join: right of it rides with the digits, left of it stretches to the far end.
+            const dx = Math.round(R.shift - R.lean * (L.y + L.high / 2 - TOP + CAP)), join = R.join + dx;
+            if (wide - cut > 0 && join < v[2]) g.drawImage(src, cut, L.y, wide - cut, L.high, join - X0, L.y, wide - cut, L.high);
+            if (join > X0) g.drawImage(src, 0, L.y, cut, L.high, 0, L.y, join - X0, L.high);
+          }
         }
       }
       c.drawImage(band, X0, BASE[r] - TOP);
     }
     // Only a change needs the band again soon.
-    if (!moving) band.width = 0;
+    if (!moving && !turning) band.width = 0;
 
-    c.fillStyle = INK[mode].digit;
+    c.fillStyle = tone("digit");
     for (const R of rows) {
       if (!R.ink || (part && R.r === "h")) continue;
       for (const d of digits(R.s, R.r)) {
@@ -203,7 +227,7 @@ export function tailwindWall(doc: Document) {
       }
     }
     if (!part) {
-      c.fillStyle = INK[mode].text;
+      c.fillStyle = tone("text");
       const w = wordy(line(S));
       for (const [ch, x] of w.d) {
         c.save();
@@ -226,7 +250,8 @@ export function tailwindWall(doc: Document) {
   return { draw, free };
 }
 
-export const span = (S: LiveState, _P: LiveState) => (S.calm ? 0 : MS);
+// Calm swaps in one frame; a night flip is a change of its own; by night a new minute just appears.
+export const span = (S: LiveState, P: LiveState) => (S.calm ? 0 : S.night !== P.night ? FLIP : S.night ? 0 : MS);
 
 export const adminInk = "#968564";
 
