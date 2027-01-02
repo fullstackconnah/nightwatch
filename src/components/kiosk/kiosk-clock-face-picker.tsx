@@ -72,7 +72,7 @@ function UprightSample({ time, mono }: { time: string | null; mono: string }) {
 
 export function KioskClockFacePicker() {
   const stored = useStoredClockFace();
-  const now = useNow(true);
+  const now = useNow(true, true);
   const time = now === 0 ? null : formatWallClock(new Date(now)).time;
   const mono = useKioskFonts("sunroom").mono;
   const labelId = useId();
