@@ -17,6 +17,7 @@ import { WILD_LOADERS } from "./index";
 import { setSceneStats, setSceneUp, useWildOverride } from "./state";
 
 // Module level, so a remount never flashes Upright and a failed face is not tried again.
+// shortcut: one face, so one slot; key both by id when W2 adds the next.
 let loaded: WildFace | null = null;
 let failed = false;
 
