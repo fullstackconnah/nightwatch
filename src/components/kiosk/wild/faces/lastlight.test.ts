@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { pickDate } from "../../../../lib/kiosk-scene-day.ts";
+import { wmo } from "../../../../lib/weather.ts";
 import { fitStage } from "../engine.ts";
 import { liveScene, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
@@ -153,10 +154,16 @@ describe("by day", () => {
       const gap = vh - 72 - 20 - (716 + low) * fitStage(vw, vh).s;
       assert.ok(gap >= 24, `${vw}x${vh}: ${gap}`);
     }
+    const gaps = [[1180, 820], [1024, 768], [1366, 1024]].map(([vw, vh]) => {
+      const clear = vh - 72 - (716 + low) * fitStage(vw, vh).s;
+      return [Math.floor(clear), Math.floor(clear - 20)];
+    });
+    assert.deepEqual(gaps, [[91, 71], [85, 65], [115, 95]]);
   });
   it("has a letter for every date, temperature and weather word", () => {
-    const words = ["clear", "mainly clear", "partly cloudy", "overcast", "cloudy", "fog", "rime fog", "light drizzle", "drizzle", "dense drizzle", "freezing drizzle", "light rain", "rain",
-      "heavy rain", "freezing rain", "light snow", "snow", "heavy snow", "snow grains", "light showers", "showers", "heavy showers", "snow showers", "heavy snow showers", "thunderstorm", "thunderstorm, hail", "thunderstorm, heavy hail"];
+    // Every WMO code, and the fallback an unknown one takes: a new word with a new letter fails here.
+    const words = Array.from({ length: 101 }, (_, code) => wmo(code).label.toLowerCase());
+    assert.ok(words.includes("thunderstorm, heavy hail") && words.includes("cloudy"));
     const all = new Set(words.join(""));
     for (let d = 0; d < 366; d++) for (const ch of pickDate(new Date(2028, 0, 1 + d), () => true)) all.add(ch);
     for (let t = -20; t <= 50; t++) for (const ch of `${String(t).replace("-", "\u2212")}°`) all.add(ch);
@@ -470,5 +477,38 @@ describe("the face in the slot", () => {
       assert.equal(held(), 0, "zero bytes held");
       console.log(`# bytes ${vw}x${vh} ${peak}`);
     }
+  });
+});
+
+describe("a cleared canvas", () => {
+  it("is painted whole again after a same-size resize, a wake and a board return", async (ctx) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    ctx.after(() => mock.timers.reset());
+    const dom = standInDom(), o = opener();
+    let queue: ((t: number) => void)[] = [];
+    const scene = liveScene({
+      root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document,
+      raf: (cb) => queue.push(cb), caf: () => void (queue = []), now: () => 0, onFail: () => assert.fail("the face gave up"),
+    }, lastlightWall(dom.doc as unknown as Document, o.open));
+    const day = { h: "12", m: "05", per: "PM", date: new Date(2027, 0, 2, 12, 5), minute: 725, dark: false, sun01: 0.5, elevation: 60, sky: "clear" as const, windy: false, temp: "24°", word: "clear" };
+    const env = { vw: 1180, vh: 820, dpr: 2, hidden: false, blocked: false, reduced: false, night: false };
+    scene.update(day, env);
+    o.made[0].ok();
+    await flush();
+    const canvas = dom.children[0];
+    // Nothing about the time changes: only the canvas is lost, or may have been.
+    const repaints = (what: string, ...steps: (typeof env)[]) => {
+      canvas.calls.length = 0;
+      for (const step of steps) scene.update(day, step);
+      const sky = canvas.calls.findIndex((c) => c.name === "createLinearGradient");
+      assert.ok(sky > 0 && canvas.calls[sky - 1].name !== "clip", what);
+    };
+    const size = [canvas.width, canvas.height];
+    // Past the 2x cap, so the element is cleared and keeps its pixel size.
+    repaints("a same-size resize", { ...env, dpr: 3 });
+    assert.deepEqual([canvas.width, canvas.height], size);
+    repaints("a wake", { ...env, dpr: 3, hidden: true }, { ...env, dpr: 3 });
+    repaints("a board return", { ...env, dpr: 3, blocked: true }, { ...env, dpr: 3 });
+    scene.destroy();
   });
 });

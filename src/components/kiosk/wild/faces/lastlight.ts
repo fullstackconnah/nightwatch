@@ -1,7 +1,7 @@
 /** Last Light: one photographed skyline, and the time standing in the haze behind its roofs as the biggest lamp in the
  *  city. A port of the accepted picture. All numbers are u: a 1180 x 820 wall. */
-import type { Box } from "../engine.ts";
-import type { LiveState } from "../live.ts";
+import type { Box, FlatLayout, LiveFace, SceneIo } from "../engine.ts";
+import { liveScene, type LiveState } from "../live.ts";
 import { DIGITS, KERN, LAMPS, LETTERS, LIT, ROOF, SKY } from "./lastlight-glyphs.ts";
 
 const PHOTO = "/kiosk-lastlight.webp", CITY: Box = [-90, 300, 1360, 556], FEET = 502, TALL = 425, UP = 101;
@@ -123,6 +123,25 @@ export const adminInk = "#bc754b";
 export const digitBox = (day: { h: string; m: string }): Box => {
   const d = plan(day.h, day.m), x = d[0].x, last = d.at(-1)!;
   return [x, FEET - TALL, last.x + DIGITS[last.ch].w - x, TALL];
+};
+
+/** u between flat glyphs: the air the fixed centres leave by day. */
+const GAP_FLAT = 40;
+
+/** One line in whole digits, no roofs, real widths and ink-tight, centred on the day digits so the board's travel starts there. */
+const flat = (h: string, m: string): FlatLayout => {
+  const row = [...h, ":", ...m].map((ch) => ({ ch, ...DIGITS[ch] }));
+  const span = row.reduce((a, g) => a + g.w + GAP_FLAT, -GAP_FLAT);
+  const [bx, by, bw, bh] = digitBox({ h, m });
+  const k = Math.min(1, bw / span), cap = TALL * k, left = bx + (bw - span * k) / 2, top = by + (bh - cap) / 2;
+  let x = left;
+  const glyphs = row.map((g) => {
+    // FlatClock's translate(-50 -150) is cancelled here.
+    const at = { d: g.d, x: x + 50 * k, y: top + cap + (150 - (g.ch === ":" ? UP : 0)) * k, sx: k, sy: k };
+    x += (g.w + GAP_FLAT) * k;
+    return at;
+  });
+  return { box: [left, top, span * k, cap], cap, stroke: 0, filled: true, dots: [], glyphs };
 };
 
 /** One mount's canvases and its photo. */
@@ -474,4 +493,10 @@ export function lastlightWall(doc: Document = document, open: () => HTMLImageEle
       clearTimeout(timer);
     },
   };
+}
+
+/** The whole face: the scene, and the flat numerals the board and the picker use. */
+export function lastlightFace(doc: Document = document, open?: () => HTMLImageElement): LiveFace & { preload(): Promise<void> } {
+  const wall = lastlightWall(doc, open);
+  return { adminInk, apart: true, flat, digitBox, preload: wall.preload, mount: (io: SceneIo) => liveScene(io, wall) };
 }
