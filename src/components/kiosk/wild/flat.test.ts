@@ -7,11 +7,13 @@ import { KIOSK_FADE_MS, KIOSK_MOVE_MS } from "../../../lib/kiosk-motion.ts";
 import { fitStage } from "./engine.ts";
 import { blindsFace } from "./faces/blinds.ts";
 import { heronFace } from "./faces/heron.ts";
+import { cursorFace } from "./faces/cursor.ts";
 import type { Box, FlatLayout } from "./engine.ts";
 import { boardRow, boardSvg, nightSvg, restingRoot, restingRow, restingSvg } from "./flat-layout.ts";
 
 const flat = blindsFace("Barlow").flat;
 const heron = heronFace("Barlow").flat;
+const cursor = cursorFace("Mono").flat;
 const numbers = (s: string) => (s.match(/-?(\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
 type P = [number, number];
 
@@ -93,6 +95,23 @@ describe("Heron's filled numerals", () => {
   });
 });
 
+describe("Cursor's pixel numerals", () => {
+  const TIMES = ["1:11", "10:08", "12:59", "2:34", "5:06", "7:00"];
+  for (const time of TIMES)
+    it(`${time}: filled outlines with the pixel widths, no cursor, no overlap, all in the box`, () => {
+      const [h, m] = time.split(":");
+      const l = cursor(h, m);
+      assert.deepEqual([l.filled, l.stroke, l.dots, l.glyphs.length], [true, 0, [], time.length]);
+      assert.equal(l.cap, l.box[3]);
+      const boxes = l.glyphs.map((g) => inked(g, 0));
+      const u = l.cap / 10;
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b), time)));
+      const [x, y, w, ht] = l.box;
+      assert.ok(Math.abs(boxes[0][0] - x) < 1e-6 && Math.abs(boxes.at(-1)![0] + boxes.at(-1)![2] - x - w) < 1e-6);
+      for (const [bx, by, bw, bh] of boxes) assert.ok(by >= y - 1e-6 && by + bh <= y + ht + 1e-6 && bw / u >= 2 - 1e-6 && bx >= x - 1e-6 && bx + bw <= x + w + 1e-6, time);
+    });
+});
+
 describe("the board form (2)", () => {
   it("40 px cap in the 56 px row, and 12:59 fits the row at 1024", () => {
     const l = flat("12", "59");
@@ -161,6 +180,15 @@ describe("the night form (3)", () => {
       console.log(`# heron flat ${h}:${m}: ${a.toFixed(3)} cap^2; ${(a / UPRIGHT).toFixed(2)} of Upright's assumed 1.5, ${(a / 1.9).toFixed(2)} of its measured 1.90`);
       assert.ok(a > 0.5 && a <= UPRIGHT, String(a));
     });
+  it("Cursor: 12:58 is between 0.6 and 1.0 of Upright's measured light", () => {
+    // Filled pixels run heavier than the assumed 1.5 floor, so the like-for-like figure is the measured 1.90.
+    for (const [h, m] of [["10", "08"], ["00", "34"], ["12", "58"]]) {
+      const a = filledArea(cursor(h, m));
+      console.log(`# cursor flat ${h}:${m}: ${a.toFixed(3)} cap^2; ${(a / UPRIGHT).toFixed(2)} of assumed 1.5, ${(a / 1.9).toFixed(2)} of measured 1.90`);
+    }
+    const ratio = filledArea(cursor("12", "58")) / 1.9;
+    assert.ok(ratio >= 0.6 && ratio <= 1, String(ratio));
+  });
   it("cap height as Upright's night clock, 0.705 em", () => {
     const l = flat("10", "08");
     assert.ok(Math.abs(parseFloat(String(nightSvg(l).height)) * (l.cap / l.box[3]) - 0.705) < 1e-6);
@@ -186,9 +214,11 @@ describe("the flat form is drawn on the board and at night", () => {
 
 describe("the travel, both ways (4)", () => {
   const px = (v: unknown) => parseFloat(String(v));
-  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")]] as const)
+  for (const [name, face] of [["blinds", blindsFace("Barlow")], ["heron", heronFace("Barlow")], ["cursor", cursorFace("Mono")]] as const)
   for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) {
-    it(`${name} ${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, () => {
+    it(`${name} ${vw}x${vh}: starts on the scene's digits, lands on the board row, by the house FLIP`, (ctx) => {
+      (globalThis as { window?: unknown }).window = { innerWidth: vw, innerHeight: vh, devicePixelRatio: 2 };
+      ctx.after(() => void delete (globalThis as { window?: unknown }).window);
       const l = face.flat("10", "08");
       const fit = fitStage(vw, vh);
       const day = { h: "10", m: "08" } as Parameters<typeof face.digitBox>[0];

@@ -1,8 +1,8 @@
 /** A canvas and a DOM for node tests: records every drawing call and refuses a number that is not finite. Test use only. */
 export interface Call { name: string; args: unknown[] }
 
-export function standInContext(calls: Call[] = []) {
-  const state: Record<string | symbol, unknown> = {};
+export function standInContext(calls: Call[] = [], canvas?: object) {
+  const state: Record<string | symbol, unknown> = canvas ? { canvas } : {};
   const checked = (name: string, args: unknown[]) => {
     for (const a of args) if (typeof a === "number" && !Number.isFinite(a)) throw new Error(`${name} got ${a}`);
     calls.push({ name, args });
@@ -10,6 +10,7 @@ export function standInContext(calls: Call[] = []) {
   return new Proxy(state, {
     get(_t, name) {
       if (name in state) return state[name];
+      if (name === "createImageData") return (w: number, h: number) => (checked(name, [w, h]), { data: new Uint8ClampedArray(w * h * 4) });
       if (name === "measureText") return (s: string) => ({ width: s.length * 20 });
       if (name === "createLinearGradient" || name === "createRadialGradient")
         return (...args: unknown[]) => (checked(String(name), args), { addColorStop: () => {} });
@@ -37,7 +38,7 @@ export function standInDom() {
       if (name === "data-layer") this.layer = value;
     }
     getContext() {
-      return standInContext(this.calls);
+      return standInContext(this.calls, this);
     }
     animate(frames: unknown) {
       const a = { el: this as StandInElement, frames, live: true, cancel: () => void (a.live = false), onfinish: null as null | (() => void) };

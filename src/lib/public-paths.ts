@@ -15,6 +15,7 @@ export const PUBLIC_PATHS = [
   "/kiosk-icon-512.png",
   "/kiosk-still-blinds.webp",
   "/kiosk-still-heron.webp",
+  "/kiosk-still-cursor.webp",
 ];
 
 export const isPublicPath = (pathname: string): boolean =>

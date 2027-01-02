@@ -17,4 +17,5 @@ export const WILD_LOADERS: Record<WildFaceId, (fallback: string) => Promise<Wild
     const ok = await fontArrives(() => document.fonts.load(`600 28px ${family}`, "0123456789°\u2212"));
     return heronFace(ok ? `${family}, ${fallback}` : fallback);
   },
+  cursor: async (fallback) => (await import("./faces/cursor-font")).loadCursor(fallback),
 };
