@@ -3,12 +3,13 @@
 
 export const KIOSK_CLOCK_FACES = ["upright", "lean", "almanac", "sunbeam", "arc", "stairs"] as const;
 export type KioskClockFaceId = (typeof KIOSK_CLOCK_FACES)[number];
-export type DrawnClockFaceId = Exclude<KioskClockFaceId, "upright">;
 export type FaceForm = "glance" | "board" | "night";
 
-/** The picture clocks. Not in KIOSK_CLOCK_FACES until they can be picked: reached only by ?face=, never stored. */
+/** The picture clocks: their own drawing, not a font face. */
 export const WILD_FACES = ["blinds"] as const;
 export type WildFaceId = (typeof WILD_FACES)[number];
+export type DrawnClockFaceId = Exclude<KioskClockFaceId, "upright" | WildFaceId>;
+export const isWildFace = (id: string): id is WildFaceId => WILD_FACES.some((w) => w === id);
 export const wildFaceOverride = (search: string): WildFaceId | null => {
   const raw = new URLSearchParams(search).get("face");
   return WILD_FACES.find((id) => id === raw) ?? null;
@@ -67,8 +68,8 @@ export async function faceLoads(load: () => Promise<ArrayLike<unknown>>): Promis
 }
 
 /** Null keeps today's Upright markup. */
-export function drawnFace(sunroom: boolean, stored: KioskClockFaceId, loaded: boolean): DrawnClockFaceId | null {
-  return sunroom && stored !== "upright" && loaded ? stored : null;
+export function drawnFace(sunroom: boolean, stored: KioskClockFaceId | WildFaceId, loaded: boolean): DrawnClockFaceId | null {
+  return sunroom && stored !== "upright" && !isWildFace(stored) && loaded ? stored : null;
 }
 
 /* Geometry. Units: 212 to the drawing's em (T1's large clock size); y = 0 is the lowest baseline. Numbers from the mock. */

@@ -9,6 +9,7 @@ import { aimCatch, SunCatch } from "@/components/kiosk/kiosk-sun-catch";
 import { drawing, loadFace, SVG_PAINT, useFaceFont, useStoredClockFace } from "@/components/kiosk/kiosk-clock-face";
 import {
   faceLayout,
+  isWildFace,
   KIOSK_CLOCK_FACE_NAMES,
   KIOSK_CLOCK_FACES,
   setKioskClockFace,
@@ -78,7 +79,7 @@ export function KioskClockFacePicker() {
   const labelId = useId();
 
   useEffect(() => {
-    KIOSK_CLOCK_FACES.forEach((id) => id !== "upright" && loadFace(id));
+    KIOSK_CLOCK_FACES.forEach((id) => id !== "upright" && !isWildFace(id) && loadFace(id));
   }, []);
 
   return (
@@ -100,7 +101,7 @@ export function KioskClockFacePicker() {
             >
               <SunCatch />
               <span aria-hidden className="sr-tile-sample">
-                {id === "upright" ? <UprightSample time={time} mono={mono} /> : <FaceSample face={id} time={time} />}
+                {id === "upright" ? <UprightSample time={time} mono={mono} /> : !isWildFace(id) && <FaceSample face={id} time={time} />}
               </span>
               <span className="sr-tile-name">
                 <span>

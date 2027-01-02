@@ -11,6 +11,7 @@ import {
   faceRowStyle,
   faceSvgStyle,
   faceTailStyle,
+  isWildFace,
   readKioskClockFace,
   setKioskClockFace,
 } from "./kiosk-clock-face.ts";
@@ -178,5 +179,16 @@ describe("wiring (C, E, K)", () => {
     assert.match(clock, /<ClockDigits time=\{clock\.time\} \/>/);
     const night = src("../components/kiosk/kiosk-display.tsx");
     assert.match(night, /face && night \? \(/);
+  });
+});
+
+describe("wild ids stay out of the drawn faces (W2)", () => {
+  it("knows a picture clock from a drawn one", () => {
+    assert.equal(isWildFace("blinds"), true);
+    assert.equal(isWildFace("lean"), false);
+    assert.equal(isWildFace("upright"), false);
+  });
+  it("never hands a picture clock to the font faces", () => {
+    assert.equal(drawnFace(true, "blinds", true), null);
   });
 });
