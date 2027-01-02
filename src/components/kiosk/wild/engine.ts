@@ -72,7 +72,16 @@ export type Scene = ReturnType<typeof createScene>;
 export interface LiveFace extends FaceBase {
   mount(io: SceneIo): Scene;
 }
-export const startScene = (face: WildFace | LiveFace, io: SceneIo): Scene => ("mount" in face ? face.mount(io) : createScene({ ...io, face }));
+export function startScene(face: WildFace | LiveFace, io: SceneIo): Scene {
+  if (!("mount" in face)) return createScene({ ...io, face });
+  try {
+    return face.mount(io);
+  } catch {
+    // The same end as a throw later on: Upright, and a handle with nothing behind it.
+    io.onFail();
+    return { update: () => {}, finish: () => {}, stats: () => null, box: () => null, destroy: () => {} };
+  }
+}
 
 export function fitStage(vw: number, vh: number) {
   const s = Math.min(vw / STAGE_W, (vh - LEDGE_PX) / STAGE_H);

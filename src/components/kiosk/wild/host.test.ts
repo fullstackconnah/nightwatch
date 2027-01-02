@@ -307,6 +307,16 @@ describe("the host's one branch", () => {
     assert.deepEqual(calls, ["mount", "update", "finish", "destroy"]);
     assert.equal(dom.made.length, 0, "no layered canvas");
   });
+  it("gives a face whose mount throws up once, and hands back a handle that does nothing", () => {
+    let failed = 0;
+    const dom = standInDom();
+    const io = { root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document, raf: () => 1, caf: () => {}, now: () => 0, onFail: () => failed++ };
+    const scene = startScene({ mount: () => { throw new Error("no"); } } as unknown as LiveFace, io);
+    scene.update(day(608), env());
+    scene.finish();
+    scene.destroy();
+    assert.deepEqual([failed, scene.stats(), scene.box()], [1, null, null]);
+  });
   it("builds a layered face with createScene, and the host asks for neither by name", () => {
     const dom = standInDom();
     const io = { root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document, raf: () => 1, caf: () => {}, now: () => 0, onFail: () => {} };
