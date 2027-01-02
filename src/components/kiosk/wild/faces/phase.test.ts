@@ -186,6 +186,42 @@ describe("phase pictures by day", () => {
   });
 });
 
+describe("phase long spells", () => {
+  it("still makes pictures 12 hours after a return from the board", () => {
+    const r = rig(T(18, 0, 20));
+    r.wall.wake(at(r.a), true);
+    r.run(r.a + 10);
+    r.a = T(6, 5, 20);
+    r.run(T(6, 5, 30));
+    assert.ok(r.a < T(6, 6), `asleep until ${r.a}`);
+    assert.ok(Math.abs(r.st().shown!.n - T(6, 5, 20)) < 30, `${r.st().shown!.n}`);
+  });
+
+  it("drops a picture 12 hours old on a wake, and catches up when the clock steps back an hour", () => {
+    const r = rig(T(7, 10, 20));
+    r.run(T(7, 10, 30));
+    r.a = T(19, 10, 30);
+    r.wall.wake(at(r.a), false);
+    assert.equal(drawn(r.draw()), 0);
+    r.run(r.a + 8);
+    r.a -= 3600;
+    // A fade under way finishes first, then the catch-up fade.
+    r.run(r.a + 20);
+    assert.equal(Math.floor(r.st().shown!.n / 3600), 18);
+  });
+
+  it("asks for a picture of the new size at once after a resize", () => {
+    const over = { view: [0, 0, 1180, 820] as LiveState["view"] };
+    const r = rig(T(10, 8, 20), over);
+    r.run(T(10, 8, 30));
+    over.view = [0, 0, 1300, 904];
+    r.wall.wake(at(r.a), false);
+    assert.equal(drawn(r.draw()), 1);
+    r.run(r.a + 4);
+    assert.equal((r.st().fade?.pic ?? r.st().shown)!.view[2], 1300);
+  });
+});
+
 describe("phase calm", () => {
   it("changes the figure with the minute, in one frame, made in the second half before it", () => {
     const r = rig(T(10, 8, 5), { calm: true });
@@ -194,7 +230,12 @@ describe("phase calm", () => {
     assert.deepEqual([held.n, held.fine], [T(10, 8), true]);
     r.run(T(10, 8, 59), () => assert.equal(r.st().fade, null));
     assert.equal(r.st().ready!.pic.n, T(10, 9));
-    assert.equal(r.st().shown, held);
+    assert.equal(r.st().shown!.n, T(10, 8));
+    // The page's new minute can be a second late: the old digits keep the old figure.
+    const late = state({ min: 608, h: "10", m: "08", sec: 60, calm: true });
+    r.wall.draw(standInContext([], { width: 1180, height: 820 }), late);
+    assert.equal(r.st().shown!.n, held.n);
+    assert.ok(r.wall.next(late) >= 200, "no busy wait");
     r.a = T(10, 9);
     r.draw();
     assert.equal(r.st().shown!.n, T(10, 9));
@@ -210,7 +251,9 @@ describe("phase in the slot", () => {
     let queue: ((t: number) => void)[] = [], time = 0;
     // The clock moves a little at every look, so a slice can end.
     const now = () => (time += 0.5);
-    const wall = phaseWall(dom.doc as unknown as Document, now, SWEEPS);
+    // The wall looks at its clock only while it makes a picture.
+    let work = 0;
+    const wall = phaseWall(dom.doc as unknown as Document, () => (work++, now()), SWEEPS);
     const scene = liveScene({
       root: dom.root as unknown as HTMLElement, doc: dom.doc as unknown as Document,
       raf: (cb) => queue.push(cb), caf: () => void (queue = []), now, onFail: () => assert.fail("the face gave up"),
@@ -226,7 +269,6 @@ describe("phase in the slot", () => {
       };
     };
     const screen = () => dom.children[0].calls;
-    const slices = () => dom.made.filter((el) => el !== dom.children[0]).reduce((n, el) => n + el.calls.filter((c) => c.name === "putImageData").length, 0);
     const check = (what: string) => {
       const s = wall.state(), a = wallMs / 1000, hour = Math.floor(a / 3600) % 12;
       for (const p of [s.shown, s.fade?.pic]) {
@@ -247,8 +289,10 @@ describe("phase in the slot", () => {
       for (let i = 16; i <= ms; i += 16) {
         time += 16;
         wallMs += 16;
+        const changing = dom.root.dataset.sceneState === "changing", before = work;
         mock.timers.tick(16);
         queue.splice(0).forEach((cb) => cb(time));
+        if (changing && dom.root.dataset.sceneState === "changing") assert.equal(work, before, `${what}: work in a change`);
         if (Math.floor(wallMs / 1000) !== Math.floor((wallMs - 16) / 1000)) update(what);
         else check(what);
       }
@@ -267,10 +311,10 @@ describe("phase in the slot", () => {
 
     env = { ...env, hidden: true };
     update("hidden");
-    let made = slices();
+    let made = work;
     wallMs = T(12, 20, 20) * 1000;
     pass(3000, "hidden");
-    assert.equal(slices(), made, "no work hidden");
+    assert.equal(work, made, "no work hidden");
     env = { ...env, hidden: false };
     screen().length = 0;
     update("a wake");
@@ -280,25 +324,25 @@ describe("phase in the slot", () => {
 
     env = { ...env, blocked: true };
     update("the board");
-    made = slices();
+    made = work;
     wallMs += 3600_000;
     pass(3000, "behind the board");
-    assert.equal(slices(), made, "no work behind the board");
+    assert.equal(work, made, "no work behind the board");
     env = { ...env, blocked: false };
     screen().length = 0;
     update("the return");
     assert.equal(screen().filter((c) => c.name === "drawImage").length, 0);
     pass(400, "420 ms after the return");
-    assert.equal(slices(), made, "no work for 420 ms");
+    assert.equal(work, made, "no work for 420 ms");
     pass(8000, "after the return");
     assert.ok(wall.state().shown);
 
     for (const dark of [true, false]) {
       env = { ...env, night: dark };
-      made = slices();
+      made = work;
       update("a flip");
       pass(3900, "in the flip");
-      assert.equal(slices(), made, "no work in a change");
+      assert.equal(work, made, "no work in a change");
       pass(8000, "after the flip");
       assert.equal(wall.state().shown!.night, dark);
     }
@@ -383,6 +427,26 @@ describe("phase night", () => {
 });
 
 describe("phase memory and grain", () => {
+  it("stays at most 40 MB when the screen grows from 1180x820 to 1366x1024", () => {
+    const dom = standInDom();
+    let clock = 0, a = T(10, 8, 20), peak = 0;
+    const wall = phaseWall(dom.doc as unknown as Document, () => clock++, SWEEPS);
+    for (const [vw, vh] of [[1180, 820], [1366, 1024]]) {
+      const { view } = fitStage(vw, vh), ratio = canvasRatio(vw, vh, 2), width = Math.floor(vw * ratio), height = Math.floor(vh * ratio);
+      const g = standInContext([], { width, height }), V: LiveState["view"] = [view.x0, view.y0, view.x1, view.y1], end = a + 30;
+      wall.wake(at(a, { view: V }), false);
+      while (a < end) {
+        const S = at(a, { view: V });
+        wall.draw(g, S);
+        peak = Math.max(peak, wall.bytes() + width * height * 4);
+        wall.prep(S);
+        peak = Math.max(peak, wall.bytes() + width * height * 4);
+        a += wall.next(S) / 1000;
+      }
+    }
+    assert.ok(peak <= 40e6, `${peak}`);
+  });
+
   for (const [vw, vh] of [[1180, 820], [1366, 1024]]) {
     it(`holds at most 40 MB at ${vw}x${vh}, the driver's canvas counted, and nothing after free`, () => {
       const dom = standInDom();
@@ -418,9 +482,10 @@ describe("phase memory and grain", () => {
     assert.ok(new Set(once()).size > 4);
   });
 
-  it("sets the line's right edge at 1130 on a baseline of 772", () => {
+  it("sets the line's right edge at 1130 on a baseline of 765, clear of the ledge with the home bar", () => {
     const r = rig(T(10, 8, 20), { temp: null, sky: null });
     const calls = r.draw(), w = words(state({ temp: null, sky: null }));
-    assert.ok(calls.some((c) => c.name === "translate" && c.args[0] === 1130 - w.w && c.args[1] === 772));
+    assert.ok(calls.some((c) => c.name === "translate" && c.args[0] === 1130 - w.w && c.args[1] === 765));
+    for (const [vw, vh] of [[1180, 820], [1024, 768], [1366, 1024]]) assert.ok(vh - 72 - 20 - (765 + 6.6) * fitStage(vw, vh).s >= 24, `${vw}`);
   });
 });

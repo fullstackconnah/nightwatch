@@ -5,7 +5,7 @@ import { liveScene, type LiveState } from "../live.ts";
 import { DIGITS, KERN, LETTERS } from "./phase-glyphs.ts";
 import { clamp, hex, KNOTS, paint, smooth, type Mix, type Rect, type Tones } from "./phase-light.ts";
 
-const LINE = 566, HIGH = 300, EDGE = 1132, CELL = 194, GAP = 24, TEXT = { x: 1130, y: 772, widest: 590 };
+const LINE = 566, HIGH = 300, EDGE = 1132, CELL = 194, GAP = 24, TEXT = { x: 1130, y: 765, widest: 590 };
 const MS = 510, WRITE = 120, SOFT = 220; // ms, ms, u: the digits' change
 const FADE = 4, LEAD = 3, STEP = { day: 10, minute: 60 }, MORPH = 5, HOUR = 0.7; // s
 const BACK = 0.42, DAY = 86400, TAU = Math.PI * 2;
@@ -159,7 +159,10 @@ export function want(S: LiveState, have: Pic | null): Want | { wait: number } {
     if (late < MORPH) return w(next, false, 0.3, clamp(late / MORPH));
   }
   const due = poseOf(a, S);
-  if (diff(have.n, due) < 0) return w(first, true, FADE);
+  // Out of date: behind, or further ahead than the next picture ever stands (a clock set back, half a day asleep).
+  // A picture made for another size is replaced at once too.
+  const ahead = diff(have.n, due);
+  if (ahead < 0 || ahead > STEP.minute || have.view[2] !== S.view[2] - S.view[0] || have.view[3] !== S.view[3] - S.view[1]) return w(first, true, FADE);
   // A picture is held until its time comes up before the next is made; in calm and at night, in the half minute before.
   const early = calm || night ? diff(next - 30, a) : diff(have.n, due) > 0 ? diff(have.n + LEAD, a) : 0;
   return early > 0 ? { wait: early } : w(next, true, FADE, null, wrap(next + (calm ? 0 : LEAD)));
@@ -188,11 +191,15 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
     const [x0, y0, x1, y1] = S.view, view: Rect = [x0, y0, x1 - x0, y1 - y0];
     // Two pictures and the light buffer, four bytes a pixel each, in what the driver's canvas leaves.
     const room = Math.sqrt((BUDGET - screen) / (12 * view[2] * view[3])) * 0.997;
-    const fine = Math.min(RES.fine, room), s = w.fine ? fine : RES.quick;
+    // A picture of an older, larger size may still be held beside the new one and the buffer.
+    const beside = shown ? Math.sqrt(Math.max(0, BUDGET - screen - shown.cv.width * shown.cv.height * 4) / (8 * view[2] * view[3])) * 0.997 : room;
+    const fine = Math.min(RES.fine, room, beside), s = w.fine ? fine : RES.quick;
     const size = Math.ceil(view[2] * fine + 1) * Math.ceil(view[3] * fine + 1);
     if (den.length !== size) den = new Float32Array(size);
     let cv = cvs.find((c) => c !== shown?.cv);
     if (!cv) cvs.push((cv = doc.createElement("canvas")));
+    // The spare may still be an older, larger size: let it go before the buffer grows.
+    if (cv.width > Math.ceil(view[2] * fine)) cv.width = cv.height = 0;
     const pic: Pic = { cv, id: ++ids, n: w.n, night: w.night, fine: w.fine, m: w.m, view };
     const L: Tones = w.night ? LOOK.night : LOOK.day;
     return { want: w, pic, cv, gen: paint(cv, den, mixOf(w.n, w.m), L, view, s, sweeps[w.fine ? "fine" : "quick"]) };
@@ -202,6 +209,8 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
     const a = time(S);
     // The spare picture is on its way in, or the screen is just back.
     if (ready || fade || held(a) > 0) return;
+    // Let go once it has passed: half a day later it would read as still to come.
+    hold = null;
     const w = want(S, shown);
     if ("wait" in w) return void (job = null);
     const j = job && job.want.n === w.n && job.want.night === w.night && job.want.fine === w.fine && (job.want.m === null) === (w.m === null) ? job : (job = start(S, w));
@@ -222,7 +231,11 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
   const next = (S: LiveState) => {
     const a = time(S);
     if (fade) return fade.dur < 1 ? 16 : 1000 / 15;
-    if (ready) return Math.max(16, diff(ready.at, a) * 1000);
+    if (ready) {
+      const ms = diff(ready.at, a) * 1000;
+      // In calm a picture that is due still waits for the page's own minute: no need to ask often.
+      return ms > 0 ? Math.max(16, ms) : S.calm ? 250 : 16;
+    }
     if (held(a) > 0) return Math.max(16, held(a) * 1000);
     if (job) return 16;
     const w = want(S, shown);
@@ -235,16 +248,23 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
     if (fade) shown = fade.pic;
     fade = ready = job = null;
     last = null;
-    if (shown && (shown.night !== S.night || shown.m !== null || hourOf(shown.n) !== hourOf(fresh(S)))) shown = null;
+    den = new Float32Array(0);
+    if (shown && (shown.night !== S.night || shown.m !== null || Math.floor(shown.n / 3600) !== Math.floor(fresh(S) / 3600))) shown = null;
     for (const c of cvs) if (c !== shown?.cv) c.width = c.height = 0;
     if (back) hold = wrap(a + BACK);
   };
 
   /** What is due at `a` takes its place: a fade ends, a finished picture comes in. */
-  const settle = (a: number, night: boolean) => {
+  const settle = (S: LiveState) => {
+    const night = S.night;
+    // In calm the figure changes with the digits: the page's minute, not the seconds run on past it.
+    const a = S.calm ? wrap(S.min * 60 + Math.min(S.sec, 59.999)) : time(S);
     if (shown && shown.night !== night) shown = null;
     if (ready && ready.pic.night !== night) ready = null;
     if (fade && fade.pic.night !== night) fade = null;
+    // A clock set back: nothing waits longer than a picture is ever made ahead.
+    if (ready && diff(ready.at, a) > STEP.minute) ready = null;
+    if (fade && diff(a, fade.start) < 0) fade.start = a;
     if (fade && diff(a, fade.start) >= fade.dur) {
       shown = fade.pic;
       fade = null;
@@ -263,7 +283,7 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
     // A change keeps the figure still: the fade stands where it was.
     const flip = !!P && P.night !== S.night && t < FLIP;
     if (!P) {
-      settle(a, S.night);
+      settle(S);
       q = fade ? smooth(diff(a, fade.start) / fade.dur) : 0;
     }
     const line = words(S);
@@ -307,6 +327,7 @@ export function phaseWall(doc: Document = document, now: () => number = () => pe
     den = new Float32Array(0);
     shown = null;
     fade = ready = job = null;
+    hold = null;
     last = null;
   };
 
