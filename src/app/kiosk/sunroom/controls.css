@@ -256,7 +256,6 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sr-space-2);
   white-space: nowrap;
 }
 [data-kiosk-theme="sunroom"] .sr-pip {
