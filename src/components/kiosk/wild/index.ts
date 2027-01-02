@@ -18,4 +18,5 @@ export const WILD_LOADERS: Record<WildFaceId, (fallback: string) => Promise<Wild
     return heronFace(ok ? `${family}, ${fallback}` : fallback);
   },
   cursor: async (fallback) => (await import("./faces/cursor-font")).loadCursor(fallback),
+  ripe: async () => (await import("./faces/ripe")).loadRipe(),
 };
