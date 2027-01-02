@@ -16,12 +16,12 @@ export const LOOK = {
   night: { ramp: ["#020706", "#051c1b", "#0e3a36", "#2a6052"], ink: "#3b5144", text: "#486555", beam: "#2a6052", wet: "#486555", calm: 0.72, g: 1.3, e: 0.5 },
 };
 /** The host's Admin word over the night picture. */
-export const adminInk = "#a2e0c0";
+export const adminInk = "#5a9478";
 export interface Sweeps { fine: readonly number[]; quick: readonly number[] }
 /** [sweeps, points a sweep]. */
 export const SWEEPS: Sweeps = { fine: [5000, 2400], quick: [1100, 900] };
 const RES = { fine: 1.5, quick: 0.6 }; // pixels a unit, at most
-const SLICE = { fine: 4, quick: 8 }; // ms
+const SLICE = { fine: 3.5, quick: 7.5 }; // ms, under the 4 and 8 a slice may take: a step is only guessed by the last one
 /** The driver's canvas, both pictures and the light buffer together. */
 export const BUDGET = 40e6;
 

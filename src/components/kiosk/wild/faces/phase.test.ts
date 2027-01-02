@@ -1,10 +1,11 @@
 // Phase: a port of the accepted picture. These hold its places, its pictures, their slices, its change and its night.
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { liveScene, type LiveState } from "../live.ts";
+import { fitStage } from "../engine.ts";
+import { canvasRatio, liveScene, type LiveState } from "../live.ts";
 import { standInContext, standInDom, standInPath2D, type Call } from "../stand-in.ts";
 import { DIGITS } from "./phase-glyphs.ts";
-import { hex } from "./phase-light.ts";
+import { hex, tint } from "./phase-light.ts";
 import { adminInk, digitBox, inks, LOOK, phaseWall, plan, span, words } from "./phase.ts";
 
 standInPath2D();
@@ -325,7 +326,8 @@ describe("phase night", () => {
     const [x, y] = calls.find((c) => c.name === "translate")!.args as number[];
     assert.deepEqual([x, y].map(Math.round), [181, 69]);
     assert.deepEqual(calls.find((c) => c.name === "scale")!.args, [0.84, 0.84]);
-    assert.ok(ratio(hex(adminInk), hex(LOOK.night.ramp[2])) >= 4.5);
+    // Admin stands top right, where no figure reaches: the night ground and its first shade.
+    assert.ok(ratio(hex(adminInk), hex(LOOK.night.ramp[1])) >= 4.5);
     assert.equal(rig(T(23, 0, 20)).draw().some((c) => c.name === "scale"), false);
   });
 
@@ -377,5 +379,48 @@ describe("phase night", () => {
     assert.equal(r.st().shown, null);
     r.wall.prep(S);
     assert.equal(r.st().job!.pic.night, true);
+  });
+});
+
+describe("phase memory and grain", () => {
+  for (const [vw, vh] of [[1180, 820], [1366, 1024]]) {
+    it(`holds at most 40 MB at ${vw}x${vh}, the driver's canvas counted, and nothing after free`, () => {
+      const dom = standInDom();
+      let clock = 0, a = T(10, 8, 20), peak = 0, fine = 0;
+      const wall = phaseWall(dom.doc as unknown as Document, () => clock++, SWEEPS);
+      const { view } = fitStage(vw, vh), ratio = canvasRatio(vw, vh, 2), width = Math.floor(vw * ratio), height = Math.floor(vh * ratio);
+      const g = standInContext([], { width, height });
+      while (a < T(10, 8, 50)) {
+        const S = at(a, { view: [view.x0, view.y0, view.x1, view.y1] });
+        wall.draw(g, S);
+        wall.prep(S);
+        peak = Math.max(peak, wall.bytes() + width * height * 4);
+        const shown = wall.state().shown;
+        if (shown?.fine) fine = shown.cv.width / shown.view[2];
+        a += wall.next(S) / 1000;
+      }
+      assert.ok(peak <= 40e6, `${peak}`);
+      // The larger iPad has room for a hair under 1.2 pixels a unit beside its canvas.
+      assert.ok(fine >= (vw > 1200 ? 1.17 : 1.3) && fine <= 1.5, `${fine} px/u`);
+      wall.free();
+      assert.equal(wall.bytes(), 0);
+    });
+  }
+
+  it("keeps the grain still: the same light makes the same picture", () => {
+    const den = new Float32Array(64 * 64).map((_, i) => (i % 97) / 40);
+    const once = () => {
+      const px = new Uint32Array(64 * 64);
+      tint(den, px, 64, 0, 64, [0, 0, 64, 64], 1, LOOK.night);
+      return px;
+    };
+    assert.deepEqual(once(), once());
+    assert.ok(new Set(once()).size > 4);
+  });
+
+  it("sets the line's right edge at 1130 on a baseline of 772", () => {
+    const r = rig(T(10, 8, 20), { temp: null, sky: null });
+    const calls = r.draw(), w = words(state({ temp: null, sky: null }));
+    assert.ok(calls.some((c) => c.name === "translate" && c.args[0] === 1130 - w.w && c.args[1] === 772));
   });
 });
